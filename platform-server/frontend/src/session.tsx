@@ -1,0 +1,160 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { apiFetch } from "./auth";
+
+export type Session = {
+  user_id: string;
+  session_id: string;
+  container_name: string;
+  status: string;
+  pty_ws_url: string;
+};
+
+export type Sidecar = {
+  user_id: string;
+  session_id: string;
+  sidecar_name: string;
+  container_name: string;
+  image: string;
+  status: string;
+  pty_ws_url: string;
+};
+
+export type SidecarSpec = {
+  name: string;
+  display_name: string;
+  image: string;
+  description: string;
+  user_mode: string;
+};
+
+type Ctx = {
+  session: Session | null;
+  error: string | null;
+  loading: boolean;
+  sidecars: Sidecar[];
+  catalog: SidecarSpec[];
+  startSidecar: (name: string) => Promise<void>;
+  stopSidecar: (name: string) => Promise<void>;
+  refreshSidecars: () => Promise<void>;
+  workspaceVersion: number;
+  bumpWorkspace: () => void;
+};
+
+const SessionContext = createContext<Ctx | null>(null);
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [sidecars, setSidecars] = useState<Sidecar[]>([]);
+  const [catalog, setCatalog] = useState<SidecarSpec[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [workspaceVersion, setWorkspaceVersion] = useState(0);
+  const createdRef = useRef(false);
+
+  const refreshSidecars = useCallback(async () => {
+    if (!session) return;
+    try {
+      const r = await apiFetch(`/sessions/${session.session_id}/sidecars`);
+      if (r.ok) setSidecars(await r.json());
+    } catch (err) {
+      console.error("refreshSidecars failed", err);
+    }
+  }, [session]);
+
+  const startSidecar = useCallback(
+    async (name: string) => {
+      if (!session) throw new Error("no session");
+      const r = await apiFetch(`/sessions/${session.session_id}/sidecars`, {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      await refreshSidecars();
+    },
+    [session, refreshSidecars],
+  );
+
+  const stopSidecar = useCallback(
+    async (name: string) => {
+      if (!session) throw new Error("no session");
+      const r = await apiFetch(
+        `/sessions/${session.session_id}/sidecars/${name}`,
+        { method: "DELETE" },
+      );
+      if (!r.ok) throw new Error(await r.text());
+      await refreshSidecars();
+    },
+    [session, refreshSidecars],
+  );
+
+  const bumpWorkspace = useCallback(() => {
+    setWorkspaceVersion((v) => v + 1);
+  }, []);
+
+  // Create the session once on mount.
+  useEffect(() => {
+    if (createdRef.current) return;
+    createdRef.current = true;
+    (async () => {
+      try {
+        const r = await apiFetch("/sessions", { method: "POST" });
+        if (!r.ok) {
+          setError(`échec de la session : ${await r.text()}`);
+          setLoading(false);
+          return;
+        }
+        setSession(await r.json());
+      } catch (err) {
+        setError(String(err));
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  // Load catalog once.
+  useEffect(() => {
+    (async () => {
+      try {
+        const r = await apiFetch("/sidecars/catalog");
+        if (r.ok) setCatalog(await r.json());
+      } catch (err) {
+        console.error("catalog load failed", err);
+      }
+    })();
+  }, []);
+
+  // Periodic sidecar refresh for external status changes.
+  useEffect(() => {
+    if (!session) return;
+    refreshSidecars();
+    const id = setInterval(refreshSidecars, 10_000);
+    return () => clearInterval(id);
+  }, [session, refreshSidecars]);
+
+  return (
+    <SessionContext.Provider
+      value={{
+        session,
+        error,
+        loading,
+        sidecars,
+        catalog,
+        startSidecar,
+        stopSidecar,
+        refreshSidecars,
+        workspaceVersion,
+        bumpWorkspace,
+      }}
+    >
+      {children}
+    </SessionContext.Provider>
+  );
+}
+
+export function useSession(): Ctx {
+  const ctx = useContext(SessionContext);
+  if (!ctx) throw new Error("useSession outside SessionProvider");
+  return ctx;
+}

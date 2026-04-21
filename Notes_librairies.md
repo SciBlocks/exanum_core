@@ -1,151 +1,199 @@
 # Notes et TODOs sur les librairies de l'écosystème
 
-*Document de travail — état au 2026-04-21. À mettre à jour à chaque évolution majeure.*
+*Document de travail — mis à jour au 2026-04-22. À maintenir à chaque évolution majeure.*
 
 ## Synthèse
 
 | Brique | Statut réel | Bloquant Palier 1 ? | TODO principal |
 |---|---|---|---|
-| `slapsci` | Alpha solide, utilisable en prod | Non | Rien de bloquant |
+| `slapsci` (core) | Alpha solide, utilisé en prod POC | Non | Vérifier header `X-Model-Used`, doc limites par provider |
+| `slapsci-server` | ✅ **Intégré Palier 1** — expose `/v1/chat/completions` port 8001 | Non | Au propre : env file / systemd unit |
+| `slapsci.providers.anthropic_provider` | **Fix streaming appliqué localement** (AsyncAnthropic) | Non | **Pusher upstream** — fix bloquant pour tout consommateur streaming |
 | `remotemanager` | Mature (v0.14.3), externe | Non | À consommer tel quel |
-| `remotemanager-mcp` | Jeune, fonctionnel | Non, mais à épingler | Pin commit hash, CR d'intégration |
-| `always-on-memory-slapsci` | Fonctionne via slapsci (tout provider) | Non | Tests + doc HTTP API + retirer hard-pin mistralai côté deps |
+| `remotemanager-mcp` | Jeune, fonctionnel, **pas encore branché** | Non | **Embarquer dans l'image container user** (pas dans le chat central — voir Architecture_palier_1.md) |
+| `always-on-memory-slapsci` | Fonctionne via slapsci | Non | Retirer hard-pin mistralai ; tests ; doc OpenAPI |
 | `agent-slapsci` | Fonctionne, 1 seul test | Non | **Écrire suite de tests** |
 | `tools_for_agent` | Bibliothèque d'outils (pas un programme) | Non | Conventions d'écriture + 1 test par tool critique |
-| `lara-hpc` (branche `slapsci-and-assistant_list`) | POC en cours de refonte complète | **Oui — refonte en cours** | Migration RAG → AOM ; nettoyage deps locales |
+| `lara-hpc` (branche `slapsci-and-assistant_list`) | POC en cours de refonte complète | Non (découplé du Palier 1 web) | Migration RAG → AOM ; nettoyage deps locales |
 | `HPC_center_monitoring` | POC démo opérationnel | Non | Peut tourner isolé |
-| Jumeau numérique HPC | **Construit, pas encore utilisable** | Non (reporté Palier 2) | Finaliser API + auth multi-tenant |
-| Spec YAML provenance | **Absente** | **Oui — à écrire dès S0** | Rédiger schéma Pydantic + exemple |
+| Jumeau numérique HPC | Construit, pas encore utilisable | Non (reporté Palier 2) | Finaliser API + auth multi-tenant |
+| **Spec YAML provenance** | ✅ **Écrite** — `The_big_one/provenance/` (Pydantic + exemple + tests) | — | Documenter la règle d'arbitrage AOM vs YAML |
+| **Monorepo plateforme** | ✅ **MVP web fonctionnel** — `The_big_one/platform-server`, `agent-runner`, `container-image`, `infra` | — | Brancher HPC via remotemanager-mcp, ajouter panneaux Provenance / HPC |
+| **Sidecars multi-container** | ✅ **Pattern en place** — catalogue YAML, ACL par défaut, PTY multi-onglet, API workspace | — | Remplacer les images placeholder `bigdft` / `qe` par les refs OCI réelles |
+| **Panneau Workspace (Visionneuse)** | ✅ **En place** — arbre `react-arborist` + smart renderer (3Dmol.js, Monaco lazy, TanStack Table, iframe sandboxed) | — | Watcher FS → WS push ; weas-react pour cristallo périodique au besoin |
 
 ---
 
-## `slapsci`
+## État du Palier 1 web (monorepo `The_big_one/`)
+
+**Briques réalisées** (2026-04-22) :
+
+- `provenance/` — schéma Pydantic `ProvenanceRecord` (run_id, user_id, llm_calls, tool_calls, remote_executions, validation_status, …), writer/reader YAML, 2 tests.
+- `platform-server/backend/` — FastAPI : `/healthz`, `/me`, `/auth/dev-token`, `/chat`, `/chat/stream` (SSE), `/sessions`, `/sessions/{sid}/sidecars`, `/sessions/{sid}/jobs`, `/sessions/{sid}/workspace/{tree,file}`, `/sidecars/catalog`. Auth mock JWT ou Keycloak.
+- `platform-server/frontend/` — React + Vite + DM Sans/DM Mono. Onglets **Chat** (Markdown `marked` + streaming), **Terminal** (xterm.js **multi-onglets** — un par PTY vivant dans la session), **Workspace** (`react-arborist` + smart renderer). Pied de sidebar **SidecarBar** pour lancer/arrêter les sidecars.
+- `agent-runner/gateway-node/` — Node + ws + node-pty + dockerode. JWT mock ou JWKS Keycloak. Routes `/pty/:sessionId` (shell) et `/pty/:sessionId/:sidecarName`, avec vérif des labels Docker `bigdft.user_id` / `bigdft.session_id` avant `exec`. Fallback shell `bash || sh` pour images sans bash.
+- `agent-runner/docker-ctrl/` — FastAPI + docker-py. Sessions + **sidecars** + **jobs éphémères** + **API workspace** (tree / file, resolution stricte anti-escape, cap 10 Mio). Applique **ACLs POSIX par défaut** (`setfacl -R`) sur `/workspace/<user>/` et `/provenance/<user>/` au create, pour que les sidecars écrivant sous un UID interne différent restent lisibles depuis le shell container.
+- `agent-runner/docker-ctrl/sidecars.yaml` — catalogue YAML whitelist : `alpine`, `python`, `bigdft` (placeholder), `qe` (placeholder). Chaque entrée porte `user_mode` (`host` passe `-u`, `image` respecte le user baked).
+- `container-image/Dockerfile` — Ubuntu 24.04 + Python 3 + Node 20 + `@anthropic-ai/claude-code` + ASE / numpy / scipy. UID/GID alignés hôte via `--build-arg`.
+- `infra/keycloak/` — docker-compose + realm export (devuser/devuser).
+- `scripts/dev.sh` — lance docker-ctrl + gateway + backend + frontend en parallèle. Preflight warning si `setfacl` absent.
+
+**Nouvelles dépendances frontend** (2026-04-22) : `react-arborist` (file tree), `@monaco-editor/react` (lazy editor), `@tanstack/react-table` (CSV), `3dmol` (viewer 3D), `@types/three` (deps transitive).
+
+**Chaîne LLM** :
+
+- **Pas de SDK LLM côté backend** : `AsyncOpenAI(base_url="http://localhost:8001/v1")` parle à slapsci-server qui route vers le provider réel. Permet le hot-swap provider sans redémarrer le backend.
+- Streaming SSE bout-en-bout : Anthropic → slapsci-server (OpenAI-style chunks) → backend (re-émet en events maison `meta`/`chunk`/`done`/`error`) → frontend (parse manuel, append live à la bulle assistant).
+- Provenance YAML écrite **à la fin** de chaque appel chat (prompt_hash, response_hash, input_tokens, output_tokens), dans `/provenance_store/<user>/<run_id>.yaml`.
+
+**Ce qui n'est PAS encore branché au Palier 1 web** :
+
+- **Chat = agent à outils** : pas encore — le chat répond en texte simple, sans tools `workspace.*` / `aom.query` / `materials.fetch`. Prochaine étape prioritaire.
+- `remotemanager-mcp` — **à embarquer dans le container user**, pas dans le chat central. Le container devient l'endroit qui soumet les calculs HPC (via Claude Code + MCP local stdio).
+- `always-on-memory-slapsci` — ni AOM Matériaux, ni AOM Code, ni AOM Infra dans la boucle chat. À brancher comme backend des tools `aom.query` / `code.search`.
+- `lara-hpc` — non intégré (refonte en cours, voir plus bas).
+- Panneaux frontend Workspace / Provenance / HPC / Data Viewer — stubs "Bientôt" dans la sidebar.
+
+**Rappel de découpage** (voir `Architecture_palier_1.md` section "État réalisé") :
+- **Chat central** = agent à outils qui *rapatrie* des données dans `/workspace`, ne fait pas de calcul.
+- **Container user** = environnement de calcul, reçoit `remotemanager-mcp` embarqué, soumet les jobs HPC.
+- **`/workspace/<user>/`** = pont rw entre les deux mondes.
+
+---
+
+## `slapsci` (core)
 
 **Statut** : alpha solide. Proxy OpenAI-compatible multi-provider, observability, MCPClientAdapter. CI GitLab, ~50% coverage.
 
-**Points à surveiller** :
-- Streaming et structured output pas uniformément implémentés sur tous les providers.
-- Header `X-Model-Used` proposé dans Architecture_palier_1.md — à vérifier qu'il est bien présent (utile pour provenance).
+**TODO** :
+- [ ] Vérifier / ajouter header `X-Model-Used` sur le endpoint OpenAI-compatible (utile pour provenance).
+- [ ] Documenter les limitations connues par provider (streaming, structured output, vision).
+
+---
+
+## `slapsci.providers.anthropic_provider` — fix streaming
+
+**Problème identifié et corrigé localement le 2026-04-21** :
+
+Le chemin streaming utilisait le client Anthropic **synchrone** + un `for chunk in stream:` dans une coroutine async. Conséquence : l'event loop uvicorn restait bloqué entre les chunks, les bytes s'accumulaient côté Python, et tous les tokens étaient flushés d'un bloc (2-3 gros chunks au lieu d'un vrai token-by-token).
+
+**Fix appliqué** :
+- Import `AsyncAnthropic` en plus de `Anthropic`.
+- `self.async_text_client = AsyncAnthropic(api_key=api_key)` ajouté dans `__init__`.
+- `_generate_streaming_response` utilise `await self.async_text_client.messages.create(**params)` + `async for chunk in stream:` au lieu du client sync via executor.
 
 **TODO** :
-- [ ] Vérifier / ajouter header `X-Model-Used` sur le endpoint OpenAI-compatible.
-- [ ] Documenter les limitations connues par provider (streaming, structured output, vision).
+- [ ] **Pusher le fix upstream dans slapsci** — bloque tous les consommateurs en streaming Anthropic.
+- [ ] Vérifier si les autres providers (OpenAI, Ollama, Google) ont le même pattern et le fixer de manière homogène.
+
+---
+
+## `slapsci-server`
+
+**Statut** : intégré au Palier 1 comme **source unique de LLM** côté backend.
+
+**Config actuelle** (lancé à la main par yopla pour le dev) :
+```
+SLAPSCI_API_KEY=dev-slapsci-key SLAPSCI_MODELS=anthropic/claude-sonnet-4-6 \
+  slapsci-server --host 127.0.0.1 --port 8001
+```
+
+**TODO** :
+- [ ] Rebrancher le lancement dans `scripts/dev.sh` quand yopla n'a plus besoin de logs verbose à la main.
+- [ ] En prod : unité systemd ou service docker-compose, isolation process, logs structurés.
+- [ ] Penser au partage multi-backend (un slapsci-server, N backends) quand la plateforme scalera.
 
 ---
 
 ## `remotemanager`
 
-**Statut** : mature. v0.14.3, 146 releases, docs en ligne, CI, nbval. MIT. API `URL` / `Dataset` / `Runner` / `BaseComputer`.
-
-**TODO** : aucun côté nous — consommer tel quel. Les machines concrètes vivent dans `remotemanager-computers` (dépôt séparé).
+Mature (v0.14.3). À consommer tel quel. Les machines vivent dans `remotemanager-computers`.
 
 ---
 
 ## `remotemanager-mcp`
 
-**Statut** : serveur MCP stdio exposant ~14 outils (list_functions, create_campaign, run_campaign, fetch_campaign_results…). Créé 2026-04-03, auteur Luigi Genovese, ~19 commits, pas de tag de release.
+**Statut** : pas encore branché. **Lieu d'emploi confirmé = container user, pas chat central**.
 
-**Variables d'env requises** : `REMOTEMANAGER_MCP_FUNCTION_REGISTRY`, `REMOTECOMPUTER_DB`.
-**Optionnelles** : `REMOTEMANAGER_MCP_RUNTIME_ROOT`, `REMOTEMANAGER_MCP_REMOTE_ROOT`, `REMOTEMANAGER_MCP_OVERRIDES`, `REMOTEMANAGER_SRC`.
+**Pourquoi côté container** : le chat central est un agent de rapatriement de données (voir découpage dans `Architecture_palier_1.md`). Les soumissions HPC sont pilotées depuis le container, où l'utilisateur travaille avec Claude Code et voit les fichiers de `/workspace`. Le MCP tourne en stdio local au container — pas de surface réseau supplémentaire à exposer.
 
-**TODO** :
-- [ ] **Sprint 0** : installer en conditions réelles + lancer un `echo` via MCP depuis un client slapsci, rédiger un compte-rendu (1 page).
-- [ ] Épingler la dépendance sur un commit hash jusqu'à ce qu'une release taggée soit publiée.
-- [ ] Ouvrir un canal direct avec Luigi pour remonter les bugs/besoins.
-- [ ] Vérifier la présence (ou pas) d'un transport HTTP/SSE — actuellement documenté stdio-only.
+**TODO** (sous-palier 1b) :
+- [ ] Ajouter `pip install remotemanager-mcp` (ou `git+https://...@<commit>`) dans le `container-image/Dockerfile`.
+- [ ] Fournir dans l'image une config MCP (`~/.config/claude/mcp.json` ou équivalent) qui déclare `remotemanager-generic-mcp` avec les bons env vars (`REMOTEMANAGER_MCP_FUNCTION_REGISTRY`, `REMOTECOMPUTER_DB`).
+- [ ] Monter dans le container, en ro, un registry YAML de fonctions autorisées + une DB de machines accessibles.
+- [ ] Installer + lancer un `echo` via MCP depuis un Claude Code dans le container (CR 1 page).
+- [ ] Épingler sur commit hash en attendant une release.
+- [ ] Canal direct avec Luigi Genovese pour bugs/besoins.
 
 ---
 
 ## `always-on-memory-slapsci`
 
-**Statut (corrigé)** : **fonctionne via `slapsci` — donc n'importe quel provider** (contrairement à ce que l'audit initial laissait penser à partir des noms de dépendances).
-
-Pattern Ingest/Consolidate/Query. SQLite + RDF (GLiNER, sentence-transformers, pyvis). API HTTP aiohttp.
+Fonctionne via slapsci (tout provider). Pas dans la boucle chat au Palier 1 actuel.
 
 **TODO** :
-- [ ] Nettoyer `pyproject.toml` pour éviter toute confusion : le hard-pin `mistralai 1.0–<2.0` laisse penser à un couplage direct, alors que le choix de provider passe par slapsci. Soit retirer la dep, soit la rendre optionnelle avec une note.
-- [ ] Ajouter une suite de tests minimale (ingest → consolidate → query round-trip sur 3 documents).
-- [ ] Documenter l'API HTTP avec OpenAPI/Swagger (aujourd'hui seulement dans le README).
-- [ ] Ajouter un endpoint `/schema` qui renvoie l'ontologie active (utile pour agents de query).
+- [ ] Retirer / commenter le hard-pin `mistralai 1.0–<2.0` dans `pyproject.toml` (trompeur).
+- [ ] Suite de tests minimale (ingest → consolidate → query round-trip).
+- [ ] Doc OpenAPI de l'API HTTP.
+- [ ] Endpoint `/schema` renvoyant l'ontologie active.
 
 ---
 
 ## `agent-slapsci`
 
-**Statut** : fonctionne (confirmé par l'auteur). 1 seul test (`pool_wiring.py`).
+Fonctionne. 1 seul test.
 
 **TODO** :
-- [ ] **Priorité haute** : écrire une suite de tests. Minimum :
-  - test single-agent avec tool simple (mocké)
-  - test single-agent avec MCP tool (mocké)
-  - test chargement config YAML invalide → erreur explicite
-  - test round-trip prompt → tool call → réponse
-- [ ] Ajouter un CI GitLab minimal (lint + tests).
-- [ ] Documenter le format `network.yaml` (multi-agents) avec un exemple commenté.
+- [ ] **Suite de tests** (prio haute) : single-agent avec tool mocké, MCP tool mocké, YAML invalide, round-trip prompt→tool→réponse.
+- [ ] CI GitLab minimal.
+- [ ] Documenter `network.yaml` (multi-agents).
 
 ---
 
 ## `tools_for_agent`
 
-**Statut (corrigé)** : **n'est pas un programme, c'est une bibliothèque de fonctions** consommables par les agents. La critique "pas de tests" est à relativiser : chaque outil est idéalement testé chez son consommateur.
+Bibliothèque d'outils (pas un programme). Tests chez les consommateurs.
 
 **TODO** :
-- [ ] Documenter les conventions d'écriture d'un tool (docstring LLM-readable, signature, format d'erreur) — 1 page dans un `CONTRIBUTING.md`.
-- [ ] Pour les tools critiques (`hpc_tools/*`, `memory_tools/*`), ajouter au moins 1 test par tool.
-- [ ] Finir ou marquer comme expérimental `atomization_mcp` (l'ajouter ou le retirer, pas entre les deux).
-- [ ] Traduire `howtoaddtools.md` en anglais *ou* assumer qu'il reste en français — à trancher.
+- [ ] `CONTRIBUTING.md` — conventions d'écriture (docstring LLM-readable, signature, format d'erreur).
+- [ ] Tests sur les tools critiques (`hpc_tools/*`, `memory_tools/*`).
+- [ ] Finir ou retirer `atomization_mcp`.
 
 ---
 
 ## `lara-hpc` — branche `slapsci-and-assistant_list`
 
-**Statut (corrigé)** : va être **entièrement révisé**. En particulier : **migration RAG → AOM**.
+En refonte. Migration `rag-core` → `always-on-memory-slapsci`. Dépendances locales éditables à remplacer par `git+https://...@<tag>` après refonte.
 
-**Implications** :
-- Le remplacement de `rag-core` par AOM supprime une dépendance et aligne l'architecture sur le choix "mémoires persistantes" de Philosophie.md.
-- Le `pyproject.toml` actuel (chemins locaux éditables vers `slapsci` et `rag-core`) deviendra obsolète dès la refonte.
-
-**TODO** :
-- [ ] Définir explicitement le plan de refonte (quoi garder, quoi jeter, quoi réécrire) avant de commencer.
-- [ ] Migrer `rag-core` → `always-on-memory-slapsci` comme source de mémoire.
-- [ ] Remplacer les chemins locaux éditables par `git+https://...@<tag>` *après* la refonte (éviter de faire le travail deux fois).
-- [ ] Documenter le nouveau `network.yaml` (graphe d'agents) et `lara_config.yaml`.
-- [ ] Conserver et consolider l'extension Jupyter `%%lara` — c'est un atout pour le Palier 1 web.
+**TODO** : plan de refonte explicite (quoi garder / jeter / réécrire) avant de coder.
 
 ---
 
 ## `HPC_center_monitoring`
 
-**Statut** : POC démo opérationnel. Scrape IDRIS/CEA-TGCC/CINES, alimente une instance always-on-memory avec ontologie `exaatow_hpc_ontology.ttl`.
+POC démo opérationnel. Scrape IDRIS/CEA-TGCC/CINES.
 
-**TODO** :
-- [ ] Ajouter quelques tests (au moins le parser HTML principal).
-- [ ] Finir le Dockerfile (actuellement `docker-entrypoint.sh` esquissé, build non terminé).
-- [ ] Rate-limiting sur les scrapers (éviter de se faire blacklister par les sites HPC).
-- [ ] Stocker le hash de détection de changement en base (actuellement fichier plat, risque de désync).
+**TODO** : tests, Dockerfile fini, rate-limiting scrapers, hash de détection stocké proprement.
 
 ---
 
 ## Jumeau numérique HPC
 
-**Statut (corrigé)** : **construit, pas encore utilisable**.
+Construit, pas encore utilisable. Reporté Palier 2.
 
-**TODO** (reporté Palier 2) :
-- [ ] Stabiliser l'API exposée aux agents (`hpc.status`, `hpc.queue`, …).
-- [ ] Auth multi-tenant (clés SSH par utilisateur, pas de clé partagée).
-- [ ] Cache `sinfo`/`squeue` avec TTL court + invalidation sur changement détecté.
-- [ ] Rate-limiting côté cluster pour éviter de saturer les nœuds de login.
+**TODO** : stabiliser API (`hpc.status`, `hpc.queue`), auth multi-tenant (clés SSH par user), cache `sinfo`/`squeue`, rate-limiting.
 
 ---
 
 ## Spec YAML de provenance
 
-**Statut** : **absente — à écrire dès Sprint 0**.
+**Statut** : ✅ **Écrite** — `The_big_one/provenance/src/provenance/schema.py`.
 
-**Pourquoi c'est critique** : sans schéma unique, chaque brique (lara-hpc, remotemanager-mcp, agent-slapsci) va inventer son propre format et la fusion sera douloureuse.
+Couverture : `run_id`, `parent_run_id`, `timestamp`, `user_id`, `session_id`, `intent`, `llm_calls[]`, `tool_calls[]`, `remote_executions[]`, `code_artifact_hash`, `result_hash`, `result_path`, `validation_status`, `validator_user_id`, `extra`. Stockage : filesystem par user (`/provenance_store/<user_id>/<run_id>.yaml`). Writer/reader YAML + 2 tests round-trip.
+
+**Écrite automatiquement par** :
+- `platform_backend.chat.send_message` (non-stream) et `send_message_stream` (SSE) à la fin de chaque call.
 
 **TODO** :
-- [ ] Rédiger un schéma Pydantic couvrant a minima : `run_id`, `timestamp`, `user`, `llm_model`, `llm_version`, `prompt_hash`, `code_artifact_hash`, `tool_calls[]`, `remote_url`, `dataset_id`, `result_hash`, `validation_status`, `parent_run_id` (pour chaînage).
-- [ ] Fournir un exemple YAML commenté.
-- [ ] Définir où c'est stocké (filesystem dans un premier temps, base Postgres quand volume l'exige).
-- [ ] Définir la règle d'arbitrage AOM Matériaux vs YAML provenance en cas de conflit (YAML = source de vérité canonique, AOM = index requêtable).
+- [ ] Documenter la règle d'arbitrage AOM Matériaux vs YAML de provenance en cas de conflit — choix courant : YAML = source de vérité canonique, AOM = index requêtable, reconstituable depuis les YAML.
+- [ ] Quand `remotemanager-mcp` sera branché : remplir `remote_executions[]` à partir des `Dataset` remotemanager.

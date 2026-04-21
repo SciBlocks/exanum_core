@@ -1,0 +1,40 @@
+# Catalogue des images sidecar autorisées.
+#
+# `name` : identifiant interne (ASCII, utilisé dans le nom de container et les URLs)
+# `image` : référence OCI pulléable par le host
+# `user_mode` : "host" (pass -u host_uid:host_gid) ou "image" (laisse l'image gérer)
+#                ACL par défaut sur /workspace couvre les deux cas.
+# `command` : (optionnel) overrides du CMD de l'image — utile pour forcer un shell
+#              qui reste vivant (sleep infinity) sur les images "one-shot".
+#
+# Les entrées BigDFT / QE sont des placeholders. Remplacer l'image par la bonne
+# référence (ex: `bigdft/sdk:1.9.2`) quand elle est publiée et tirable.
+
+sidecars:
+  - name: alpine
+    display_name: "Alpine (shell)"
+    image: alpine:latest
+    description: "Shell Alpine minimal pour expériences rapides"
+    user_mode: host
+    command: ["sleep", "infinity"]
+
+  - name: python
+    display_name: "Python 3.11"
+    image: python:3.11-slim
+    description: "Python slim + pip — install ad-hoc dans /workspace"
+    user_mode: host
+    command: ["sleep", "infinity"]
+
+  - name: bigdft
+    display_name: "BigDFT"
+    image: bigdft/sdk:latest
+    description: "(placeholder) Image BigDFT — remplacer par la référence réelle"
+    user_mode: image
+    command: ["sleep", "infinity"]
+
+  - name: qe
+    display_name: "Quantum ESPRESSO"
+    image: quantumespresso/qe:7.2
+    description: "(placeholder) Image QE — remplacer par la référence réelle"
+    user_mode: image
+    command: ["sleep", "infinity"]

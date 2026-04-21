@@ -1,8 +1,27 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+_PKG_ROOT = Path(__file__).resolve().parent.parent.parent
+
+
+def _default_uid() -> int:
+    try:
+        return os.getuid()
+    except AttributeError:
+        return 1000
+
+
+def _default_gid() -> int:
+    try:
+        return os.getgid()
+    except AttributeError:
+        return 1000
 
 
 class RunnerSettings(BaseSettings):
@@ -25,6 +44,16 @@ class RunnerSettings(BaseSettings):
 
     ssh_keys_root: Path = Path("/srv/bigdft/ssh-keys")
     anthropic_api_key: str = ""
+
+    host_uid: int = Field(default_factory=_default_uid)
+    host_gid: int = Field(default_factory=_default_gid)
+    acl_enabled: bool = True
+
+    sidecars_catalog: Path = _PKG_ROOT / "sidecars.yaml"
+
+    file_read_max_bytes: int = 10 * 1024 * 1024
+    tree_max_depth: int = 6
+    tree_max_entries: int = 2000
 
 
 def get_runner_settings() -> RunnerSettings:

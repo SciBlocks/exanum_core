@@ -1,11 +1,25 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import uvicorn
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from docker_ctrl.config import RunnerSettings, get_runner_settings
 from docker_ctrl.sessions import SessionManager
+from docker_ctrl.sidecars import (
+    SidecarHandle,
+    SidecarManager,
+    SidecarSpec,
+    get_sidecar_manager,
+)
+from docker_ctrl.workspace import (
+    build_tree,
+    guess_mime,
+    read_file_capped,
+    resolve_workspace_path,
+)
 
 
 class CreateSessionRequest(BaseModel):
@@ -19,11 +33,50 @@ class SessionResponse(BaseModel):
     status: str
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(title="bigdft agent-runner / docker-ctrl", version="0.1.0")
+class StartSidecarRequest(BaseModel):
+    user_id: str
+    name: str
 
-    def _manager(settings: RunnerSettings = Depends(get_runner_settings)) -> SessionManager:
+
+class SidecarResponse(BaseModel):
+    user_id: str
+    session_id: str
+    sidecar_name: str
+    container_name: str
+    image: str
+    status: str
+
+
+class RunJobRequest(BaseModel):
+    user_id: str
+    name: str
+    command: list[str]
+    timeout_s: int = 300
+
+
+class JobResult(BaseModel):
+    exit_code: int
+    stdout: str
+    stderr: str
+    image: str
+
+
+def _to_response(h: SidecarHandle) -> SidecarResponse:
+    return SidecarResponse(**h.__dict__)
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="bigdft agent-runner / docker-ctrl", version="0.2.0")
+
+    def _session_manager(
+        settings: RunnerSettings = Depends(get_runner_settings),
+    ) -> SessionManager:
         return SessionManager(settings)
+
+    def _sidecar_manager() -> SidecarManager:
+        return get_sidecar_manager()
+
+    # ---- health / sessions ------------------------------------------
 
     @app.get("/healthz")
     async def healthz() -> dict:
@@ -32,11 +85,11 @@ def create_app() -> FastAPI:
     @app.post("/sessions", response_model=SessionResponse)
     async def create_session(
         req: CreateSessionRequest,
-        manager: SessionManager = Depends(_manager),
+        sessions: SessionManager = Depends(_session_manager),
     ) -> SessionResponse:
         try:
-            handle = manager.create(req.user_id)
-        except Exception as exc:
+            handle = sessions.create(req.user_id)
+        except Exception as exc:  # noqa: BLE001
             raise HTTPException(500, str(exc)) from exc
         return SessionResponse(**handle.__dict__)
 
@@ -44,10 +97,111 @@ def create_app() -> FastAPI:
     async def delete_session(
         session_id: str,
         user_id: str,
-        manager: SessionManager = Depends(_manager),
+        sessions: SessionManager = Depends(_session_manager),
+        sidecars: SidecarManager = Depends(_sidecar_manager),
     ) -> dict:
-        manager.stop(user_id, session_id)
+        sidecars.stop_all(user_id, session_id)
+        sessions.stop(user_id, session_id)
         return {"status": "stopped"}
+
+    # ---- sidecars ---------------------------------------------------
+
+    @app.get("/sidecars/catalog", response_model=list[SidecarSpec])
+    async def sidecars_catalog(
+        sidecars: SidecarManager = Depends(_sidecar_manager),
+    ) -> list[SidecarSpec]:
+        return sidecars.catalog()
+
+    @app.get(
+        "/sessions/{session_id}/sidecars",
+        response_model=list[SidecarResponse],
+    )
+    async def list_sidecars(
+        session_id: str,
+        user_id: str,
+        sidecars: SidecarManager = Depends(_sidecar_manager),
+    ) -> list[SidecarResponse]:
+        return [_to_response(h) for h in sidecars.list(user_id, session_id)]
+
+    @app.post(
+        "/sessions/{session_id}/sidecars",
+        response_model=SidecarResponse,
+    )
+    async def start_sidecar(
+        session_id: str,
+        req: StartSidecarRequest,
+        sidecars: SidecarManager = Depends(_sidecar_manager),
+    ) -> SidecarResponse:
+        handle = sidecars.start(req.user_id, session_id, req.name)
+        return _to_response(handle)
+
+    @app.delete("/sessions/{session_id}/sidecars/{name}")
+    async def stop_sidecar(
+        session_id: str,
+        name: str,
+        user_id: str,
+        sidecars: SidecarManager = Depends(_sidecar_manager),
+    ) -> dict:
+        sidecars.stop(user_id, session_id, name)
+        return {"status": "stopped"}
+
+    @app.post(
+        "/sessions/{session_id}/jobs",
+        response_model=JobResult,
+    )
+    async def run_job(
+        session_id: str,
+        req: RunJobRequest,
+        sidecars: SidecarManager = Depends(_sidecar_manager),
+    ) -> JobResult:
+        result = sidecars.run_job(
+            req.user_id, session_id, req.name, req.command, req.timeout_s
+        )
+        return JobResult(**result)
+
+    # ---- workspace --------------------------------------------------
+
+    @app.get("/sessions/{session_id}/workspace/tree")
+    async def workspace_tree(
+        session_id: str,
+        user_id: str,
+        path: str = "",
+        depth: int | None = None,
+        settings: RunnerSettings = Depends(get_runner_settings),
+    ) -> dict:
+        user_root = (settings.workspace_root / user_id).resolve()
+        user_root.mkdir(parents=True, exist_ok=True)
+        # Validate the starting path is inside the user's workspace.
+        resolve_workspace_path(settings.workspace_root, user_id, path)
+        return build_tree(
+            user_root,
+            rel_path=path,
+            max_depth=depth or settings.tree_max_depth,
+            max_entries=settings.tree_max_entries,
+        )
+
+    @app.get("/sessions/{session_id}/workspace/file")
+    async def workspace_file(
+        session_id: str,
+        user_id: str,
+        path: str = Query(..., min_length=1),
+        settings: RunnerSettings = Depends(get_runner_settings),
+    ) -> Response:
+        resolved: Path = resolve_workspace_path(
+            settings.workspace_root, user_id, path
+        )
+        if not resolved.exists():
+            raise HTTPException(404, "file not found")
+        if resolved.is_dir():
+            raise HTTPException(400, "path is a directory")
+
+        data, truncated = read_file_capped(resolved, settings.file_read_max_bytes)
+        mime = guess_mime(resolved)
+        headers = {
+            "X-File-Size": str(resolved.stat().st_size),
+            "X-File-Truncated": "1" if truncated else "0",
+        }
+        return Response(content=data, media_type=mime, headers=headers)
 
     return app
 

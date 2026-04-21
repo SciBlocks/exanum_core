@@ -7,6 +7,7 @@ import docker
 from docker.errors import NotFound
 from docker.models.containers import Container
 
+from docker_ctrl.acl import apply_default_acls
 from docker_ctrl.config import RunnerSettings
 
 
@@ -23,8 +24,16 @@ def _container_name(user_id: str, session_id: str) -> str:
 
 
 def _ensure_user_dirs(settings: RunnerSettings, user_id: str) -> None:
-    (settings.workspace_root / user_id).mkdir(parents=True, exist_ok=True)
-    (settings.provenance_root / user_id).mkdir(parents=True, exist_ok=True)
+    ws = settings.workspace_root / user_id
+    pv = settings.provenance_root / user_id
+    ws.mkdir(parents=True, exist_ok=True)
+    pv.mkdir(parents=True, exist_ok=True)
+    if settings.acl_enabled:
+        # Default ACLs grant host_uid/gid rwx on every new file, so sidecars
+        # running under a different internal UID still produce files we can
+        # read/write from the shell container (which runs as host_uid).
+        apply_default_acls(ws, settings.host_uid, settings.host_gid)
+        apply_default_acls(pv, settings.host_uid, settings.host_gid)
 
 
 class SessionManager:

@@ -8,6 +8,7 @@ from platform_backend.auth import AuthenticatedUser, get_auth_backend, require_u
 from platform_backend.chat import router as chat_router
 from platform_backend.config import Settings, get_settings
 from platform_backend.sessions import router as sessions_router
+from platform_backend.workspace import router as workspace_router, sidecars_router
 
 
 def create_app() -> FastAPI:
@@ -40,6 +41,8 @@ def create_app() -> FastAPI:
 
     app.include_router(chat_router)
     app.include_router(sessions_router)
+    app.include_router(workspace_router)
+    app.include_router(sidecars_router)
     return app
 
 

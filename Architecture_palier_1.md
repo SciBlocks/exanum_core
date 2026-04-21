@@ -270,3 +270,197 @@ lara_hpc génère une fonction Python →
 
 **Livrable** : une démo fonctionnelle bout-en-bout avec provenance YAML complète.
 
+---
+
+## État réalisé au 2026-04-22
+
+> Cette section est maintenue à jour. Si elle diverge du plan initial ci-dessus, **c'est elle qui fait foi**.
+
+### Bascule multi-container (sidecars) — 2026-04-22
+
+Le Palier 1 initial prévoyait **un** container user par session. Après discussion sur les contraintes d'intégration de communautés (images communautaires BigDFT / QE / VASP figées, impossibles à reformater), on est passé à un pattern **additif** : un container "shell" persistant (notre image, stable) + des **sidecars** communautaires lancés à la demande et partageant le même `/workspace`.
+
+Conséquences :
+
+- **Pas de hot-swap** — l'idée de `docker stop` + `docker run` en cours de session a été écartée : elle tuait Claude Code, les sessions SSH, les MCP. Le shell container reste vivant en permanence.
+- **Partage du workspace** — tous les containers (shell + N sidecars) bind-mount le même `/workspace/<user>/` de l'hôte.
+- **ACLs POSIX par défaut** — appliquées par `docker-ctrl` au create de la session (`setfacl -R -m u:<host_uid>:rwx,g:<host_gid>:rwx,d:u:…,d:g:…`). Garantit que les fichiers créés par un sidecar sous un UID interne exotique (ex: `bigdft`, `jovyan`, root) restent rwx pour le shell container qui tourne sous `host_uid`. Paquet `acl` requis sur l'hôte ; log de warning si absent.
+- **Deux régimes d'usage** :
+  - **Sidecar interactif** : long-lived, ouvre un onglet Terminal additionnel (ex: "je veux un shell dans BigDFT pour bidouiller").
+  - **Job éphémère** : `docker run --rm image cmd`, exécute une commande, retourne stdout/stderr/exit_code (ex: "juste `bigdft input.yaml` sur ces données").
+- **Catalogue YAML** : `agent-runner/docker-ctrl/sidecars.yaml` liste les images autorisées. Le user ne peut pas lancer une image arbitraire — gouvernance côté plateforme. Chaque entrée porte `name`, `image`, `user_mode` (`host` = passe `-u host_uid:host_gid`, `image` = respecte le user baked), `command` (override du CMD).
+- **Mode `user_mode`** : en mode `host` on essaie d'aligner les UIDs ; si l'image refuse, on peut passer le spec en mode `image` et les ACLs assurent quand même la cohérence des permissions sur le workspace.
+
+### Panneau Workspace (Visionneuse) — 2026-04-22
+
+Nouveau panneau frontend qui rend le `/workspace/<user>/` exploitable depuis le navigateur sans ouvrir le terminal :
+
+- **Arbre gauche** : `react-arborist` alimenté par `docker-ctrl` via `GET /sessions/{sid}/workspace/tree` (résolution de path stricte anti-escape, cap `tree_max_depth=6` / `tree_max_entries=2000`). Bouton `↻` pour rafraîchir.
+- **Smart renderer droit** : dispatch sur extension (client-side) :
+  - `.xyz` / `.cif` / `.pdb` / `.sdf` / `.mol2` → **3Dmol.js** (stick + sphere, rendu WebGL léger)
+  - `.csv` / `.tsv` → **TanStack Table** (tri, pagination 50/page)
+  - `.html` → **iframe sandboxed** `allow-scripts` sans `allow-same-origin` (null origin, pas d'accès aux cookies de la plateforme)
+  - code / texte (`.py`, `.yaml`, `.json`, `.md`, `.log`, `.sh`, …) → **Monaco Editor** lazy-loadé (`@monaco-editor/react`)
+  - images (`.png`, `.jpg`, `.svg`, …) → `<img>` via `Blob URL`
+  - fallback → tuile "aucun aperçu"
+- **Cap de lecture** : `docker-ctrl` tronque à `file_read_max_bytes=10 Mio` et renvoie `X-File-Truncated: 1` que le frontend affiche.
+
+**Limite connue** : 3Dmol.js ne gère pas proprement les cristaux périodiques complexes. Pour les utilisateurs matériaux (supercellules, surfaces, interfaces), `weas-react` sera ajouté en second moteur au besoin — pas prioritaire MVP.
+
+### Terminal multi-onglets — 2026-04-22
+
+Le panneau Terminal rend désormais un onglet par PTY vivant dans la session :
+
+- **`shell`** — PTY vers le shell container (`bash -l`).
+- **Un onglet par sidecar actif** (`alpine`, `python`, …) — PTY vers le sidecar (`bash || sh` avec fallback auto).
+- Chaque PtyPane est monté en permanence (`display: none` quand caché) pour préserver l'état xterm + WS lors du bascule ; re-fit au switch.
+- `gateway-node` route `/pty/:sessionId` (shell) ou `/pty/:sessionId/:sidecarName` (sidecar) ; vérif des labels Docker `bigdft.user_id` / `bigdft.session_id` avant `docker exec` pour bloquer toute tentative cross-user.
+
+### Pivot de périmètre — séparation stricte "chat central" ↔ "container user"
+
+Le Palier 1 initial plaçait la chaîne HPC (lara_hpc → remotemanager → YAML provenance) au centre et au même niveau que le chat. Après discussion, on a découplé **proprement** les deux mondes :
+
+| Monde | Rôle | Qui parle aux LLM | Qui soumet les calculs | Qui lit/écrit `/workspace` |
+|---|---|---|---|---|
+| **Chat central** (serveur) | Agent à outils — rapatrie des **données** dans le workspace de l'utilisateur (AOM, bases externes, conversions). N'exécute aucun calcul HPC. | via `slapsci-server` (`AsyncOpenAI` côté backend) | Non — il **pose** les fichiers | Écriture via tools `workspace.*` |
+| **Container user** | Environnement de calcul. Claude Code + PyBigDFT + **remotemanager-mcp embarqué**. C'est ici qu'on tape "calcule H₂O atomization" et qu'on soumet sur le cluster. | Claude Code officiel (API Anthropic) — peut basculer sur slapsci plus tard | Oui — via `remotemanager-mcp` en MCP stdio local au container | Lecture/écriture complète |
+
+**Le workspace est le pont.** Il est monté dans les deux mondes (rw pour le container, rw via tools pour le chat) et sert de médiateur persistant. Un utilisateur demande à un monde (fetch une donnée), puis travaille dans l'autre (calcule dessus). Aucun des deux n'enjambe l'autre.
+
+### Exemple type de scénario (à viser, sous-palier 1b)
+
+```
+Utilisateur, onglet Chat : "Récupère la molécule d'eau au format xyz."
+  ↓
+Agent chat (backend, via slapsci-server) :
+  → tool aom.query("matériaux", "où trouver H2O format xyz ?")
+  → tool materials.fetch("H2O", format="xyz")
+  → tool workspace.write("/workspace/<user>/structures/h2o.xyz", content)
+  ↓
+Réponse streaming : "J'ai déposé h2o.xyz dans structures/. 12 atomes,
+  géométrie optimisée depuis Materials Project mp-XXXX."
+  → YAML provenance écrit avec tool_calls[] et result_path
+
+Utilisateur, onglet Terminal (dans le container) : "claude, calcule
+  l'énergie d'atomisation de la molécule dans structures/h2o.xyz sur
+  jean-zay-cpu."
+  ↓
+Claude Code (dans le container) :
+  → lit /workspace/structures/h2o.xyz
+  → génère un script PyBigDFT
+  → utilise remotemanager-mcp (MCP local) pour créer la campagne
+  → soumet sur jean-zay-cpu, wait, fetch results
+  → écrit /workspace/runs/h2o-atom/result.yaml + YAML provenance
+```
+
+### Architecture BYOC réalisée
+
+```
+┌────────────────────────────┐
+│   Serveur central           │
+│  ┌──────────────────────┐  │
+│  │ Frontend React (SPA)  │  │
+│  │ + FastAPI             │  │
+│  │   - /chat/stream SSE  │  │
+│  │   - tools vers AOM,   │  │
+│  │     BDD matériaux,    │  │
+│  │     workspace.*       │  │
+│  │ + Keycloak (mock/OIDC)│  │
+│  │ + slapsci-server :8001│  │
+│  └──────────────────────┘  │
+└──────┬──────────────┬──────┘
+       │ HTTPS        │ HTTPS (auth JWT Keycloak)
+       ▼              ▼
+┌─────────────┐  ┌───────────────────────────────────────────┐
+│ Browser     │  │ Machine de l'utilisateur                   │
+│ (xterm.js)  │  │  ┌─────────────────────────────────────┐  │
+└──────┬──────┘  │  │ agent-runner (daemon local)          │  │
+       │         │  │  ├── Node gateway (pty ws)           │  │
+       │   ws    │  │  └── FastAPI (docker ctrl)           │  │
+       └─────────┤  │                                      │  │
+                 │  │ Docker Engine (local)                 │  │
+                 │  │  └── container user                    │  │
+                 │  │      ├── Claude Code CLI              │  │
+                 │  │      ├── remotemanager-mcp (MCP stdio)│  │
+                 │  │      ├── PyBigDFT / python           │  │
+                 │  │      ├── /data (ro)                   │  │
+                 │  │      ├── /workspace (rw) ◀──┐         │  │
+                 │  │      └── /provenance (rw)   │         │  │
+                 │  │                              │         │  │
+                 │  │ SSH sortant → clusters HPC  │         │  │
+                 │  └──────────────────────────────┼─────────┘  │
+                 │                                 │            │
+                 │   même répertoire ─────────────┘            │
+                 │   /workspace/<user>/ (rw côté chat via      │
+                 │   tools, rw direct côté container)          │
+                 └────────────────────────────────────────────┘
+```
+
+Au MVP, "serveur central" et "machine utilisateur" tournent sur la même machine physique.
+
+### Monorepo `The_big_one/`
+
+| Composant | Rôle | Statut |
+|---|---|---|
+| `provenance/` | Schéma Pydantic + YAML writer partagé | ✅ en place (2 tests) |
+| `platform-server/backend/` | FastAPI : auth mock/Keycloak, `/chat`, `/chat/stream` SSE, `/sessions`, `/me` | ✅ en place (4 tests) |
+| `platform-server/frontend/` | React + Vite (DM Sans/DM Mono, thème clair). Chat Markdown streaming, Terminal xterm.js | ✅ en place |
+| `agent-runner/gateway-node/` | Node + ws + node-pty + dockerode, JWT mock/Keycloak | ✅ en place |
+| `agent-runner/docker-ctrl/` | FastAPI + docker-py : cycle de vie containers, quotas, volumes | ✅ en place |
+| `container-image/` | Dockerfile user (Ubuntu 24 + Node 20 + Python + Claude Code CLI + ASE/numpy/scipy), UID/GID alignés host | ✅ en place — **TODO : ajouter `remotemanager-mcp`** |
+| `agent-runner/docker-ctrl/sidecars.yaml` | Catalogue YAML des images sidecars autorisées (alpine / python / bigdft* / qe*) | ✅ en place — placeholders à remplacer quand images réelles publiées |
+| `platform-server/backend/workspace.py` | Proxy `/sessions/{sid}/workspace/{tree,file}` + `/sidecars/catalog` vers docker-ctrl, scope auth par user | ✅ en place |
+| `platform-server/frontend/src/session.tsx` | SessionContext partagé (session + sidecars + catalogue + workspace refresh bump) | ✅ en place |
+| `platform-server/frontend/src/components/Workspace.tsx` + `renderers/` | Arbre `react-arborist` + smart renderer (3Dmol.js, Monaco lazy, TanStack Table, iframe, image) | ✅ en place |
+| `platform-server/frontend/src/components/SidecarBar.tsx` | Pied de sidebar — lancer/arrêter chaque sidecar du catalogue | ✅ en place |
+| `infra/keycloak/` | docker-compose + realm export (devuser/devuser) | ✅ en place |
+| `scripts/dev.sh` | Lance toute la stack en parallèle | ✅ en place |
+
+### Chaîne LLM chat central (opérationnelle)
+
+- **Backend sans SDK LLM** : `AsyncOpenAI(base_url="http://localhost:8001/v1")` parle à `slapsci-server` qui route vers le provider réel (actuellement `anthropic/claude-sonnet-4-6`). Hot-swap provider en éditant `server_config.yaml` + redémarrage de slapsci-server.
+- **Streaming SSE** bout-en-bout : Anthropic (tokens) → slapsci-server (chunks OpenAI-style) → backend (re-émet en events `meta`/`chunk`/`done`/`error`) → frontend (parse manuel, append live à la bulle assistant, curseur clignotant).
+- **Fix amont appliqué localement** : `slapsci/providers/anthropic_provider.py` utilisait un client sync dans une coroutine async, bloquant l'event loop. Passage à `AsyncAnthropic` + `async for chunk in stream:`. À pusher upstream.
+- **Provenance** : chaque appel chat écrit un `ProvenanceRecord` YAML à la fin du stream (`prompt_hash`, `response_hash`, tokens in/out).
+
+### Sécurité Docker user container
+
+- `cap_drop=ALL`, `security_opt=["no-new-privileges"]`, `mem_limit`, `nano_cpus`.
+- Pas de `docker.sock` exposé au container.
+- Volumes : `/data` ro, `/workspace/<user>` rw, `/provenance/<user>` rw, `.ssh` ro optionnel.
+- UIDs alignés hôte ↔ container via `--build-arg USER_UID=$(id -u)` pour le shell ; via `-u` au `docker run` ou via ACLs pour les sidecars.
+- Catalogue de sidecars **explicite et whitelisté** (`sidecars.yaml`) : l'utilisateur ne peut pas lancer une image arbitraire, seulement les entrées pré-approuvées.
+- Gateway-node vérifie les labels Docker `bigdft.user_id` / `bigdft.session_id` avant tout `exec` — isolation cross-user garantie même si un nom de container est devinable.
+
+### Sous-palier 1b — prochaines étapes
+
+**1. Chat devient un agent à outils.** Brancher un registre d'outils côté backend, passé via le champ `tools` d'OpenAI à slapsci-server (qui supporte déjà `generate_tool_call_response`). Outils à prévoir par ordre d'utilité :
+
+| Tool | Rôle | Source sous-jacente |
+|---|---|---|
+| `workspace.write(path, content)` | Écrire un fichier dans `/workspace/<user>/<path>` | Filesystem local (chemin configurable côté backend) |
+| `workspace.list(path)` | Lister les fichiers visibles (utile pour que l'assistant sache ce qu'il y a) | Filesystem |
+| `workspace.read(path)` | Lire un fichier (attention taille — limiter) | Filesystem |
+| `aom.query(ontology, question)` | Interroger AOM Matériaux / Code / Infra | `always-on-memory-slapsci` (HTTP ou MCP) |
+| `materials.fetch(query, format)` | Télécharger structure depuis OPTIMADE / Materials Project / ICSD | `tools_for_agent/materials_tools/*` (ASE, pymatgen, requêtes REST) |
+| `code.search(query)` | Retrouver un script validé (AOM Code) | AOM Code |
+
+**2. `remotemanager-mcp` embarqué dans l'image container.** Ajout dans le `Dockerfile` + config MCP pour Claude Code pointant dessus. Depuis le container, l'user tape `claude` puis demande "soumets le script `/workspace/runs/h2o-atom/calc.py` sur jean-zay-cpu", et Claude Code appelle les tools MCP `create_campaign` / `run_campaign` / `fetch_campaign_results`.
+
+**3. Panneau frontend "Workspace"** (optionnel avant provenance) : arborescence des fichiers du user, prévisualisation des `.xyz` / `.json` / `.yaml`, actions rapides.
+
+**4. Panneau frontend "Provenance"** : liste des `*.yaml` du user, filtre par intent/status, rendu structuré.
+
+**5. AOM en lecture dans le chat.** Brancher `always-on-memory-slapsci` comme backend des outils `aom.query` et `code.search`.
+
+### Différences vs le plan initial
+
+| Plan initial | Réalisé / Décidé |
+|---|---|
+| LLM via slapsci factory in-process dans le backend | **slapsci-server OpenAI-compatible** séparé, backend = thin client `AsyncOpenAI` |
+| Interface Jupyter `%%lara` | SPA React + onglets Chat / Terminal |
+| Chat = orchestrateur qui *soumet* les calculs via remotemanager-mcp | **Chat = agent à outils qui rapatrie des données dans `/workspace`**. C'est le container (via Claude Code + remotemanager-mcp local) qui soumet. |
+| Demo H₂O atomization au Palier 1 | Reportée à sous-palier 1b (chat fetch H₂O.xyz → container calcule) |
+| Auth optionnelle | Auth dès le MVP (mock JWT ↔ Keycloak, multi-user-ready) |
+| Streaming "à voir plus tard" | Streaming SSE de bout en bout, avec fix amont slapsci |
+

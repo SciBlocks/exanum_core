@@ -1,14 +1,25 @@
 import { useEffect, useState } from "react";
 import { Chat } from "./components/Chat";
 import { Terminal } from "./components/Terminal";
+import { Workspace } from "./components/Workspace";
+import { SidecarBar } from "./components/SidecarBar";
 import { apiFetch } from "./auth";
+import { SessionProvider } from "./session";
 
-type TabId = "chat" | "terminal";
+type TabId = "chat" | "terminal" | "workspace";
 type Health = "unknown" | "online" | "offline";
 
 type Me = { user_id: string; name: string | null; email: string | null };
 
 export function App() {
+  return (
+    <SessionProvider>
+      <Shell />
+    </SessionProvider>
+  );
+}
+
+function Shell() {
   const [tab, setTab] = useState<TabId>("chat");
   const [health, setHealth] = useState<Health>("unknown");
   const [me, setMe] = useState<Me | null>(null);
@@ -85,41 +96,16 @@ export function App() {
       <div className="main">
         <nav className="sidebar">
           <div className="nav-section-label">Workspace</div>
-          <button
-            className={`nav-btn ${tab === "chat" ? "active" : ""}`}
-            onClick={() => setTab("chat")}
-          >
-            <svg
-              className="nav-icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-            </svg>
-            <span>Chat</span>
-          </button>
-          <button
-            className={`nav-btn ${tab === "terminal" ? "active" : ""}`}
-            onClick={() => setTab("terminal")}
-          >
-            <svg
-              className="nav-icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <polyline points="4 17 10 11 4 5" />
-              <line x1="12" y1="19" x2="20" y2="19" />
-            </svg>
-            <span>Terminal</span>
-          </button>
+          <NavBtn id="chat" tab={tab} setTab={setTab} label="Chat">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </NavBtn>
+          <NavBtn id="terminal" tab={tab} setTab={setTab} label="Terminal">
+            <polyline points="4 17 10 11 4 5" />
+            <line x1="12" y1="19" x2="20" y2="19" />
+          </NavBtn>
+          <NavBtn id="workspace" tab={tab} setTab={setTab} label="Workspace">
+            <path d="M3 7h18M3 12h18M3 17h18" />
+          </NavBtn>
 
           <div className="nav-section-label">Bientôt</div>
           <button className="nav-btn" disabled>
@@ -155,12 +141,58 @@ export function App() {
             <span>HPC</span>
             <span className="nav-badge">soon</span>
           </button>
+
+          <div className="sidebar-footer">
+            <SidecarBar />
+          </div>
         </nav>
 
         <main className="content">
-          {tab === "chat" ? <Chat /> : <Terminal />}
+          <div style={{ display: tab === "chat" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
+            <Chat />
+          </div>
+          <div style={{ display: tab === "terminal" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
+            <Terminal />
+          </div>
+          <div style={{ display: tab === "workspace" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
+            <Workspace />
+          </div>
         </main>
       </div>
     </div>
+  );
+}
+
+function NavBtn({
+  id,
+  tab,
+  setTab,
+  label,
+  children,
+}: {
+  id: TabId;
+  tab: TabId;
+  setTab: (t: TabId) => void;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      className={`nav-btn ${tab === id ? "active" : ""}`}
+      onClick={() => setTab(id)}
+    >
+      <svg
+        className="nav-icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {children}
+      </svg>
+      <span>{label}</span>
+    </button>
   );
 }
