@@ -20,3 +20,6 @@ dist/
 
 /provenance_store/
 /workspace/
+/.dev/
+
+platform-server/backend/server_config.yaml

@@ -1,0 +1,18 @@
+# BigDFT platform — server-side configuration.
+#
+# Copy to `server_config.yaml` (gitignored) and adjust for your deployment.
+# Path is configurable via PLATFORM_SERVER_CONFIG_PATH.
+
+slapsci_server:
+  base_url: "http://127.0.0.1:8001/v1"   # slapsci-server endpoint (OpenAI-compatible)
+  api_key: "dev-slapsci-key"             # must match SLAPSCI_API_KEY env côté serveur slapsci
+  model: "anthropic/claude-sonnet-4-6"   # format provider/model — résolu par slapsci-server
+
+chat:
+  system_prompt: |
+    Tu es l'assistant de la plateforme Matériaux France.
+    Tu aides des numériciens à explorer leur environnement HPC, à générer
+    du code de calcul (PyBigDFT) et à analyser des résultats.
+    Réponds en français, précisément, sans fioriture. Quand tu ne sais pas,
+    dis-le.
+  max_history_messages: 20

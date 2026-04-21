@@ -4,7 +4,19 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+if [ ! -f platform-server/backend/server_config.yaml ]; then
+  echo "cp platform-server/backend/server_config.example.yaml -> server_config.yaml"
+  cp platform-server/backend/server_config.example.yaml platform-server/backend/server_config.yaml
+fi
+
+echo "uv sync --all-packages"
+uv sync --all-packages
+
 : "${AUTH_MODE:=mock}"
+: "${SLAPSCI_SERVER_PORT:=8001}"
+: "${SLAPSCI_API_KEY:=dev-slapsci-key}"
+: "${SLAPSCI_MODELS:=anthropic/claude-sonnet-4-6}"
+export SLAPSCI_API_KEY SLAPSCI_MODELS
 : "${RUNNER_DATA_DIR:=$ROOT/.dev/data}"
 : "${RUNNER_WORKSPACE_ROOT:=$ROOT/.dev/workspace}"
 : "${RUNNER_PROVENANCE_ROOT:=$ROOT/.dev/provenance}"
@@ -41,10 +53,11 @@ pids+=($!)
 
 echo
 echo "dev stack up:"
-echo "  frontend  : http://localhost:5173"
-echo "  backend   : http://localhost:8000/healthz"
-echo "  runner    : http://localhost:9001/healthz"
-echo "  gateway   : ws://localhost:9000/pty/<session>"
-echo "  auth mode : $AUTH_MODE"
+echo "  frontend       : http://localhost:5173"
+echo "  backend        : http://localhost:8000/healthz"
+echo "  runner         : http://localhost:9001/healthz"
+echo "  gateway        : ws://localhost:9000/pty/<session>"
+echo "  slapsci-server : http://localhost:$SLAPSCI_SERVER_PORT/v1 (models: $SLAPSCI_MODELS)"
+echo "  auth mode      : $AUTH_MODE"
 echo
 wait

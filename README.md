@@ -30,10 +30,13 @@ Au MVP, "serveur central" et "machine utilisateur" sont la même machine.
 ## Démarrage rapide (dev local)
 
 ```bash
-uv sync
+uv sync --all-packages                  # IMPORTANT : --all-packages est requis pour un workspace uv
 (cd platform-server/frontend && npm install)
 (cd agent-runner/gateway-node && npm install)
-(cd container-image && docker build -t bigdft-platform-user:0.1 .)
+./container-image/build.sh
+
+# Démarrer le serveur slapsci sur le port 8001 (dans l'environnement de slapsci, pas du serveur !)
+uv run slapsci-server --port 8001
 
 ./scripts/dev.sh        # lance tout en mode mock auth
 ```
@@ -44,6 +47,17 @@ Deux backends interchangeables via `AUTH_MODE` :
 
 - `mock` (défaut en dev) : un user unique `devuser`, JWT signés localement.
 - `keycloak` : flow OIDC PKCE, vérification via JWKS.
+
+## Config LLM côté serveur
+
+Le chat du serveur central consomme slapsci. La config n'est **pas** dans le code :
+copie `platform-server/backend/server_config.example.yaml` vers `server_config.yaml`
+(gitignoré) et ajuste `provider`, `model`, `system_prompt`.
+
+Le path est surchargeable via `PLATFORM_SERVER_CONFIG_PATH=/chemin/absolu/server_config.yaml`.
+
+Note BYOC : ce slapsci **vit côté serveur central**. Le container utilisateur a son
+propre Claude Code connecté à l'API officielle (pas au slapsci du serveur).
 
 ## État
 

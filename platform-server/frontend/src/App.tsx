@@ -1,30 +1,165 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Chat } from "./components/Chat";
 import { Terminal } from "./components/Terminal";
+import { apiFetch } from "./auth";
 
 type TabId = "chat" | "terminal";
+type Health = "unknown" | "online" | "offline";
+
+type Me = { user_id: string; name: string | null; email: string | null };
 
 export function App() {
   const [tab, setTab] = useState<TabId>("chat");
+  const [health, setHealth] = useState<Health>("unknown");
+  const [me, setMe] = useState<Me | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function ping() {
+      try {
+        const r = await fetch("/api/healthz");
+        if (!cancelled) setHealth(r.ok ? "online" : "offline");
+      } catch {
+        if (!cancelled) setHealth("offline");
+      }
+    }
+    ping();
+    const id = setInterval(ping, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const r = await apiFetch("/me");
+        if (r.ok) setMe(await r.json());
+      } catch {
+        /* ignore */
+      }
+    })();
+  }, []);
 
   return (
     <div className="app">
-      <div className="tabs">
-        <div
-          className={`tab ${tab === "chat" ? "active" : ""}`}
-          onClick={() => setTab("chat")}
-        >
-          Chat
+      <header className="header">
+        <div className="logo">
+          <div className="logo-icon">BD</div>
+          <div className="logo-text">
+            BigDFT<span>Platform</span>
+          </div>
         </div>
-        <div
-          className={`tab ${tab === "terminal" ? "active" : ""}`}
-          onClick={() => setTab("terminal")}
-        >
-          Terminal (Claude Code)
+        <div className="status-badge">
+          <span className={`status-dot ${health === "unknown" ? "" : health}`} />
+          <span>
+            {health === "online"
+              ? "backend online"
+              : health === "offline"
+                ? "backend offline"
+                : "…"}
+          </span>
         </div>
-      </div>
-      <div className="panel">
-        {tab === "chat" ? <Chat /> : <Terminal />}
+        <div className="header-spacer" />
+        {me && (
+          <div className="user-pill">
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+            <strong>{me.name || me.user_id}</strong>
+          </div>
+        )}
+      </header>
+
+      <div className="main">
+        <nav className="sidebar">
+          <div className="nav-section-label">Workspace</div>
+          <button
+            className={`nav-btn ${tab === "chat" ? "active" : ""}`}
+            onClick={() => setTab("chat")}
+          >
+            <svg
+              className="nav-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            <span>Chat</span>
+          </button>
+          <button
+            className={`nav-btn ${tab === "terminal" ? "active" : ""}`}
+            onClick={() => setTab("terminal")}
+          >
+            <svg
+              className="nav-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <polyline points="4 17 10 11 4 5" />
+              <line x1="12" y1="19" x2="20" y2="19" />
+            </svg>
+            <span>Terminal</span>
+          </button>
+
+          <div className="nav-section-label">Bientôt</div>
+          <button className="nav-btn" disabled>
+            <svg
+              className="nav-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+            </svg>
+            <span>Provenance</span>
+            <span className="nav-badge">soon</span>
+          </button>
+          <button className="nav-btn" disabled>
+            <svg
+              className="nav-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="2" y="3" width="20" height="14" rx="2" />
+              <line x1="8" y1="21" x2="16" y2="21" />
+              <line x1="12" y1="17" x2="12" y2="21" />
+            </svg>
+            <span>HPC</span>
+            <span className="nav-badge">soon</span>
+          </button>
+        </nav>
+
+        <main className="content">
+          {tab === "chat" ? <Chat /> : <Terminal />}
+        </main>
       </div>
     </div>
   );

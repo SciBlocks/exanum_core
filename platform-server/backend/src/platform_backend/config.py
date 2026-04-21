@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     gateway_node_public_ws: str = "ws://127.0.0.1:9000"
 
     provenance_root: Path = Path("./provenance_store")
+    server_config_path: Path = Path("./server_config.yaml")
 
 
 def get_settings() -> Settings:

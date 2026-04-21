@@ -1,13 +1,15 @@
 const TOKEN_KEY = "bigdft.auth.token";
 
 export async function getToken(): Promise<string> {
-  let token = localStorage.getItem(TOKEN_KEY);
-  if (token) return token;
+  const cached = localStorage.getItem(TOKEN_KEY);
+  if (cached) return cached;
 
   const resp = await fetch("/api/auth/dev-token");
   const body = await resp.json();
-  if (!body.token) throw new Error("no dev token — auth mode is not mock");
-  token = body.token;
+  const token = body.token;
+  if (typeof token !== "string" || !token) {
+    throw new Error("no dev token — auth mode is not mock");
+  }
   localStorage.setItem(TOKEN_KEY, token);
   return token;
 }
