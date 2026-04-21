@@ -1,0 +1,6 @@
+services:
+  keycloak:
+    extends:
+      file: keycloak/docker-compose.yml
+      service: keycloak
+    profiles: ["keycloak"]

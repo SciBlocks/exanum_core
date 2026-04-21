@@ -1,0 +1,55 @@
+schema_version: 0.1.0
+run_id: 4b0c2e9a-5b8f-4f3a-9e4d-8a7b1c2d3e4f
+parent_run_id: null
+
+timestamp: "2026-04-21T14:32:00+00:00"
+user_id: devuser
+session_id: sess-2026-04-21-abc
+
+intent: >-
+  Calcule l'énergie d'atomisation de H2O sur jean-zay-cpu avec BigDFT,
+  en partant du script validé AOM Code #42.
+
+llm_calls:
+  - provider: anthropic
+    model: claude-opus-4-7
+    model_version: 2026-04-01
+    prompt_hash: sha256:d3adb33fcafebabe1234
+    response_hash: sha256:c0ffee0011223344
+    input_tokens: 3124
+    output_tokens: 812
+    cost_usd: 0.124
+
+tool_calls:
+  - name: aom.query
+    arguments_hash: sha256:1111
+    result_hash: sha256:2222
+    mcp_server: null
+    duration_ms: 180
+  - name: create_campaign
+    arguments_hash: sha256:3333
+    result_hash: sha256:4444
+    mcp_server: remotemanager-mcp
+    duration_ms: 540
+
+remote_executions:
+  - backend: remotemanager-mcp
+    url: jean-zay-cpu
+    dataset_id: ds-atomization-h2o-001
+    scheduler: slurm
+    job_id: "8412901"
+    script_hash: sha256:5555
+    stdout_hash: sha256:6666
+    stderr_hash: sha256:7777
+
+code_artifact_hash: sha256:abcdef0123456789
+result_hash: sha256:f00df00d
+result_path: /workspace/devuser/runs/h2o-atom/result.yaml
+
+validation_status: approved
+validator_user_id: devuser
+validation_comment: Écart < 0.5 meV vs référence littérature.
+
+extra:
+  cluster_queue: cpu_short
+  wallclock_s: 1260

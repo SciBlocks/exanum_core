@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+: "${AUTH_MODE:=mock}"
+: "${RUNNER_DATA_DIR:=$ROOT/.dev/data}"
+: "${RUNNER_WORKSPACE_ROOT:=$ROOT/.dev/workspace}"
+: "${RUNNER_PROVENANCE_ROOT:=$ROOT/.dev/provenance}"
+: "${RUNNER_SSH_KEYS_ROOT:=$ROOT/.dev/ssh-keys}"
+
+mkdir -p "$RUNNER_DATA_DIR" "$RUNNER_WORKSPACE_ROOT" "$RUNNER_PROVENANCE_ROOT" "$RUNNER_SSH_KEYS_ROOT"
+
+export AUTH_MODE RUNNER_DATA_DIR RUNNER_WORKSPACE_ROOT RUNNER_PROVENANCE_ROOT RUNNER_SSH_KEYS_ROOT
+export PLATFORM_AUTH_MODE="$AUTH_MODE"
+
+pids=()
+cleanup() {
+  echo; echo "stopping dev stack…"
+  for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+  wait 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+echo "starting docker-ctrl on :9001"
+(cd agent-runner/docker-ctrl && uv run docker-ctrl) &
+pids+=($!)
+
+echo "starting gateway-node on :9000"
+(cd agent-runner/gateway-node && npm run dev) &
+pids+=($!)
+
+echo "starting platform-backend on :8000"
+(cd platform-server/backend && uv run platform-backend) &
+pids+=($!)
+
+echo "starting frontend on :5173"
+(cd platform-server/frontend && npm run dev) &
+pids+=($!)
+
+echo
+echo "dev stack up:"
+echo "  frontend  : http://localhost:5173"
+echo "  backend   : http://localhost:8000/healthz"
+echo "  runner    : http://localhost:9001/healthz"
+echo "  gateway   : ws://localhost:9000/pty/<session>"
+echo "  auth mode : $AUTH_MODE"
+echo
+wait

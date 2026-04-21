@@ -1,0 +1,38 @@
+{
+  "realm": "bigdft-platform",
+  "enabled": true,
+  "accessTokenLifespan": 3600,
+  "roles": {
+    "realm": [
+      { "name": "numerician" },
+      { "name": "experimentalist" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "bigdft-platform-spa",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["http://localhost:5173/*"],
+      "webOrigins": ["http://localhost:5173"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "devuser",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "devuser@example.local",
+      "firstName": "Dev",
+      "lastName": "User",
+      "credentials": [
+        { "type": "password", "value": "devuser", "temporary": false }
+      ],
+      "realmRoles": ["numerician"]
+    }
+  ]
+}

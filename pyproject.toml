@@ -1,0 +1,23 @@
+[project]
+name = "bigdft-platform"
+version = "0.1.0"
+description = "BigDFT agentic platform — monorepo (platform-server, agent-runner, provenance)"
+requires-python = ">=3.11"
+
+[tool.uv.workspace]
+members = [
+    "provenance",
+    "platform-server/backend",
+    "agent-runner/docker-ctrl",
+]
+
+[tool.uv.sources]
+provenance = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.6",
+    "mypy>=1.10",
+]
