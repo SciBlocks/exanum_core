@@ -244,7 +244,7 @@ lara_hpc génère une fonction Python →
 | Bus événements | **Redis Streams** ou **NATS** | 🔨 À ajouter |
 | Backend API | **FastAPI** | 🔨 À construire |
 | Frontend | **Next.js** + panneaux | 🔨 À construire |
-| Notebook embarqué | **Marimo** ou **JupyterLite** | 🔨 À choisir |
+| Notebook embarqué | **JupyterLab** comme sidecar web (iframe reverse-proxy) | ✅ en place |
 
 ---
 
@@ -307,14 +307,67 @@ Nouveau panneau frontend qui rend le `/workspace/<user>/` exploitable depuis le 
 
 **Limite connue** : 3Dmol.js ne gère pas proprement les cristaux périodiques complexes. Pour les utilisateurs matériaux (supercellules, surfaces, interfaces), `weas-react` sera ajouté en second moteur au besoin — pas prioritaire MVP.
 
-### Terminal multi-onglets — 2026-04-22
+### Terminal multi-onglets polymorphe (PTY + web) — 2026-04-22
 
-Le panneau Terminal rend désormais un onglet par PTY vivant dans la session :
+Le panneau Terminal rend un onglet par **session vivante** dans la session utilisateur — PTY ou web, indifféremment :
 
 - **`shell`** — PTY vers le shell container (`bash -l`).
-- **Un onglet par sidecar actif** (`alpine`, `python`, …) — PTY vers le sidecar (`bash || sh` avec fallback auto).
-- Chaque PtyPane est monté en permanence (`display: none` quand caché) pour préserver l'état xterm + WS lors du bascule ; re-fit au switch.
-- `gateway-node` route `/pty/:sessionId` (shell) ou `/pty/:sessionId/:sidecarName` (sidecar) ; vérif des labels Docker `bigdft.user_id` / `bigdft.session_id` avant `docker exec` pour bloquer toute tentative cross-user.
+- **Sidecar terminal** (`alpine`, `python`, `bigdft`, `qe`, …) — PTY vers le sidecar (`bash || sh` avec fallback auto).
+- **Sidecar web** (`jupyterlab`, …) — `<iframe>` pointant sur le reverse-proxy `/web/{sid}/{name}/` (voir section suivante).
+
+Côté frontend, `Terminal.tsx` utilise une union discriminée `TabTarget` (`kind: "pty" | "web"`) et dispatch vers `<PtyPane>` (xterm.js) ou `<WebPane>` (iframe sandboxée). Chaque pane est monté en permanence (`display: none` quand caché) pour préserver l'état (buffer xterm + WS d'un côté, contexte Jupyter + kernels de l'autre) ; re-fit xterm au switch.
+
+`gateway-node` route :
+- `/pty/:sessionId` (shell) ou `/pty/:sessionId/:sidecarName` (sidecar PTY) — WebSocket → `docker exec`.
+- `/web/:sessionId/:sidecarName/*` (sidecar web) — HTTP + WS reverse-proxy.
+
+Vérif systématique des labels Docker `bigdft.user_id` / `bigdft.session_id` avant tout accès, pour bloquer le cross-user même si un nom de container était devinable.
+
+### Sidecars "web" (iframe) — 2026-04-22
+
+Extension des sidecars à un deuxième **type**, `web`, pour les images qui servent une UI HTTP (Jupyter, TensorBoard, Streamlit, Dash, Grafana…). Premier exemple shippé : **`jupyter/scipy-notebook:latest`** avec `numpy`/`scipy`/`matplotlib`/`pandas` pré-installés.
+
+Modèle catalogue (`sidecars.yaml`) :
+
+```yaml
+- name: jupyterlab
+  display_name: "JupyterLab (scipy)"
+  image: jupyter/scipy-notebook:latest
+  type: web
+  user_mode: image          # jovyan:1000 baked in — ACLs /workspace s'en occupent
+  web_port: 8888
+  web_command_template:
+    - start-notebook.py
+    - --ServerApp.ip=0.0.0.0
+    - --ServerApp.port=8888
+    - --ServerApp.token=
+    - --ServerApp.password=
+    - --ServerApp.base_url=/web/{session_id}/{sidecar_name}/
+    - --ServerApp.disable_check_xsrf=True
+    - '--ServerApp.tornado_settings={"headers":{"Content-Security-Policy":"frame-ancestors *"}}'
+```
+
+Chaîne complète :
+
+- **docker-ctrl** capture l'IP bridge au `start()` via `container.reload()` + `NetworkSettings.Networks.bridge.IPAddress`, substitue les placeholders (`{session_id}`/`{sidecar_name}`/`{user_id}`) dans `web_command_template` (replace littéral, sans toucher aux accolades JSON), pose deux labels additionnels : `bigdft.type=web` et `bigdft.web_port=8888`. **Aucun port publié sur l'hôte** — le gateway parle au container sur son IP interne.
+- **JupyterLab colle au chemin du proxy** : `base_url=/web/{sid}/{name}/` pour que toutes ses URLs générées (kernels, API, assets) tombent juste quand elles repassent par le proxy, sans stripping.
+- **gateway-node** : route HTTP + WS `/web/:sid/:name/*` via `http-proxy`. Même label check que pour les PTY, plus `bigdft.type=web` requis. WebSocket upgrade géré nativement (Jupyter utilise WS pour les kernels) par `proxy.ws(...)`.
+- **Pré-vérif TCP avec retry** : une image fraîchement `running` ne bind pas immédiatement son port (Jupyter met ~1–2 s). Avant chaque forward, le gateway teste le port (backoff 0/300/600/1200 ms, ~2.1 s total). Plus de 502 si l'utilisateur clique l'onglet pile au démarrage.
+- **Auth iframe = bootstrap query + cookie** : le premier hit passe `?bigdft_token=<JWT>` en query ; le gateway vérifie, pose un cookie `bigdft_web_token` (`HttpOnly; SameSite=Lax; Path=/web/{sid}/{name}/`), redirige vers l'URL sans query. Les requêtes suivantes (y compris celles émises par Jupyter lui-même) portent le cookie automatiquement.
+- **Passage par l'origin du frontend** : `web_proxy_url` est **relatif** (`/web/{sid}/{name}/`). Vite en dev (et le reverse-proxy unique en prod) forward `/web/*` vers le gateway. C'est indispensable : sans ça, l'iframe servie par le gateway serait cross-site avec le parent, et les navigateurs bloqueraient les cookies `SameSite=Lax` sur les requêtes subsidiaires (chrome applique strictement : cross-site iframe = pas de Lax).
+
+Côté frontend, le composant `WebPane.tsx` est une simple iframe :
+
+```tsx
+<iframe
+  src={`${webUrl}?bigdft_token=${encodeURIComponent(token)}`}
+  sandbox="allow-scripts allow-forms allow-popups allow-same-origin allow-downloads"
+/>
+```
+
+Le flag `allow-same-origin` est requis pour que Jupyter accède à ses propres cookies/storage/WebSocket — c'est la différence avec `HtmlFrame.tsx` (qui rend du HTML user-provided depuis le workspace, sans `allow-same-origin`).
+
+**Note sécurité dev** : `frame-ancestors *` permet d'embarquer depuis n'importe quelle origin — OK en dev local, à resserrer en prod sur l'origin de la plateforme.
 
 ### Pivot de périmètre — séparation stricte "chat central" ↔ "container user"
 
@@ -403,16 +456,19 @@ Au MVP, "serveur central" et "machine utilisateur" tournent sur la même machine
 | Composant | Rôle | Statut |
 |---|---|---|
 | `provenance/` | Schéma Pydantic + YAML writer partagé | ✅ en place (2 tests) |
-| `platform-server/backend/` | FastAPI : auth mock/Keycloak, `/chat`, `/chat/stream` SSE, `/sessions`, `/me` | ✅ en place (4 tests) |
-| `platform-server/frontend/` | React + Vite (DM Sans/DM Mono, thème clair). Chat Markdown streaming, Terminal xterm.js | ✅ en place |
-| `agent-runner/gateway-node/` | Node + ws + node-pty + dockerode, JWT mock/Keycloak | ✅ en place |
-| `agent-runner/docker-ctrl/` | FastAPI + docker-py : cycle de vie containers, quotas, volumes | ✅ en place |
+| `platform-server/backend/` | FastAPI : auth mock/Keycloak, `/chat`, `/chat/stream` SSE, `/sessions`, `/me`, sidecars (type PTY + web) | ✅ en place (8 tests) |
+| `platform-server/frontend/` | React + Vite (DM Sans/DM Mono, thème clair). Chat Markdown streaming, Terminal mixte PTY + iframe | ✅ en place |
+| `agent-runner/gateway-node/` | Node + ws + node-pty + dockerode + http-proxy. PTY WS (`/pty/*`) + HTTP/WS reverse-proxy (`/web/*`) avec cookie auth + TCP probe retry | ✅ en place |
+| `agent-runner/docker-ctrl/` | FastAPI + docker-py : cycle de vie containers, quotas, volumes, sidecars terminal/web | ✅ en place (21 tests) |
 | `container-image/` | Dockerfile user (Ubuntu 24 + Node 20 + Python + Claude Code CLI + ASE/numpy/scipy), UID/GID alignés host | ✅ en place — **TODO : ajouter `remotemanager-mcp`** |
-| `agent-runner/docker-ctrl/sidecars.yaml` | Catalogue YAML des images sidecars autorisées (alpine / python / bigdft* / qe*) | ✅ en place — placeholders à remplacer quand images réelles publiées |
+| `agent-runner/docker-ctrl/sidecars.yaml` | Catalogue YAML : `alpine` / `python` (terminal, prod-ready), `bigdft` / `qe` (terminal, placeholders), `jupyterlab` (web, `jupyter/scipy-notebook`) | ✅ en place |
 | `platform-server/backend/workspace.py` | Proxy `/sessions/{sid}/workspace/{tree,file}` + `/sidecars/catalog` vers docker-ctrl, scope auth par user | ✅ en place |
-| `platform-server/frontend/src/session.tsx` | SessionContext partagé (session + sidecars + catalogue + workspace refresh bump) | ✅ en place |
+| `platform-server/backend/sessions.py` | Routes `/sessions/**` + construction des URLs (`pty_ws_url`, `web_proxy_url` relatif) | ✅ en place |
+| `platform-server/frontend/src/session.tsx` | SessionContext partagé (session + sidecars avec `type` et `web_proxy_url` + catalogue + workspace refresh bump) | ✅ en place |
 | `platform-server/frontend/src/components/Workspace.tsx` + `renderers/` | Arbre `react-arborist` + smart renderer (3Dmol.js, Monaco lazy, TanStack Table, iframe, image) | ✅ en place |
-| `platform-server/frontend/src/components/SidecarBar.tsx` | Pied de sidebar — lancer/arrêter chaque sidecar du catalogue | ✅ en place |
+| `platform-server/frontend/src/components/Terminal.tsx` | Onglets polymorphes : `<PtyPane>` (xterm) ou `<WebPane>` (iframe) selon `sidecar.type` | ✅ en place |
+| `platform-server/frontend/src/components/WebPane.tsx` | Iframe sandbox (allow-same-origin + scripts/forms/popups/downloads), bootstrap token en query | ✅ en place |
+| `platform-server/frontend/src/components/SidecarBar.tsx` | Pied de sidebar — lancer/arrêter chaque sidecar du catalogue (générique terminal/web) | ✅ en place |
 | `infra/keycloak/` | docker-compose + realm export (devuser/devuser) | ✅ en place |
 | `scripts/dev.sh` | Lance toute la stack en parallèle | ✅ en place |
 
@@ -458,9 +514,15 @@ Au MVP, "serveur central" et "machine utilisateur" tournent sur la même machine
 | Plan initial | Réalisé / Décidé |
 |---|---|
 | LLM via slapsci factory in-process dans le backend | **slapsci-server OpenAI-compatible** séparé, backend = thin client `AsyncOpenAI` |
-| Interface Jupyter `%%lara` | SPA React + onglets Chat / Terminal |
+| Interface Jupyter `%%lara` | SPA React + onglets Chat / Terminal (+ JupyterLab rendu en iframe dans un onglet Terminal) |
+| Notebook embarqué (Marimo ou JupyterLite) | **JupyterLab classique** comme sidecar web (iframe reverse-proxy, même infra de sidecars, même `/workspace` partagé) |
 | Chat = orchestrateur qui *soumet* les calculs via remotemanager-mcp | **Chat = agent à outils qui rapatrie des données dans `/workspace`**. C'est le container (via Claude Code + remotemanager-mcp local) qui soumet. |
 | Demo H₂O atomization au Palier 1 | Reportée à sous-palier 1b (chat fetch H₂O.xyz → container calcule) |
 | Auth optionnelle | Auth dès le MVP (mock JWT ↔ Keycloak, multi-user-ready) |
 | Streaming "à voir plus tard" | Streaming SSE de bout en bout, avec fix amont slapsci |
+| Sidecars = shell interactifs uniquement | Deux types : `terminal` (PTY) et `web` (iframe reverse-proxy). Permet d'ajouter TensorBoard, Streamlit, Dash, etc. sans changement d'infra. |
+
+### Perspective — type `vnc` pour les GUIs X11 (palier ultérieur)
+
+Troisième classe d'UI pas encore supportée : les applications graphiques X11/PyQt/OpenGL (VMD, Paraview, Ovito, fenêtres matplotlib interactives). Même pattern architectural prévu — `type: vnc` dans `sidecars.yaml`, nouveau renderer `<VncPane>` (canvas noVNC sur WebSocket) — mais nécessite des **images containers cooperantes** : Xvfb + x11vnc + éventuellement un mini WM type fluxbox, baked in. Très peu d'images communautaires scientifiques embarquent ce stack aujourd'hui — donc ce n'est pas un sujet de plumbing (noVNC est mature) mais un sujet de **quelles images GUI on maintient/co-publie** avec les communautés upstream. À ré-évaluer quand un cas d'usage GUI concret apparaîtra.
 

@@ -10,12 +10,14 @@
   },
   "dependencies": {
     "dockerode": "^4.0.2",
+    "http-proxy": "^1.18.1",
     "jose": "^5.9.6",
     "node-pty": "^1.0.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
     "@types/dockerode": "^3.3.31",
+    "@types/http-proxy": "^1.17.15",
     "@types/node": "^22.9.0",
     "@types/ws": "^8.5.13",
     "tsx": "^4.19.2",

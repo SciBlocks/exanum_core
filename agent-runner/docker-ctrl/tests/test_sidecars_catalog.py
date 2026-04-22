@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from docker_ctrl.sidecars import _load_catalog, SidecarSpec
+from docker_ctrl.sidecars import _load_catalog, SidecarSpec, _substitute_placeholders
 
 
 def test_load_catalog_default() -> None:
@@ -55,3 +55,75 @@ sidecars:
     )
     catalog = _load_catalog(p)
     assert catalog[0].user_mode == "host"
+
+
+def test_spec_default_type_is_terminal(tmp_path: Path) -> None:
+    p = tmp_path / "c.yaml"
+    p.write_text(
+        """
+sidecars:
+  - name: demo
+    display_name: "Demo"
+    image: busybox:latest
+"""
+    )
+    catalog = _load_catalog(p)
+    assert catalog[0].type == "terminal"
+    assert catalog[0].web_port is None
+    assert catalog[0].web_command_template is None
+
+
+def test_spec_web_type_parsing(tmp_path: Path) -> None:
+    p = tmp_path / "c.yaml"
+    p.write_text(
+        """
+sidecars:
+  - name: jl
+    display_name: "JupyterLab"
+    image: jupyter/scipy-notebook:latest
+    type: web
+    user_mode: image
+    web_port: 8888
+    web_command_template:
+      - start-notebook.py
+      - --ServerApp.base_url=/web/{session_id}/{sidecar_name}/
+"""
+    )
+    catalog = _load_catalog(p)
+    s = catalog[0]
+    assert s.type == "web"
+    assert s.web_port == 8888
+    assert s.web_command_template is not None
+    assert len(s.web_command_template) == 2
+
+
+def test_substitute_placeholders_basic() -> None:
+    out = _substitute_placeholders(
+        "--base=/web/{session_id}/{sidecar_name}/",
+        session_id="S1",
+        sidecar_name="jl",
+        user_id="U1",
+    )
+    assert out == "--base=/web/S1/jl/"
+
+
+def test_substitute_placeholders_preserves_json_braces() -> None:
+    # Non-placeholder braces (JSON) must pass through unchanged.
+    arg = '--tornado={"headers":{"CSP":"frame-ancestors *"}}'
+    out = _substitute_placeholders(
+        arg, session_id="S", sidecar_name="N", user_id="U"
+    )
+    assert out == arg
+
+
+def test_shipped_catalog_has_jupyterlab() -> None:
+    pkg_root = Path(__file__).resolve().parent.parent
+    catalog = _load_catalog(pkg_root / "sidecars.yaml")
+    jup = next((s for s in catalog if s.name == "jupyterlab"), None)
+    assert jup is not None
+    assert jup.type == "web"
+    assert jup.web_port == 8888
+    assert any(
+        "base_url=/web/{session_id}/{sidecar_name}/" in a
+        for a in (jup.web_command_template or [])
+    )

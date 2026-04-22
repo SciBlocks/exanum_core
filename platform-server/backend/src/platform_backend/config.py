@@ -27,6 +27,7 @@ class Settings(BaseSettings):
 
     agent_runner_url: str = "http://127.0.0.1:9001"
     gateway_node_public_ws: str = "ws://127.0.0.1:9000"
+    gateway_node_public_http: str = "http://127.0.0.1:9000"
 
     provenance_root: Path = Path("./provenance_store")
     server_config_path: Path = Path("./server_config.yaml")

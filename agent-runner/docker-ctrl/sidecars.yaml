@@ -2,10 +2,17 @@
 #
 # `name` : identifiant interne (ASCII, utilisé dans le nom de container et les URLs)
 # `image` : référence OCI pulléable par le host
+# `type` : "terminal" (défaut, accès via PTY WebSocket) ou "web" (HTTP UI
+#           reverse-proxy via gateway-node, rendu en iframe dans l'onglet)
 # `user_mode` : "host" (pass -u host_uid:host_gid) ou "image" (laisse l'image gérer)
 #                ACL par défaut sur /workspace couvre les deux cas.
 # `command` : (optionnel) overrides du CMD de l'image — utile pour forcer un shell
 #              qui reste vivant (sleep infinity) sur les images "one-shot".
+# `web_port` : (type=web) port à l'intérieur du container à reverse-proxy
+# `web_command_template` : (type=web) command avec placeholders {session_id}
+#                           {sidecar_name} {user_id} substitués au démarrage ;
+#                           sert notamment à passer un base_url cohérent avec
+#                           le chemin du reverse-proxy.
 #
 # Les entrées BigDFT / QE sont des placeholders. Remplacer l'image par la bonne
 # référence (ex: `bigdft/sdk:1.9.2`) quand elle est publiée et tirable.
@@ -38,3 +45,20 @@ sidecars:
     description: "(placeholder) Image QE — remplacer par la référence réelle"
     user_mode: image
     command: ["sleep", "infinity"]
+
+  - name: jupyterlab
+    display_name: "JupyterLab (scipy)"
+    image: jupyter/scipy-notebook:latest
+    description: "JupyterLab + numpy/scipy/matplotlib/pandas, rendu dans un iframe"
+    type: web
+    user_mode: image
+    web_port: 8888
+    web_command_template:
+      - start-notebook.py
+      - --ServerApp.ip=0.0.0.0
+      - --ServerApp.port=8888
+      - --ServerApp.token=
+      - --ServerApp.password=
+      - --ServerApp.base_url=/web/{session_id}/{sidecar_name}/
+      - --ServerApp.disable_check_xsrf=True
+      - '--ServerApp.tornado_settings={"headers":{"Content-Security-Policy":"frame-ancestors *"}}'

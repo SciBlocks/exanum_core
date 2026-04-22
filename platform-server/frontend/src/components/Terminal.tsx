@@ -4,35 +4,57 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { getToken } from "../auth";
 import { useSession } from "../session";
+import { WebPane } from "./WebPane";
 
 type TargetId = string;
 
 type PtyTarget = {
   id: TargetId;
+  kind: "pty";
   label: string;
   ptyUrl: string;
   isShell: boolean;
 };
 
+type WebTarget = {
+  id: TargetId;
+  kind: "web";
+  label: string;
+  webUrl: string;
+};
+
+type TabTarget = PtyTarget | WebTarget;
+
 export function Terminal() {
   const { session, sidecars, loading, error } = useSession();
 
-  const targets: PtyTarget[] = useMemo(() => {
-    const out: PtyTarget[] = [];
+  const targets: TabTarget[] = useMemo(() => {
+    const out: TabTarget[] = [];
     if (session) {
       out.push({
         id: "shell",
+        kind: "pty",
         label: "shell",
         ptyUrl: session.pty_ws_url,
         isShell: true,
       });
       for (const s of sidecars) {
-        out.push({
-          id: `sidecar:${s.sidecar_name}`,
-          label: s.sidecar_name,
-          ptyUrl: s.pty_ws_url,
-          isShell: false,
-        });
+        if (s.type === "web" && s.web_proxy_url) {
+          out.push({
+            id: `sidecar:${s.sidecar_name}`,
+            kind: "web",
+            label: s.sidecar_name,
+            webUrl: s.web_proxy_url,
+          });
+        } else {
+          out.push({
+            id: `sidecar:${s.sidecar_name}`,
+            kind: "pty",
+            label: s.sidecar_name,
+            ptyUrl: s.pty_ws_url,
+            isShell: false,
+          });
+        }
       }
     }
     return out;
@@ -90,13 +112,22 @@ export function Terminal() {
             <span className="session-id">session · {session.session_id}</span>
           </div>
           <div className="terminal-hosts">
-            {targets.map((t) => (
-              <PtyPane
-                key={t.id}
-                target={t}
-                visible={t.id === active}
-              />
-            ))}
+            {targets.map((t) =>
+              t.kind === "web" ? (
+                <WebPane
+                  key={t.id}
+                  webUrl={t.webUrl}
+                  label={t.label}
+                  visible={t.id === active}
+                />
+              ) : (
+                <PtyPane
+                  key={t.id}
+                  target={t}
+                  visible={t.id === active}
+                />
+              ),
+            )}
           </div>
         </div>
       </section>

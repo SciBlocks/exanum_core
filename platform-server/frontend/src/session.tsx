@@ -17,7 +17,9 @@ export type Sidecar = {
   container_name: string;
   image: string;
   status: string;
+  type: "terminal" | "web";
   pty_ws_url: string;
+  web_proxy_url: string | null;
 };
 
 export type SidecarSpec = {
@@ -26,6 +28,7 @@ export type SidecarSpec = {
   image: string;
   description: string;
   user_mode: string;
+  type?: "terminal" | "web";
 };
 
 type Ctx = {

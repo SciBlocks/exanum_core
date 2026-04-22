@@ -18,6 +18,7 @@ from docker_ctrl.config import RunnerSettings, get_runner_settings
 log = logging.getLogger(__name__)
 
 UserMode = Literal["host", "image"]
+SidecarType = Literal["terminal", "web"]
 
 
 class SidecarSpec(BaseModel):
@@ -25,8 +26,13 @@ class SidecarSpec(BaseModel):
     display_name: str
     image: str
     description: str = ""
+    type: SidecarType = "terminal"
     user_mode: UserMode = "host"
     command: list[str] | None = None
+    # Web-type only: port the container listens on and command template with
+    # {session_id}/{sidecar_name}/{user_id} placeholders (substituted at start).
+    web_port: int | None = None
+    web_command_template: list[str] | None = None
 
 
 @dataclass
@@ -37,6 +43,9 @@ class SidecarHandle:
     container_name: str
     image: str
     status: str
+    type: str = "terminal"
+    ip_address: str | None = None
+    web_port: int | None = None
 
 
 @dataclass
@@ -71,6 +80,23 @@ def _load_catalog(path: Path) -> list[SidecarSpec]:
 
 def _sidecar_container_name(user_id: str, session_id: str, sidecar: str) -> str:
     return f"bigdft-sidecar-{user_id}-{session_id}-{sidecar}"
+
+
+def _substitute_placeholders(
+    arg: str,
+    *,
+    session_id: str,
+    sidecar_name: str,
+    user_id: str,
+) -> str:
+    # Literal replace only — avoids collisions with JSON braces in other args
+    # (e.g. --ServerApp.tornado_settings={"headers":{...}}).
+    return (
+        arg
+        .replace("{session_id}", session_id)
+        .replace("{sidecar_name}", sidecar_name)
+        .replace("{user_id}", user_id)
+    )
 
 
 class SidecarManager:
@@ -153,9 +179,25 @@ class SidecarManager:
                 "bigdft.session_id": session_id,
                 "bigdft.sidecar_name": name,
                 "bigdft.kind": "sidecar",
+                "bigdft.type": spec.type,
+                **(
+                    {"bigdft.web_port": str(spec.web_port)}
+                    if spec.type == "web" and spec.web_port is not None
+                    else {}
+                ),
             },
         )
-        if spec.command is not None:
+        if spec.type == "web" and spec.web_command_template is not None:
+            run_kwargs["command"] = [
+                _substitute_placeholders(
+                    arg,
+                    session_id=session_id,
+                    sidecar_name=name,
+                    user_id=user_id,
+                )
+                for arg in spec.web_command_template
+            ]
+        elif spec.command is not None:
             run_kwargs["command"] = spec.command
         if spec.user_mode == "host":
             run_kwargs["user"] = f"{self._settings.host_uid}:{self._settings.host_gid}"
@@ -169,6 +211,19 @@ class SidecarManager:
         except APIError as exc:
             raise HTTPException(500, f"docker API error: {exc.explanation or exc}") from exc
 
+        # Refresh attrs so status + network addresses reflect the running state.
+        try:
+            container.reload()
+        except APIError:
+            pass
+
+        ip_address: str | None = None
+        if spec.type == "web":
+            networks = container.attrs.get("NetworkSettings", {}).get("Networks", {})
+            net = networks.get("bridge") or next(iter(networks.values()), None)
+            if net:
+                ip_address = net.get("IPAddress") or None
+
         handle = SidecarHandle(
             user_id=user_id,
             session_id=session_id,
@@ -176,6 +231,9 @@ class SidecarManager:
             container_name=container.name,
             image=spec.image,
             status=container.status,
+            type=spec.type,
+            ip_address=ip_address,
+            web_port=spec.web_port,
         )
         self._registry.add(handle)
         return handle

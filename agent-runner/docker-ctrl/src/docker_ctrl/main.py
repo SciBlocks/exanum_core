@@ -45,6 +45,9 @@ class SidecarResponse(BaseModel):
     container_name: str
     image: str
     status: str
+    type: str = "terminal"
+    ip_address: str | None = None
+    web_port: int | None = None
 
 
 class RunJobRequest(BaseModel):

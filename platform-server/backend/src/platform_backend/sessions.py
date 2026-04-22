@@ -33,7 +33,9 @@ class SidecarInfo(BaseModel):
     container_name: str
     image: str
     status: str
+    type: str = "terminal"
     pty_ws_url: str
+    web_proxy_url: str | None = None
 
 
 class StartSidecarBody(BaseModel):
@@ -56,6 +58,27 @@ class JobResult(BaseModel):
 def _pty_url(settings: Settings, session_id: str, sidecar_name: str | None = None) -> str:
     base = f"{settings.gateway_node_public_ws}/pty/{session_id}"
     return base if sidecar_name is None else f"{base}/{sidecar_name}"
+
+
+def _web_url(settings: Settings, session_id: str, sidecar_name: str) -> str:
+    # Relative path so the iframe resolves against the frontend origin and
+    # the gateway's SameSite=Lax cookie is treated as same-site. The frontend
+    # (Vite in dev, reverse-proxy in prod) forwards /web/* to the gateway.
+    # Trailing slash matters — JupyterLab's base_url is set to this exact path.
+    del settings  # kept for signature symmetry with _pty_url
+    return f"/web/{session_id}/{sidecar_name}/"
+
+
+def _sidecar_info(
+    settings: Settings, session_id: str, entry: dict
+) -> SidecarInfo:
+    name = entry["sidecar_name"]
+    is_web = entry.get("type") == "web"
+    return SidecarInfo(
+        **entry,
+        pty_ws_url=_pty_url(settings, session_id, name),
+        web_proxy_url=_web_url(settings, session_id, name) if is_web else None,
+    )
 
 
 @router.post("", response_model=SessionInfo)
@@ -114,13 +137,7 @@ async def list_sidecars(
         if r.status_code >= 400:
             raise HTTPException(r.status_code, r.text)
         raw = r.json()
-    return [
-        SidecarInfo(
-            **entry,
-            pty_ws_url=_pty_url(settings, session_id, entry["sidecar_name"]),
-        )
-        for entry in raw
-    ]
+    return [_sidecar_info(settings, session_id, entry) for entry in raw]
 
 
 @router.post("/{session_id}/sidecars", response_model=SidecarInfo)
@@ -138,9 +155,7 @@ async def start_sidecar(
         if r.status_code >= 400:
             raise HTTPException(r.status_code, r.text)
         entry = r.json()
-    return SidecarInfo(
-        **entry, pty_ws_url=_pty_url(settings, session_id, entry["sidecar_name"])
-    )
+    return _sidecar_info(settings, session_id, entry)
 
 
 @router.delete("/{session_id}/sidecars/{name}")
