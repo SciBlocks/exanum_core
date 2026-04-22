@@ -15,14 +15,18 @@ const MOCK_SECRET = new TextEncoder().encode(
 const KEYCLOAK_ISSUER =
   process.env.KEYCLOAK_ISSUER ?? "http://localhost:8080/realms/bigdft-platform";
 const KEYCLOAK_AUDIENCE = process.env.KEYCLOAK_AUDIENCE ?? "bigdft-platform-spa";
+const DOCKER_CTRL_URL = process.env.DOCKER_CTRL_URL ?? "http://127.0.0.1:9001";
 
 const docker = new Docker();
 
 type AuthedPayload = { sub: string; roles?: string[] };
 
+// The runtime is no longer encoded in the target — the caller just spawns
+// argv[0] with argv[1..]. docker-ctrl is the source of truth for sidecars
+// (lets us support apptainer and future runtimes without touching gateway).
 type PtyTarget = {
-  containerName: string;
-  shellCmd: string[];
+  argv: string[];
+  label: string;
 };
 
 const jwks =
@@ -162,34 +166,74 @@ async function resolveTarget(
   sessionId: string,
   targetName: string | null,
 ): Promise<PtyTarget | null> {
-  const containerName =
-    targetName === null
-      ? shellContainerName(userId, sessionId)
-      : sidecarContainerName(userId, sessionId, targetName);
-  let info: Docker.ContainerInspectInfo;
+  if (targetName === null) {
+    // Main shell container is always Docker and not registered as a sidecar
+    // handle — resolve it directly via dockerode to keep the label-based
+    // ownership check close to the spawn site.
+    const containerName = shellContainerName(userId, sessionId);
+    let info: Docker.ContainerInspectInfo;
+    try {
+      info = await docker.getContainer(containerName).inspect();
+    } catch {
+      return null;
+    }
+    const labels = info.Config?.Labels ?? {};
+    if (
+      labels["bigdft.user_id"] !== userId ||
+      labels["bigdft.session_id"] !== sessionId
+    ) {
+      return null;
+    }
+    return {
+      argv: ["docker", "exec", "-it", containerName, "bash", "-l"],
+      label: `shell:${containerName}`,
+    };
+  }
+  // Sidecars go through docker-ctrl so the gateway doesn't need to know
+  // whether it's a Docker container or an Apptainer .sif (or any future
+  // runtime). docker-ctrl enforces ownership itself: its pty-spec endpoint
+  // 404s if the (userId, sessionId, name) triple doesn't match a registered
+  // handle.
+  return fetchSidecarPtySpec(userId, sessionId, targetName);
+}
+
+type PtySpecResponse = { runtime: string; argv: string[] };
+
+async function fetchSidecarPtySpec(
+  userId: string,
+  sessionId: string,
+  sidecarName: string,
+): Promise<PtyTarget | null> {
+  const url = new URL(
+    `${DOCKER_CTRL_URL}/sessions/${encodeURIComponent(sessionId)}/sidecars/${encodeURIComponent(sidecarName)}/pty-spec`,
+  );
+  url.searchParams.set("user_id", userId);
+  let res: Response;
   try {
-    info = await docker.getContainer(containerName).inspect();
-  } catch {
+    res = await fetch(url);
+  } catch (err) {
+    console.error(
+      `docker-ctrl unreachable at ${DOCKER_CTRL_URL}: ${(err as Error).message}`,
+    );
     return null;
   }
-  const labels = info.Config?.Labels ?? {};
-  if (
-    labels["bigdft.user_id"] !== userId ||
-    labels["bigdft.session_id"] !== sessionId
-  ) {
-    // Container exists but belongs to somebody else — reject.
+  if (!res.ok) {
+    if (res.status !== 404) {
+      console.warn(
+        `pty-spec lookup failed for ${sidecarName}: HTTP ${res.status}`,
+      );
+    }
     return null;
   }
-  // Main shell ships with bash; sidecar images may not, so fall back to sh.
-  const shellCmd =
-    targetName === null
-      ? ["bash", "-l"]
-      : [
-          "sh",
-          "-c",
-          "command -v bash >/dev/null 2>&1 && exec bash -l || exec sh",
-        ];
-  return { containerName, shellCmd };
+  const body = (await res.json()) as PtySpecResponse;
+  if (!Array.isArray(body.argv) || body.argv.length === 0) {
+    console.error(`malformed pty-spec for ${sidecarName}:`, body);
+    return null;
+  }
+  return {
+    argv: body.argv,
+    label: `${body.runtime}:${sidecarName}`,
+  };
 }
 
 async function handlePty(
@@ -204,16 +248,13 @@ async function handlePty(
     return;
   }
 
-  const pty = spawn(
-    "docker",
-    ["exec", "-it", target.containerName, ...target.shellCmd],
-    {
-      name: "xterm-256color",
-      cols: 80,
-      rows: 24,
-      env: process.env as Record<string, string>,
-    },
-  );
+  const [cmd, ...args] = target.argv;
+  const pty = spawn(cmd, args, {
+    name: "xterm-256color",
+    cols: 80,
+    rows: 24,
+    env: process.env as Record<string, string>,
+  });
 
   pty.onData((data) => {
     if (ws.readyState === ws.OPEN) ws.send(data);

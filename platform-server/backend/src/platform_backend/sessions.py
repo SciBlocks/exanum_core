@@ -147,7 +147,10 @@ async def start_sidecar(
     user: AuthenticatedUser = Depends(require_user),
     settings: Settings = Depends(get_settings),
 ) -> SidecarInfo:
-    async with httpx.AsyncClient(timeout=120.0) as client:
+    # docker-ctrl returns immediately: apptainer .sif pulls happen in a
+    # background thread and the handle starts as status="pulling". The
+    # frontend polls GET /sidecars to observe the transition to "running".
+    async with httpx.AsyncClient(timeout=30.0) as client:
         r = await client.post(
             f"{settings.agent_runner_url}/sessions/{session_id}/sidecars",
             json={"user_id": user.user_id, "name": body.name},

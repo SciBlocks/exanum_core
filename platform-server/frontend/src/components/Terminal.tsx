@@ -39,6 +39,11 @@ export function Terminal() {
         isShell: true,
       });
       for (const s of sidecars) {
+        // Skip sidecars that aren't ready yet (apptainer pull in progress)
+        // or that failed — opening a PTY/web target against them would just
+        // 409/404 from the gateway. The tab reappears once the chip flips
+        // to "running".
+        if (s.status !== "running") continue;
         if (s.type === "web" && s.web_proxy_url) {
           out.push({
             id: `sidecar:${s.sidecar_name}`,

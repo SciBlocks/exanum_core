@@ -39,6 +39,8 @@ class StartSidecarRequest(BaseModel):
 
 
 class SidecarResponse(BaseModel):
+    model_config = {"extra": "ignore"}  # SidecarHandle may carry internal-only fields
+
     user_id: str
     session_id: str
     sidecar_name: str
@@ -46,8 +48,14 @@ class SidecarResponse(BaseModel):
     image: str
     status: str
     type: str = "terminal"
+    runtime: str = "docker"
     ip_address: str | None = None
     web_port: int | None = None
+
+
+class PtySpecResponse(BaseModel):
+    runtime: str
+    argv: list[str]
 
 
 class RunJobRequest(BaseModel):
@@ -147,6 +155,19 @@ def create_app() -> FastAPI:
     ) -> dict:
         sidecars.stop(user_id, session_id, name)
         return {"status": "stopped"}
+
+    @app.get(
+        "/sessions/{session_id}/sidecars/{name}/pty-spec",
+        response_model=PtySpecResponse,
+    )
+    async def sidecar_pty_spec(
+        session_id: str,
+        name: str,
+        user_id: str,
+        sidecars: SidecarManager = Depends(_sidecar_manager),
+    ) -> PtySpecResponse:
+        runtime, argv = sidecars.pty_argv(user_id, session_id, name)
+        return PtySpecResponse(runtime=runtime, argv=argv)
 
     @app.post(
         "/sessions/{session_id}/jobs",

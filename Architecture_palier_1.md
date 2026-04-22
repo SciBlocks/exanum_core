@@ -369,6 +369,39 @@ Le flag `allow-same-origin` est requis pour que Jupyter accède à ses propres c
 
 **Note sécurité dev** : `frame-ancestors *` permet d'embarquer depuis n'importe quelle origin — OK en dev local, à resserrer en prod sur l'origin de la plateforme.
 
+### Runtime Apptainer pour les images communautaires `.sif` — 2026-04-22
+
+Jusqu'ici le catalogue sidecars supposait **uniquement du Docker**. Les entrées `bigdft` / `qe` étaient des placeholders Docker (images OCI imaginaires). En pratique, une partie importante des communautés matériaux (Diamond-Diadem en premier — Quantum ESPRESSO, LAMMPS, ABINIT, …) **ne publie pas de Docker images** : elles publient des `.sif` Apptainer pullables en ORAS, signés, "relocalisables et renommables", conçus pour l'HPC (pas de daemon, tourne comme l'user hôte).
+
+Deux routes possibles :
+- **A.** Tout convertir en Docker (`apptainer build --oci` ou rebake). Rejeté : on perdait la signature Diamond et il fallait re-packager à chaque release upstream — contraire au principe "respecter les briques communautaires figées".
+- **B.** Ajouter Apptainer en **second runtime** à côté de Docker. Retenu.
+
+Schéma retenu :
+
+| Champ | Docker | Apptainer |
+|---|---|---|
+| `runtime` | `docker` (défaut) | `apptainer` |
+| `image` | ref OCI (`alpine:latest`) | URL pullable (`oras://…`, `library://…`, `docker://…`) |
+| Source de l'image | Docker registry | Cache par-user `<apptainer_images_root>/<user>/<name>.sif`, pullé paresseusement via `apptainer pull` |
+| Lifecycle | container long-lived (`docker run -d`) + `docker exec` par PTY | **stateless** — chaque PTY = un `apptainer exec` neuf. Pas de process à daemoniser, pas d'`instance start` (Diamond documente l'exec direct). |
+| `/workspace` partagé | bind-mount + ACL (car UIDs internes exotiques) | `--bind <ws>:/workspace` et Apptainer tourne déjà comme l'user hôte → pas d'ACL |
+| `cap_drop`, quotas | appliqués au container | n/a (Apptainer n'expose pas la même surface ; isolement plus léger — cohérent avec le modèle HPC où l'user est déjà de confiance) |
+| `status` dans l'UI | reflète le `docker inspect` | `"running"` tant que le handle est dans le registry (pas de process à monitorer) |
+| Web (iframe reverse-proxy) | supporté | **pas** supporté pour l'instant (les images Diamond sont CLI) |
+
+Chaîne complète :
+- **`SidecarSpec`** gagne `runtime: "docker" | "apptainer"` (défaut `docker`) + `sif_sha256` optionnel (vérif best-effort).
+- **`apptainer.py`** (nouveau module) : `ensure_image()` pulle via `apptainer pull --force <tmp> <url>` puis `os.replace(tmp, target)` (rename atomique, un lecteur concurrent ne voit jamais de `.sif` partiel). `run_job_apptainer()` appelle `apptainer exec --cleanenv --bind <ws>:/workspace --pwd /workspace <sif> <cmd>` et rend la même forme de résultat que le path Docker.
+- **`SidecarManager.start()`** dispatch : pour apptainer, pose un handle virtuel avec `container_name = "bigdft-apptainer-<user>-<session>-<name>"` (symbolique, pas de container Docker) et `sif_path` résolu. `stop()` enlève juste le handle du registry ; les PTY en cours survivent comme processus indépendants (un Ctrl-C du user les tue, c'est OK).
+- **Nouveau endpoint `GET /sessions/{sid}/sidecars/{name}/pty-spec?user_id=…`** : renvoie `{runtime, argv}`. **Docker-ctrl devient la source unique de vérité** sur "comment spawner un PTY dans ce sidecar", pour les deux runtimes.
+- **`gateway-node`** : `resolveTarget` pour un sidecar fait un `fetch` vers `DOCKER_CTRL_URL` et spawn l'`argv` reçu directement avec `node-pty`. Le gateway n'a plus à connaître les runtimes. Le shell principal (`targetName === null`) garde son path dockerode direct pour rester découplé du registry sidecars.
+- **Auth** : le endpoint `pty-spec` 404 si `(user_id, session_id, name)` ne correspond pas à un handle possédé — ownership enforcée dans le registry, pas besoin de JWT supplémentaire entre gateway-node et docker-ctrl (tous deux sur la machine user, localhost uniquement).
+
+Première entrée apptainer shippée : **`qe`** → `oras://gricad-registry.univ-grenoble-alpes.fr/diamond/apptainer/apptainer-singularity-projects/quantum-espresso.sif:latest` (~plusieurs centaines de Mo, pull plusieurs minutes la première fois puis caché). Prérequis `apptainer` 1.3+ documenté dans `README.md`.
+
+Divergence à noter pour l'UI : un sidecar apptainer est `status=running` tant qu'on ne l'arrête pas, même si aucune invocation `apptainer exec` n'est en cours — c'est la sémantique "un handle logique, des invocations éphémères". Le concept d'"onglet Terminal" côté frontend reste identique ; chaque ouverture d'onglet = un nouveau `apptainer exec` (contre un `docker exec` dans le même container de longue durée pour Docker).
+
 ### Pivot de périmètre — séparation stricte "chat central" ↔ "container user"
 
 Le Palier 1 initial plaçait la chaîne HPC (lara_hpc → remotemanager → YAML provenance) au centre et au même niveau que le chat. Après discussion, on a découplé **proprement** les deux mondes :
@@ -458,10 +491,10 @@ Au MVP, "serveur central" et "machine utilisateur" tournent sur la même machine
 | `provenance/` | Schéma Pydantic + YAML writer partagé | ✅ en place (2 tests) |
 | `platform-server/backend/` | FastAPI : auth mock/Keycloak, `/chat`, `/chat/stream` SSE, `/sessions`, `/me`, sidecars (type PTY + web) | ✅ en place (8 tests) |
 | `platform-server/frontend/` | React + Vite (DM Sans/DM Mono, thème clair). Chat Markdown streaming, Terminal mixte PTY + iframe | ✅ en place |
-| `agent-runner/gateway-node/` | Node + ws + node-pty + dockerode + http-proxy. PTY WS (`/pty/*`) + HTTP/WS reverse-proxy (`/web/*`) avec cookie auth + TCP probe retry | ✅ en place |
-| `agent-runner/docker-ctrl/` | FastAPI + docker-py : cycle de vie containers, quotas, volumes, sidecars terminal/web | ✅ en place (21 tests) |
+| `agent-runner/gateway-node/` | Node + ws + node-pty + dockerode + http-proxy. PTY WS (`/pty/*` — shell : dockerode direct, sidecars : fetch `pty-spec` de docker-ctrl pour supporter plusieurs runtimes) + HTTP/WS reverse-proxy (`/web/*`) avec cookie auth + TCP probe retry | ✅ en place |
+| `agent-runner/docker-ctrl/` | FastAPI + docker-py + apptainer subprocess : cycle de vie containers Docker + handles Apptainer, quotas, volumes, sidecars terminal/web, endpoint `pty-spec` | ✅ en place (39 tests) |
 | `container-image/` | Dockerfile user (Ubuntu 24 + Node 20 + Python + Claude Code CLI + ASE/numpy/scipy), UID/GID alignés host | ✅ en place — **TODO : ajouter `remotemanager-mcp`** |
-| `agent-runner/docker-ctrl/sidecars.yaml` | Catalogue YAML : `alpine` / `python` (terminal, prod-ready), `bigdft` / `qe` (terminal, placeholders), `jupyterlab` (web, `jupyter/scipy-notebook`) | ✅ en place |
+| `agent-runner/docker-ctrl/sidecars.yaml` | Catalogue YAML : `alpine` / `python` (Docker terminal, prod-ready), `bigdft` (Docker, placeholder), `qe` (**Apptainer** terminal, Diamond ORAS), `jupyterlab` (Docker web, `jupyter/scipy-notebook`) | ✅ en place |
 | `platform-server/backend/workspace.py` | Proxy `/sessions/{sid}/workspace/{tree,file}` + `/sidecars/catalog` vers docker-ctrl, scope auth par user | ✅ en place |
 | `platform-server/backend/sessions.py` | Routes `/sessions/**` + construction des URLs (`pty_ws_url`, `web_proxy_url` relatif) | ✅ en place |
 | `platform-server/frontend/src/session.tsx` | SessionContext partagé (session + sidecars avec `type` et `web_proxy_url` + catalogue + workspace refresh bump) | ✅ en place |
@@ -521,6 +554,7 @@ Au MVP, "serveur central" et "machine utilisateur" tournent sur la même machine
 | Auth optionnelle | Auth dès le MVP (mock JWT ↔ Keycloak, multi-user-ready) |
 | Streaming "à voir plus tard" | Streaming SSE de bout en bout, avec fix amont slapsci |
 | Sidecars = shell interactifs uniquement | Deux types : `terminal` (PTY) et `web` (iframe reverse-proxy). Permet d'ajouter TensorBoard, Streamlit, Dash, etc. sans changement d'infra. |
+| Sidecars = exclusivement Docker | Deux **runtimes** : `docker` (registre OCI, long-lived + `docker exec`) et `apptainer` (`.sif` pullés en ORAS, stateless `apptainer exec`). Permet d'intégrer Diamond-Diadem (QE, …) sans reformater les images communautaires. |
 
 ### Perspective — type `vnc` pour les GUIs X11 (palier ultérieur)
 

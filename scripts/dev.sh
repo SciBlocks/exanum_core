@@ -21,8 +21,9 @@ export SLAPSCI_API_KEY SLAPSCI_MODELS
 : "${RUNNER_WORKSPACE_ROOT:=$ROOT/.dev/workspace}"
 : "${RUNNER_PROVENANCE_ROOT:=$ROOT/.dev/provenance}"
 : "${RUNNER_SSH_KEYS_ROOT:=$ROOT/.dev/ssh-keys}"
+: "${RUNNER_APPTAINER_IMAGES_ROOT:=$ROOT/.dev/apptainer-images}"
 
-mkdir -p "$RUNNER_DATA_DIR" "$RUNNER_WORKSPACE_ROOT" "$RUNNER_PROVENANCE_ROOT" "$RUNNER_SSH_KEYS_ROOT"
+mkdir -p "$RUNNER_DATA_DIR" "$RUNNER_WORKSPACE_ROOT" "$RUNNER_PROVENANCE_ROOT" "$RUNNER_SSH_KEYS_ROOT" "$RUNNER_APPTAINER_IMAGES_ROOT"
 
 if ! command -v setfacl >/dev/null 2>&1; then
   echo "warning: 'setfacl' not found — sidecars running under a different UID"
@@ -30,7 +31,7 @@ if ! command -v setfacl >/dev/null 2>&1; then
   echo "         install with: sudo apt install acl"
 fi
 
-export AUTH_MODE RUNNER_DATA_DIR RUNNER_WORKSPACE_ROOT RUNNER_PROVENANCE_ROOT RUNNER_SSH_KEYS_ROOT
+export AUTH_MODE RUNNER_DATA_DIR RUNNER_WORKSPACE_ROOT RUNNER_PROVENANCE_ROOT RUNNER_SSH_KEYS_ROOT RUNNER_APPTAINER_IMAGES_ROOT
 export PLATFORM_AUTH_MODE="$AUTH_MODE"
 
 pids=()

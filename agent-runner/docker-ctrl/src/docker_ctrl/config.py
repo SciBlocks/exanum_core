@@ -51,6 +51,10 @@ class RunnerSettings(BaseSettings):
 
     sidecars_catalog: Path = _PKG_ROOT / "sidecars.yaml"
 
+    # Root directory for cached Apptainer .sif images. Per-user subdirectories
+    # are created lazily at first pull (e.g. <root>/<user_id>/<name>.sif).
+    apptainer_images_root: Path = Path("/srv/bigdft/apptainer-images")
+
     file_read_max_bytes: int = 10 * 1024 * 1024
     tree_max_depth: int = 6
     tree_max_entries: int = 2000

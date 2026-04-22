@@ -562,6 +562,23 @@ button { font: inherit; }
   border-color: rgba(5,150,105,0.4);
   background: rgba(5,150,105,0.06);
 }
+.sidecar-chip.pulling {
+  border-color: rgba(37,99,235,0.4);
+  background: rgba(37,99,235,0.06);
+}
+.sidecar-chip.failed {
+  border-color: rgba(220,38,38,0.4);
+  background: rgba(220,38,38,0.06);
+}
+.sidecar-status {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+}
+.sidecar-chip.pulling .sidecar-status { color: var(--accent); }
+.sidecar-chip.failed .sidecar-status { color: var(--red); }
 .sidecar-name {
   flex: 1;
   overflow: hidden;

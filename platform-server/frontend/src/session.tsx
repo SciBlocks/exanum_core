@@ -128,13 +128,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
-  // Periodic sidecar refresh for external status changes.
+  // Periodic sidecar refresh. Poll fast while any sidecar is pulling so the
+  // chip flips to "running" quickly after the background pull finishes;
+  // drop back to a slow cadence when everything is settled.
+  const anyPulling = sidecars.some((s) => s.status === "pulling");
   useEffect(() => {
     if (!session) return;
+    const interval = anyPulling ? 2_000 : 10_000;
     refreshSidecars();
-    const id = setInterval(refreshSidecars, 10_000);
+    const id = setInterval(refreshSidecars, interval);
     return () => clearInterval(id);
-  }, [session, refreshSidecars]);
+  }, [session, refreshSidecars, anyPulling]);
 
   return (
     <SessionContext.Provider

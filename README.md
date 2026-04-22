@@ -1,6 +1,6 @@
 # BigDFT agentic platform — monorepo
 
-Plateforme web pour numériciens BigDFT. Architecture BYOC : un **serveur central** sert le frontend et coordonne, un **agent-runner** local orchestre un container Docker "shell" persistant par utilisateur (Claude Code CLI + PyBigDFT + `/workspace` + `/provenance`), plus des **sidecars** communautaires (BigDFT, QE, …) montés à la demande sur le même `/workspace`.
+Plateforme web pour numériciens BigDFT. Architecture BYOC : un **serveur central** sert le frontend et coordonne, un **agent-runner** local orchestre un container Docker "shell" persistant par utilisateur (Claude Code CLI + PyBigDFT + `/workspace` + `/provenance`), plus des **sidecars** communautaires (BigDFT, QE, …) montés à la demande sur le même `/workspace`. Les sidecars peuvent utiliser deux runtimes : **Docker** (images OCI pullées depuis un registre) ou **Apptainer** (images `.sif` de type Diamond-Diadem, pullées en ORAS, exécutées comme l'utilisateur hôte sans daemon).
 
 Les specs vivent en racine : [`Philosophie.md`](Philosophie.md), [`Architecture_palier_1.md`](Architecture_palier_1.md), [`Notes_librairies.md`](Notes_librairies.md).
 
@@ -27,7 +27,8 @@ Au MVP, "serveur central" et "machine utilisateur" sont la même machine.
 | Python | 3.12 | via [uv](https://docs.astral.sh/uv/) |
 | Node.js | 20+ | avec `npm` |
 | Docker Engine | récent | socket accessible sans sudo (`sudo usermod -aG docker $USER` puis relogger) |
-| `acl` (`setfacl`) | — | **requis** pour que les sidecars communautaires écrivent dans `/workspace` avec leur UID interne |
+| `acl` (`setfacl`) | — | **requis** pour que les sidecars Docker écrivent dans `/workspace` avec leur UID interne |
+| Apptainer | 1.3+ | requis **uniquement si** on utilise des sidecars `runtime: apptainer` (ex: QE via Diamond). Tourne sans daemon, comme l'utilisateur hôte. |
 | Keycloak | — | optionnel, un mock d'auth est fourni pour le dev |
 
 Installation des paquets système (Debian/Ubuntu) :
@@ -36,6 +37,7 @@ Installation des paquets système (Debian/Ubuntu) :
 sudo apt update
 sudo apt install -y acl docker.io         # docker-ce si vous préférez le dépôt Docker officiel
 sudo usermod -aG docker "$USER"           # relogger ensuite
+sudo apt install -y apptainer             # ou : voir https://apptainer.org/docs/admin/main/installation.html
 curl -LsSf https://astral.sh/uv/install.sh | sh
 curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt install -y nodejs
@@ -46,6 +48,7 @@ Vérifier :
 ```bash
 docker ps                # doit fonctionner sans sudo
 setfacl --version        # doit exister
+apptainer --version      # si sidecars apptainer activés — sinon non requis
 uv --version
 node --version           # >= 20
 ```
@@ -91,10 +94,11 @@ Ouvrir http://localhost:5173 :
   - `.html` → iframe sandboxed (pour exports Plotly/Bokeh)
   - code / texte → Monaco lazy-loadé
   - images → blob URL
-- **Sidecars** (pied de sidebar) — lancer/arrêter des containers additifs (alpine, python, bigdft*, qe*).
-  Tous partagent `/workspace` via bind-mount + ACL par défaut, donc les fichiers créés par un sidecar (même sous un UID interne exotique) restent lisibles/modifiables depuis le shell.
+- **Sidecars** (pied de sidebar) — lancer/arrêter des containers additifs (alpine, python, bigdft*, qe, jupyterlab).
+  Tous partagent `/workspace`, soit par bind-mount Docker + ACL (runtime docker), soit par `apptainer exec --bind` (runtime apptainer, tourne déjà comme l'user hôte — pas d'ACL nécessaire).
 
-\* Les entrées `bigdft` / `qe` du catalogue (`agent-runner/docker-ctrl/sidecars.yaml`) sont des placeholders — remplacer l'image par la référence OCI publiée quand elle est disponible.
+\* L'entrée `bigdft` reste un placeholder Docker — remplacer par la ref OCI publiée quand elle est disponible.
+L'entrée `qe` utilise **runtime: apptainer** et pointe sur le registre Diamond (`oras://gricad-registry.univ-grenoble-alpes.fr/diamond/…/quantum-espresso.sif:latest`). Le `.sif` est pullé automatiquement au premier lancement dans un cache par-user (`$RUNNER_APPTAINER_IMAGES_ROOT/<user>/qe.sif`), quelques centaines de Mo à plusieurs Go selon l'image.
 
 ## Variables d'environnement utiles
 
@@ -108,7 +112,9 @@ Lisibles par `docker-ctrl` (préfixe `RUNNER_`) et le backend (préfixe `PLATFOR
 | `RUNNER_HOST_UID` / `RUNNER_HOST_GID` | UID/GID courants | passés aux sidecars en mode `host` |
 | `RUNNER_ACL_ENABLED` | `true` | pose les ACLs par défaut sur `/workspace/<user>/` |
 | `RUNNER_SIDECARS_CATALOG` | `sidecars.yaml` packagé | chemin du catalogue YAML |
+| `RUNNER_APPTAINER_IMAGES_ROOT` | `/srv/bigdft/apptainer-images` | racine du cache `.sif` par-user (`<root>/<user>/<sidecar>.sif`) |
 | `RUNNER_FILE_READ_MAX_BYTES` | `10485760` | cap du endpoint `/workspace/file` |
+| `DOCKER_CTRL_URL` | `http://127.0.0.1:9001` | utilisé par `gateway-node` pour résoudre le PTY d'un sidecar (source unique de vérité sur le runtime) |
 | `PLATFORM_AGENT_RUNNER_URL` | `http://127.0.0.1:9001` | où le backend trouve `docker-ctrl` |
 | `PLATFORM_GATEWAY_NODE_PUBLIC_WS` | `ws://127.0.0.1:9000` | racine WS que le frontend utilise pour le PTY |
 
@@ -157,6 +163,9 @@ uv run pytest agent-runner/docker-ctrl/   # docker-ctrl seul
 | `setfacl not found` au démarrage | Paquet `acl` absent | `sudo apt install acl` |
 | Sidecar créé mais fichiers créés illisibles depuis le shell | ACLs pas appliquées (ancien workspace) | supprimer `.dev/workspace/<user>/` et relancer la session |
 | Chip sidecar reste "lancer" après clic | Image absente en local | `docker pull <image>` d'abord, ou vérifier les logs de `docker-ctrl` |
+| `apptainer binary not found on host` en lançant `qe` | Apptainer pas installé | `sudo apt install apptainer` (ou désactiver l'entrée `qe` du catalogue) |
+| Premier lancement de `qe` lent / bloqué | Pull ORAS du `.sif` en cours (plusieurs Go) | suivre les logs de `docker-ctrl` ; le pull est idempotent, pas besoin de relancer si ça coupe |
+| `apptainer pull failed` | Réseau / registre inaccessible / sha256 mismatch | re-tenter ; un `sif_sha256` fixé dans le catalogue force la vérif |
 | `claude` dans le container shell demande un token | Comportement attendu au premier run | fournir le token Anthropic officiel |
 | 3Dmol n'affiche rien sur un `.cif` périodique | Limitation connue de 3Dmol.js sur les mailles | prévu : fallback weas-react |
 

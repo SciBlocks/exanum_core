@@ -39,13 +39,33 @@ export function SidecarBar() {
         {catalog.map((spec) => {
           const active = running.get(spec.name);
           const isBusy = busy === spec.name;
+          const status = active?.status;
+          const chipStateClass = active
+            ? status === "pulling"
+              ? "running pulling"
+              : status === "failed"
+                ? "running failed"
+                : "running"
+            : "";
+          const title =
+            status === "pulling"
+              ? `${spec.description}\n${spec.image}\n(téléchargement en cours…)`
+              : status === "failed"
+                ? `${spec.description}\n${spec.image}\n(échec — voir logs docker-ctrl)`
+                : `${spec.description}\n${spec.image}`;
           return (
             <div
               key={spec.name}
-              className={`sidecar-chip ${active ? "running" : ""}`}
-              title={`${spec.description}\n${spec.image}`}
+              className={`sidecar-chip ${chipStateClass}`}
+              title={title}
             >
               <span className="sidecar-name">{spec.display_name}</span>
+              {status === "pulling" && (
+                <span className="sidecar-status">pulling…</span>
+              )}
+              {status === "failed" && (
+                <span className="sidecar-status">échec</span>
+              )}
               {active ? (
                 <button
                   className="chip-btn stop"

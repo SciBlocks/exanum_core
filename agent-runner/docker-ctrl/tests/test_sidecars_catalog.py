@@ -127,3 +127,51 @@ def test_shipped_catalog_has_jupyterlab() -> None:
         "base_url=/web/{session_id}/{sidecar_name}/" in a
         for a in (jup.web_command_template or [])
     )
+
+
+def test_spec_default_runtime_is_docker(tmp_path: Path) -> None:
+    p = tmp_path / "c.yaml"
+    p.write_text(
+        """
+sidecars:
+  - name: demo
+    display_name: "Demo"
+    image: busybox:latest
+"""
+    )
+    catalog = _load_catalog(p)
+    assert catalog[0].runtime == "docker"
+    assert catalog[0].sif_sha256 is None
+
+
+def test_spec_apptainer_parsing(tmp_path: Path) -> None:
+    p = tmp_path / "c.yaml"
+    p.write_text(
+        """
+sidecars:
+  - name: qe-test
+    display_name: "QE Apptainer"
+    runtime: apptainer
+    image: oras://registry.example/org/qe.sif:latest
+    description: "desc"
+    sif_sha256: "deadbeef"
+"""
+    )
+    catalog = _load_catalog(p)
+    s = catalog[0]
+    assert s.runtime == "apptainer"
+    assert s.image.startswith("oras://")
+    assert s.sif_sha256 == "deadbeef"
+    # Apptainer entries don't need a command / user_mode — defaults apply
+    # but are semantically ignored at runtime.
+    assert s.command is None
+
+
+def test_shipped_catalog_has_qe_apptainer() -> None:
+    pkg_root = Path(__file__).resolve().parent.parent
+    catalog = _load_catalog(pkg_root / "sidecars.yaml")
+    qe = next((s for s in catalog if s.name == "qe"), None)
+    assert qe is not None
+    assert qe.runtime == "apptainer"
+    assert qe.image.startswith("oras://")
+    assert "diamond" in qe.image.lower()

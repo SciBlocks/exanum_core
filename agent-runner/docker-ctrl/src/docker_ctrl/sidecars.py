@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -19,13 +20,15 @@ log = logging.getLogger(__name__)
 
 UserMode = Literal["host", "image"]
 SidecarType = Literal["terminal", "web"]
+Runtime = Literal["docker", "apptainer"]
 
 
 class SidecarSpec(BaseModel):
     name: str
     display_name: str
-    image: str
+    image: str  # OCI ref (docker) or pullable URL (apptainer: oras://, library://, docker://)
     description: str = ""
+    runtime: Runtime = "docker"
     type: SidecarType = "terminal"
     user_mode: UserMode = "host"
     command: list[str] | None = None
@@ -33,6 +36,8 @@ class SidecarSpec(BaseModel):
     # {session_id}/{sidecar_name}/{user_id} placeholders (substituted at start).
     web_port: int | None = None
     web_command_template: list[str] | None = None
+    # Apptainer-only: optional checksum for the pulled .sif (best-effort verify).
+    sif_sha256: str | None = None
 
 
 @dataclass
@@ -44,8 +49,12 @@ class SidecarHandle:
     image: str
     status: str
     type: str = "terminal"
+    runtime: str = "docker"
     ip_address: str | None = None
     web_port: int | None = None
+    # Apptainer-only: resolved local .sif path, used to build the pty argv.
+    # Not exposed to the frontend response.
+    sif_path: str | None = None
 
 
 @dataclass
@@ -116,6 +125,11 @@ class SidecarManager:
         handles = self._registry.list(user_id, session_id)
         refreshed: list[SidecarHandle] = []
         for h in handles:
+            if h.runtime == "apptainer":
+                # No long-lived process to inspect — handle is "running" until
+                # the user stops it or the session ends.
+                refreshed.append(h)
+                continue
             try:
                 c = self._client.containers.get(h.container_name)
                 h.status = c.status
@@ -136,6 +150,9 @@ class SidecarManager:
         spec = next((s for s in self._catalog if s.name == name), None)
         if spec is None:
             raise HTTPException(404, f"sidecar '{name}' not in catalog")
+
+        if spec.runtime == "apptainer":
+            return self._start_apptainer(user_id, session_id, spec)
 
         existing = self._registry.get(user_id, session_id, name)
         if existing is not None:
@@ -240,6 +257,13 @@ class SidecarManager:
 
     def stop(self, user_id: str, session_id: str, name: str) -> None:
         handle = self._registry.get(user_id, session_id, name)
+        # Apptainer handles have no long-lived Docker container: just drop
+        # the registry entry. Any in-flight `apptainer exec` PTY has its own
+        # process tree and keeps running until the user closes the terminal —
+        # that's OK, it's effectively a standalone invocation.
+        if handle is not None and handle.runtime == "apptainer":
+            self._registry.remove(user_id, session_id, name)
+            return
         container_name = handle.container_name if handle else _sidecar_container_name(
             user_id, session_id, name
         )
@@ -255,6 +279,116 @@ class SidecarManager:
         for h in list(self._registry.list(user_id, session_id)):
             self.stop(user_id, session_id, h.sidecar_name)
 
+    # ---- apptainer -----------------------------------------------------
+
+    def _start_apptainer(
+        self, user_id: str, session_id: str, spec: SidecarSpec
+    ) -> SidecarHandle:
+        existing = self._registry.get(user_id, session_id, spec.name)
+        if existing is not None and existing.status in ("pulling", "running"):
+            raise HTTPException(
+                409, f"sidecar '{spec.name}' already {existing.status}"
+            )
+
+        # Register the handle as "pulling" immediately, then do the pull in a
+        # background thread so the POST returns in ms. First pulls of a large
+        # .sif can take minutes (hundreds of MB over ORAS) — keeping that off
+        # the request path avoids timeouts in the platform-server proxy and
+        # gives the frontend a meaningful intermediate state to display.
+        handle = SidecarHandle(
+            user_id=user_id,
+            session_id=session_id,
+            sidecar_name=spec.name,
+            container_name=f"bigdft-apptainer-{user_id}-{session_id}-{spec.name}",
+            image=spec.image,
+            status="pulling",
+            type=spec.type,
+            runtime="apptainer",
+            sif_path=None,
+        )
+        self._registry.add(handle)
+        self._launch_pull_thread(handle, spec, user_id)
+        return handle
+
+    def _launch_pull_thread(
+        self, handle: SidecarHandle, spec: SidecarSpec, user_id: str
+    ) -> None:
+        """Pull the .sif asynchronously and flip the handle to 'running'.
+
+        Factored out as a method so tests can monkeypatch it with a
+        synchronous variant (otherwise assertions on `handle.status` race
+        with the thread).
+        """
+        def worker() -> None:
+            try:
+                from docker_ctrl.apptainer import ensure_image
+                sif = ensure_image(spec, user_id, self._settings)
+            except Exception as exc:  # noqa: BLE001 - we want to log every failure
+                log.error(
+                    "apptainer pull failed for %s/%s: %s",
+                    user_id, spec.name, exc,
+                )
+                handle.status = "failed"
+                return
+            handle.sif_path = str(sif)
+            handle.status = "running"
+
+        threading.Thread(
+            target=worker, daemon=True, name=f"apptainer-pull-{spec.name}"
+        ).start()
+
+    # ---- pty argv resolution -------------------------------------------
+
+    def pty_argv(
+        self, user_id: str, session_id: str, name: str
+    ) -> tuple[str, list[str]]:
+        """Return `(runtime, argv)` for spawning a PTY into the sidecar.
+
+        The caller (gateway-node over HTTP) spawns argv as-is; we're the
+        single source of truth for how to exec into a given sidecar, so the
+        gateway doesn't need to know about runtime specifics.
+        """
+        handle = self._registry.get(user_id, session_id, name)
+        if handle is None:
+            raise HTTPException(404, f"sidecar '{name}' not running")
+
+        # Most sidecar images ship `sh` but not always `bash`; pick the best
+        # available at exec time.
+        shell_probe = (
+            "command -v bash >/dev/null 2>&1 && exec bash -l || exec sh"
+        )
+
+        if handle.runtime == "apptainer":
+            if handle.status == "pulling":
+                raise HTTPException(
+                    409, f"sidecar '{name}' still pulling — wait for it to finish"
+                )
+            if handle.status == "failed":
+                raise HTTPException(
+                    500,
+                    f"sidecar '{name}' pull failed — stop and relaunch to retry",
+                )
+            if handle.sif_path is None:  # defensive
+                raise HTTPException(500, "apptainer handle missing sif_path")
+            workspace_dir = self._settings.workspace_root / user_id
+            argv = [
+                "apptainer", "exec",
+                "--cleanenv",
+                "--bind", f"{workspace_dir}:/workspace",
+                "--pwd", "/workspace",
+                handle.sif_path,
+                "sh", "-c", shell_probe,
+            ]
+            return "apptainer", argv
+
+        # Docker path — keep the existing docker exec behaviour.
+        argv = [
+            "docker", "exec", "-it",
+            handle.container_name,
+            "sh", "-c", shell_probe,
+        ]
+        return "docker", argv
+
     # ---- ephemeral jobs ------------------------------------------------
 
     def run_job(
@@ -268,6 +402,11 @@ class SidecarManager:
         spec = next((s for s in self._catalog if s.name == name), None)
         if spec is None:
             raise HTTPException(404, f"sidecar '{name}' not in catalog")
+        if spec.runtime == "apptainer":
+            from docker_ctrl.apptainer import run_job_apptainer
+            return run_job_apptainer(
+                spec, user_id, session_id, command, self._settings, timeout_s
+            )
 
         workspace_dir = self._settings.workspace_root / user_id
         workspace_dir.mkdir(parents=True, exist_ok=True)

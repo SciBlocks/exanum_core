@@ -197,3 +197,19 @@ Couverture : `run_id`, `parent_run_id`, `timestamp`, `user_id`, `session_id`, `i
 **TODO** :
 - [ ] Documenter la règle d'arbitrage AOM Matériaux vs YAML de provenance en cas de conflit — choix courant : YAML = source de vérité canonique, AOM = index requêtable, reconstituable depuis les YAML.
 - [ ] Quand `remotemanager-mcp` sera branché : remplir `remote_executions[]` à partir des `Dataset` remotemanager.
+
+---
+
+## Sidecars web (JupyterLab & co.) — points de sécurité à ne pas oublier en prod
+
+### `--ServerApp.allow_origin=*` — à resserrer en prod
+
+**Contexte** : JupyterLab vérifie que l'`Origin` HTTP de chaque requête correspond au `Host` qu'il voit. Le gateway (`http-proxy`) forwarde `Host: 127.0.0.1:9000` (son adresse), mais le navigateur envoie `Origin: http://localhost:5173` (le frontend Vite). Mismatch → Jupyter bloque avec un HTTP 404 silencieux → kernels et terminal "not found".
+
+**Fix appliqué** : `--ServerApp.allow_origin=*` dans `sidecars.yaml / web_command_template` du JupyterLab.
+
+**Pourquoi ce n'est pas une faille en dev local** : le gateway authentifie chaque requête avec un JWT (`bigdft_web_token` cookie) avant même de forwarder à Jupyter. Jupyter n'est pas exposé sur le réseau (IP bridge Docker interne uniquement). Le `allow_origin=*` est redondant avec ces protections.
+
+**En prod** : remplacer `*` par l'URL réelle de la plateforme (ex : `https://bigdft-platform.cea.fr`). Ou faire en sorte que le gateway transmette un `Host` cohérent avec l'`Origin` du navigateur (ce qui éviterait le problème à la source).
+
+**Généralisation** : tout futur sidecar web (TensorBoard, Streamlit, Grafana…) qui vérifie son Origin devra recevoir la même configuration. Documenter dans le catalogue `sidecars.yaml` pour chaque entrée.
