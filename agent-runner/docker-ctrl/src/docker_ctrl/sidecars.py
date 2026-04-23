@@ -184,6 +184,10 @@ class SidecarManager:
                 "USER_ID": user_id,
                 "SESSION_ID": session_id,
                 "SIDECAR_NAME": name,
+                # When running as the host UID the image has no passwd entry,
+                # so HOME defaults to / (not writable). Point it at /workspace
+                # so pip --user installs land somewhere accessible.
+                **({"HOME": "/workspace"} if spec.user_mode == "host" else {}),
             },
             working_dir="/workspace",
             mem_limit=self._settings.container_memory,
@@ -421,6 +425,7 @@ class SidecarManager:
             environment={
                 "USER_ID": user_id,
                 "SESSION_ID": session_id,
+                **({"HOME": "/workspace"} if spec.user_mode == "host" else {}),
             },
             working_dir="/workspace",
             mem_limit=self._settings.container_memory,

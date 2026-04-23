@@ -556,6 +556,79 @@ Au MVP, "serveur central" et "machine utilisateur" tournent sur la même machine
 | Sidecars = shell interactifs uniquement | Deux types : `terminal` (PTY) et `web` (iframe reverse-proxy). Permet d'ajouter TensorBoard, Streamlit, Dash, etc. sans changement d'infra. |
 | Sidecars = exclusivement Docker | Deux **runtimes** : `docker` (registre OCI, long-lived + `docker exec`) et `apptainer` (`.sif` pullés en ORAS, stateless `apptainer exec`). Permet d'intégrer Diamond-Diadem (QE, …) sans reformater les images communautaires. |
 
+### Vision agent BYOC + apptainers comme outils + triplet-store — 2026-04-23
+
+Réflexion structurante sur la **suite du Palier 1** une fois la boucle chat + sidecars (Docker + Apptainer) stabilisée. Le constat de départ : le chat central actuel consomme du LLM **côté serveur** (via `slapsci-server`). Ce modèle ne passera pas à l'échelle — coût unitaire trop élevé, ressources serveur insuffisantes pour N utilisateurs concurrents. Il faut repousser une partie du raisonnement côté user, **sans sacrifier le rôle d'orienteur écosystème** que seul un chat central peut tenir (le user ne sait pas ce qui existe).
+
+#### Architecture cible à trois couches
+
+Chaque couche a un rôle distinct, et surtout un **coût/contexte LLM calibré** à son rôle :
+
+| Couche | Rôle | LLM | Contexte typique | Coût |
+|---|---|---|---|---|
+| **1. Chat serveur = conseiller écosystème** | Orienter : "il te manque telle BDD", "regarde cet apptainer sur Diamond, voici le tuto, télécharge-le, lance-le via ton agent local". Ne calcule pas, ne soumet pas. | **Petit** (Haiku-class) | **Court** — requêtes structurées sur triplet-store | **Serveur**, bas |
+| **2. Gateway / MCP registry + distribution** | Distribue les `.sif` + memory-packs selon droits Keycloak. Expose un registry MCP par user (quels tools disponibles selon ses sidecars installés). | — | — | Serveur, plumbing |
+| **3. Agent user BYOC = exécuteur** | Claude Code / OpenHands dans un docker chez le user, orchestre les apptainers via MCP, soumet les calculs. | **Gros** (Sonnet/Opus), payé par le user | **Plus long** — code, debug, schémas | **User** |
+
+Le chat serveur reste indispensable : c'est le seul point où l'on a la vue globale "qu'est-ce qui existe, qui a quoi, où aller chercher". Le faire disparaître reviendrait à demander à chaque agent user de re-découvrir l'écosystème à chaque session.
+
+#### Rendre le chat serveur **économe en contexte** : le triplet-store
+
+C'est la pièce centrale. Au lieu que le chat serveur charge des docs scrapées en RAG (contexte lourd, LLM gros, coûteux), on précalcule un **graphe de triplets** (apps, apptainers, capacités, URLs de téléchargement, tutos, datasets, relations d'appartenance) et on l'interroge avec un **petit LLM + NER + embeddings**.
+
+Le pattern est **déjà éprouvé** dans `HPC_center_monitoring` (ontologie HPC Exa-AToW) :
+
+- **Schéma TTL** (classes + relations) : `exaatow_hpc_ontology.ttl`
+- **Instances en SQLite** : `memory.db`
+- **Double LLM** : gros LLM (Sonnet + Ollama/gpt-oss) pour **construire** (scraping, ingestion, consolidation) ; petit LLM (Haiku) pour **consommer** (navigation web, requêtes interactives)
+- **NER (`gliner_base`) + embeddings (`all-MiniLM-L6-v2`)** pour recherche sémantique dans le graphe
+- Composant `always-on-memory` (depuis `tools_for_agent/`) avec double config : `config.yaml` (session de scraping) + `memory/config_tools.yaml` (navigation web)
+- Le serveur web `serve_memory.py` monte le tout comme UI toujours-allumée sur un répertoire mémoire
+
+Transposé au catalogue d'apps/apptainers : **une instance `always-on-memory`** côté serveur avec ontologie adaptée (App, Apptainer, Capability, Tutorial, Dataset, DownloadURL, …). Charge de scraping = admin périodique, pas user. Les users ne paient jamais ce coût d'ingestion.
+
+#### Memory-pack **par apptainer** côté user
+
+Mêmes briques, mais localisées. Chaque `.sif` est livré (ou téléchargé) avec un **memory-pack** : triplets spécifiques à l'outil (paramètres QE valides, pseudo-potentiels disponibles, erreurs connues et correctifs, recettes standards, schémas d'input). Le petit LLM **côté user** peut alors assister l'agent exécuteur avec précision, sans charger la doc complète de QE/LAMMPS/ABINIT en contexte.
+
+Cela règle au passage les trois points de casse identifiés d'un agent sur codes scientifiques :
+
+1. Génération d'inputs invalides → schémas triplets + few-shots curés du memory-pack
+2. Interprétation d'erreurs cryptiques → table `ErrorPattern → Fix` dans le memory-pack
+3. Boucles de validation (SCF non convergé…) → recettes standards indexées
+
+#### Pattern d'intégration apptainer → agent
+
+Les apptainers Diamond sont **CLI-first**, deux profils d'usage :
+
+- **Calcul** (QE, LAMMPS, ABINIT, …) : `apptainer exec <sif> mpirun -np N pw.x -in input.qe` — stateless, one-shot, parseurs de sortie standardisés (ase/pymatgen disponibles).
+- **Visualisation** (Ovito, VMD, …) : `apptainer run <sif> file1 file2 ...` — ouvre une UI locale ; l'agent orchestre, il ne "voit" pas.
+
+Dans les deux cas, **wrapper MCP par apptainer** : tools typés (`qe.run_scf`, `qe.generate_input`, `qe.parse_output`, `ovito.render`, …) + schémas JSON stricts + validateurs. L'agent user parle MCP, pas shell.
+
+#### Questions ouvertes à trancher avant implémentation
+
+1. **Memory-pack embarqué dans le `.sif`** (immutable, versionné avec le binaire, mais chaque correctif = rebuild image) **vs téléchargé à part** par le gateway (enrichissable sans rebuild, mais désync possible memory/binary) ? Préférence initiale : **à part**, avec pin sur le SHA du `.sif`.
+2. **BDD triplets centrale = union des memory-packs + ajouts écosystème** (liens Diamond, BDDs externes, tutos) **ou deux stores distincts** (écosystème vs tools) ? Préférence initiale : **une seule BDD**, avec une classe `EcosystemLink` à côté des classes `Apptainer`/`Capability`.
+3. **Feedback loop** : quand un user rencontre une erreur non référencée, l'agent remonte le cas (via le gateway) pour enrichir la base centrale. Opt-in, anonymisé. À prévoir dès la conception ou reporter ?
+4. Le gateway (Node+FastAPI) devient-il aussi **MCP registry** (listing des tools disponibles par user) ? Probablement oui — c'est l'endroit qui connaît déjà droits + sidecars installés.
+
+#### Priorités d'implémentation
+
+Pour éviter le piège "on construit tout en parallèle" :
+
+1. **D'abord faire tourner un MCP wrapper minimal sur un apptainer existant** (`qe` déjà shippé) — prouver la boucle input → `apptainer exec` → parsing → résultat dans `/workspace`. Sans memory-pack, sans triplet-store.
+2. **Ensuite** construire un memory-pack `qe` minimal (10-20 triplets à la main : pseudos, paramètres critiques, 3-4 erreurs connues) et mesurer l'impact sur la qualité des inputs générés par le petit LLM user.
+3. **Ensuite seulement** instancier `always-on-memory` côté serveur pour le catalogue écosystème. À ce moment, on saura ce qui marche et ce qui ne marche pas dans un triplet-store de ce type appliqué aux apptainers.
+4. **En dernier** : feedback loop + industrialisation du registry MCP.
+
+#### Cohérence avec les décisions déjà actées
+
+- Cohérent avec **BYOC** (décision #5) — on étend la logique du docker user au LLM user.
+- Cohérent avec la **séparation "chat central = fetch, container user = compute"** (décision #7) — on ajoute une troisième face au triangle (chat central = **conseille** aussi, pas seulement fetch).
+- Cohérent avec le **double runtime Docker + Apptainer** (section 2026-04-22) — le registry MCP doit savoir traiter les deux.
+- Réutilise `always-on-memory-slapsci` déjà instancié ailleurs (décision architecturale : pas une nouvelle brique, une nouvelle instance).
+
 ### Perspective — type `vnc` pour les GUIs X11 (palier ultérieur)
 
 Troisième classe d'UI pas encore supportée : les applications graphiques X11/PyQt/OpenGL (VMD, Paraview, Ovito, fenêtres matplotlib interactives). Même pattern architectural prévu — `type: vnc` dans `sidecars.yaml`, nouveau renderer `<VncPane>` (canvas noVNC sur WebSocket) — mais nécessite des **images containers cooperantes** : Xvfb + x11vnc + éventuellement un mini WM type fluxbox, baked in. Très peu d'images communautaires scientifiques embarquent ce stack aujourd'hui — donc ce n'est pas un sujet de plumbing (noVNC est mature) mais un sujet de **quelles images GUI on maintient/co-publie** avec les communautés upstream. À ré-évaluer quand un cas d'usage GUI concret apparaîtra.
