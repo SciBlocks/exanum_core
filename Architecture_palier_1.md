@@ -542,6 +542,24 @@ Au MVP, "serveur central" et "machine utilisateur" tournent sur la même machine
 
 **5. AOM en lecture dans le chat.** Brancher `always-on-memory-slapsci` comme backend des outils `aom.query` et `code.search`.
 
+**6. Canal « serveur distant → docker-ctrl chez le user » (débloque le vrai BYOC multi-machine).**
+
+État actuel : le backend suppose `agent_runner_url = http://127.0.0.1:9001` (`platform-server/backend/src/platform_backend/config.py:28`) et `sessions.py:143` fait un `httpx.post` local vers docker-ctrl. Tant que serveur et user tournent sur la même machine, OK. Dès que le serveur est hébergé ailleurs (cloud Paris, user à Marseille), le serveur ne peut plus déclencher un `apptainer pull` / `exec` chez le user — il tape sur son propre localhost.
+
+À faire pour que le clic « lancer QE » depuis l'UI hébergée fasse bien tourner l'apptainer sur la machine du user :
+
+- **Transport sortant depuis le user** — docker-ctrl (ou un wrapper mince autour) ouvre une connexion persistante **sortante** vers le serveur (WebSocket TLS / gRPC sur 443). Aucun port entrant exposé chez le user (passe pare-feu/NAT CEA sans config IT).
+- **Pairing + auth mutuelle** — token OIDC Keycloak court-lived côté user, certificat serveur épinglé côté client. Session liée à un user identifié, révocable.
+- **Surface d'API bornée côté user** — le composant local n'exécute pas de shell libre. Il accepte uniquement : `pull(name)`, `exec(name, pty)`, `status(name)`, `stop(name)`, `list()`, où `name` est une clé du catalogue `sidecars.yaml`. Le serveur n'envoie jamais d'argv.
+- **Catalogue signé + images signées** — `sidecars.yaml` servi/signé par le serveur, images pinnées par digest (`oras://…@sha256:…`), vérification `apptainer sif verify` avant exec. Pas de `:latest`.
+- **Consentement utilisateur** — prompt UI locale au premier pull d'une image inconnue (« le serveur demande le téléchargement de quantum-espresso.sif, 2.3 Go, signé par … — autoriser ? »). Kill-switch : l'user peut couper le canal à tout moment.
+- **Journal local + audit** — toutes les actions reçues sont loggées localement (qui/quand/image/hash/résultat). Sert à la fois au user (transparence) et à la provenance.
+- **Mode transport alternatif** (optionnel, selon contraintes IT) : si une DSI préfère, le canal peut passer au-dessus d'un mesh WireGuard/Tailscale au lieu d'un WebSocket public. Même surface d'API, même auth applicative ; la seule différence est la couche réseau.
+
+Impact code attendu : (a) extraire un petit « local-agent » à côté de docker-ctrl (ou muter docker-ctrl lui-même en client sortant), (b) ajouter côté backend un *relais* (store de connexions + routage user→tunnel), (c) remplacer les appels `httpx.post(127.0.0.1:9001, …)` de `sessions.py` / `workspace.py` par des sends dans le tunnel du user concerné, (d) côté frontend, rien ne change (l'UI parle toujours au backend en HTTPS).
+
+Prérequis pour que ce TODO devienne pertinent : déploiement réel multi-machine. Tant que MVP = une seule machine, repousser.
+
 ### Différences vs le plan initial
 
 | Plan initial | Réalisé / Décidé |

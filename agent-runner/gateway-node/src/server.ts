@@ -296,11 +296,12 @@ async function resolveWebTarget(
     return null;
   }
   const labels = info.Config?.Labels ?? {};
+  const capList = (labels["bigdft.capabilities"] ?? "").split(",").filter(Boolean);
   if (
     labels["bigdft.user_id"] !== userId ||
     labels["bigdft.session_id"] !== sessionId ||
     labels["bigdft.sidecar_name"] !== sidecarName ||
-    labels["bigdft.type"] !== "web"
+    !capList.includes("web")
   ) {
     return null;
   }

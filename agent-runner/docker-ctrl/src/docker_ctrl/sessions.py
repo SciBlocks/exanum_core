@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import docker
 from docker.errors import NotFound
 from docker.models.containers import Container
+from fastapi import HTTPException
 
 from docker_ctrl.acl import apply_default_acls
 from docker_ctrl.config import RunnerSettings
@@ -103,3 +104,22 @@ class SessionManager:
             return
         container.stop(timeout=5)
         container.remove(force=True)
+
+    def detach_terminal(self, user_id: str, session_id: str) -> dict:
+        """Spawn the session's main shell in a native terminal emulator."""
+        from docker_ctrl.terminal_spawn import DetachError, spawn_terminal
+
+        name = _container_name(user_id, session_id)
+        try:
+            self._client.containers.get(name)
+        except NotFound as exc:
+            raise HTTPException(404, f"session '{session_id}' not found") from exc
+
+        shell_probe = (
+            "command -v bash >/dev/null 2>&1 && exec bash -l || exec sh"
+        )
+        argv = ["docker", "exec", "-it", name, "sh", "-c", shell_probe]
+        try:
+            return spawn_terminal(argv)
+        except DetachError as exc:
+            raise HTTPException(503, str(exc)) from exc

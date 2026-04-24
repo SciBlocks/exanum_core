@@ -14,6 +14,7 @@ type PtyTarget = {
   label: string;
   ptyUrl: string;
   isShell: boolean;
+  sidecarName: string | null;  // null for the main shell
 };
 
 type WebTarget = {
@@ -21,12 +22,21 @@ type WebTarget = {
   kind: "web";
   label: string;
   webUrl: string;
+  sidecarName: string;
 };
 
-type TabTarget = PtyTarget | WebTarget;
+type NativeTarget = {
+  id: TargetId;
+  kind: "native";
+  label: string;
+  sidecarName: string;
+};
+
+type TabTarget = PtyTarget | WebTarget | NativeTarget;
 
 export function Terminal() {
-  const { session, sidecars, loading, error } = useSession();
+  const { session, sidecars, loading, error, detachTerminal, launchNative } = useSession();
+  const [detachErr, setDetachErr] = useState<string | null>(null);
 
   const targets: TabTarget[] = useMemo(() => {
     const out: TabTarget[] = [];
@@ -37,28 +47,46 @@ export function Terminal() {
         label: "shell",
         ptyUrl: session.pty_ws_url,
         isShell: true,
+        sidecarName: null,
       });
       for (const s of sidecars) {
         // Skip sidecars that aren't ready yet (apptainer pull in progress)
         // or that failed — opening a PTY/web target against them would just
-        // 409/404 from the gateway. The tab reappears once the chip flips
-        // to "running".
+        // 409/404 from the gateway. Tabs reappear once the chip flips to
+        // "running". Capability `native` emits no tab: the window is already
+        // on the user's desktop.
         if (s.status !== "running") continue;
-        if (s.type === "web" && s.web_proxy_url) {
-          out.push({
-            id: `sidecar:${s.sidecar_name}`,
-            kind: "web",
-            label: s.sidecar_name,
-            webUrl: s.web_proxy_url,
-          });
-        } else {
-          out.push({
-            id: `sidecar:${s.sidecar_name}`,
-            kind: "pty",
-            label: s.sidecar_name,
-            ptyUrl: s.pty_ws_url,
-            isShell: false,
-          });
+        const tabCaps = s.capabilities.filter(
+          (c) => c === "terminal" || c === "web" || c === "native",
+        );
+        const needSuffix = tabCaps.length > 1;
+        for (const cap of tabCaps) {
+          const label = needSuffix ? `${s.sidecar_name} · ${cap}` : s.sidecar_name;
+          if (cap === "web" && s.web_proxy_url) {
+            out.push({
+              id: `sidecar:${s.sidecar_name}:web`,
+              kind: "web",
+              label,
+              webUrl: s.web_proxy_url,
+              sidecarName: s.sidecar_name,
+            });
+          } else if (cap === "terminal" && s.pty_ws_url) {
+            out.push({
+              id: `sidecar:${s.sidecar_name}:terminal`,
+              kind: "pty",
+              label,
+              ptyUrl: s.pty_ws_url,
+              isShell: false,
+              sidecarName: s.sidecar_name,
+            });
+          } else if (cap === "native") {
+            out.push({
+              id: `sidecar:${s.sidecar_name}:native`,
+              kind: "native",
+              label,
+              sidecarName: s.sidecar_name,
+            });
+          }
         }
       }
     }
@@ -71,6 +99,35 @@ export function Terminal() {
   useEffect(() => {
     if (!targets.find((t) => t.id === active)) setActive("shell");
   }, [targets, active]);
+
+  async function onDetach(t: TabTarget) {
+    setDetachErr(null);
+    if (t.kind === "web") {
+      try {
+        const token = await getToken();
+        const sep = t.webUrl.includes("?") ? "&" : "?";
+        const url = `${t.webUrl}${sep}bigdft_token=${encodeURIComponent(token)}`;
+        const w = window.open(url, "_blank", "popup=yes,width=1200,height=800");
+        if (!w) setDetachErr("fenêtre bloquée — autoriser les popups pour ce site");
+      } catch (e) {
+        setDetachErr(String(e));
+      }
+      return;
+    }
+    if (t.kind === "native") {
+      try {
+        await launchNative(t.sidecarName);
+      } catch (e) {
+        setDetachErr(String(e));
+      }
+      return;
+    }
+    try {
+      await detachTerminal(t.sidecarName);
+    } catch (e) {
+      setDetachErr(String(e));
+    }
+  }
 
   if (loading) {
     return (
@@ -103,40 +160,149 @@ export function Terminal() {
               <span className="green" />
             </span>
             <div className="term-tabs">
-              {targets.map((t) => (
-                <button
-                  key={t.id}
-                  className={`term-tab ${active === t.id ? "active" : ""}`}
-                  onClick={() => setActive(t.id)}
-                >
-                  {t.label}
-                </button>
-              ))}
+              {targets.map((t) => {
+                const isActive = active === t.id;
+                const tip =
+                  t.kind === "web"
+                    ? "ouvrir dans une fenêtre navigateur dédiée"
+                    : t.kind === "native"
+                      ? "relancer la fenêtre X11 sur votre bureau"
+                      : "ouvrir dans un terminal natif sur le bureau";
+                return (
+                  <div
+                    key={t.id}
+                    className={`term-tab-wrap ${isActive ? "active" : ""}`}
+                  >
+                    <button
+                      className={`term-tab ${isActive ? "active" : ""}`}
+                      onClick={() => setActive(t.id)}
+                    >
+                      {t.label}
+                    </button>
+                    <button
+                      className="term-tab-detach"
+                      onClick={() => onDetach(t)}
+                      title={tip}
+                      aria-label={`détacher ${t.label}`}
+                    >
+                      ↗
+                    </button>
+                  </div>
+                );
+              })}
             </div>
             <span className="spacer" />
+            {detachErr && (
+              <span className="detach-error" title={detachErr}>
+                détachement impossible — {detachErr.slice(0, 60)}
+                {detachErr.length > 60 ? "…" : ""}
+              </span>
+            )}
             <span className="session-id">session · {session.session_id}</span>
           </div>
           <div className="terminal-hosts">
-            {targets.map((t) =>
-              t.kind === "web" ? (
-                <WebPane
-                  key={t.id}
-                  webUrl={t.webUrl}
-                  label={t.label}
-                  visible={t.id === active}
-                />
-              ) : (
+            {targets.map((t) => {
+              if (t.kind === "web") {
+                return (
+                  <WebPane
+                    key={t.id}
+                    webUrl={t.webUrl}
+                    label={t.label}
+                    visible={t.id === active}
+                  />
+                );
+              }
+              if (t.kind === "native") {
+                return (
+                  <NativePane
+                    key={t.id}
+                    sidecarName={t.sidecarName}
+                    visible={t.id === active}
+                  />
+                );
+              }
+              return (
                 <PtyPane
                   key={t.id}
                   target={t}
                   visible={t.id === active}
                 />
-              ),
-            )}
+              );
+            })}
           </div>
         </div>
       </section>
     </>
+  );
+}
+
+function NativePane({
+  sidecarName,
+  visible,
+}: {
+  sidecarName: string;
+  visible: boolean;
+}) {
+  const { launchNative } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [lastLaunchedAt, setLastLaunchedAt] = useState<number | null>(null);
+
+  async function relaunch() {
+    setErr(null);
+    setBusy(true);
+    try {
+      await launchNative(sidecarName);
+      setLastLaunchedAt(Date.now());
+    } catch (e) {
+      setErr(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      className="native-pane"
+      style={{ display: visible ? "flex" : "none" }}
+    >
+      <div className="native-pane-card">
+        <div className="native-pane-title">Fenêtre X11 native</div>
+        <p>
+          La fenêtre apparaît <strong>sur votre bureau</strong>, pas dans le
+          navigateur. Fermer la fenêtre n'arrête pas le sidecar — relancez‑la à
+          tout moment.
+        </p>
+        <div className="native-pane-hint">
+          <p>
+            Rien ne s'affiche ? Le plus souvent, votre X server refuse la
+            connexion du conteneur (qui tourne souvent sous <code>root</code>).
+            Dans un terminal hôte, faites <strong>une seule</strong> de :
+          </p>
+          <pre><code>xhost +SI:localuser:root   # root local uniquement (recommandé)</code></pre>
+          <pre><code>xhost +local:              # tout client local (plus permissif)</code></pre>
+          <p>
+            Puis <strong>▶ Relancer la fenêtre</strong>. (Valide le temps de
+            votre session ; à refaire au prochain login.)
+          </p>
+        </div>
+        <div className="native-pane-actions">
+          <button
+            className="native-pane-btn"
+            onClick={relaunch}
+            disabled={busy}
+          >
+            {busy ? "lancement…" : "▶ Relancer la fenêtre"}
+          </button>
+          {lastLaunchedAt && !busy && !err && (
+            <span className="native-pane-ok">
+              lancée à {new Date(lastLaunchedAt).toLocaleTimeString()}
+            </span>
+          )}
+        </div>
+        {err && <div className="alert error">{err}</div>}
+      </div>
+    </div>
   );
 }
 

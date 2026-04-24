@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -12,15 +13,59 @@ import yaml
 from docker.errors import APIError, ImageNotFound, NotFound
 from docker.models.containers import Container
 from fastapi import HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from docker_ctrl.config import RunnerSettings, get_runner_settings
 
 log = logging.getLogger(__name__)
 
 UserMode = Literal["host", "image"]
-SidecarType = Literal["terminal", "web"]
 Runtime = Literal["docker", "apptainer"]
+CapabilityKind = Literal["terminal", "web", "native"]
+
+
+class TerminalCap(BaseModel):
+    # Empty today — presence = capability. Kept as a model so future shell
+    # preferences can slot in without a schema break.
+    model_config = {"extra": "forbid"}
+
+
+class WebCap(BaseModel):
+    model_config = {"extra": "forbid"}
+    port: int
+    # Placeholders: {session_id} {sidecar_name} {user_id} substituted at start.
+    command_template: list[str] | None = None
+
+
+class NativeCap(BaseModel):
+    model_config = {"extra": "forbid"}
+    # Optional override of the container's startup command — the GUI binary.
+    # When None, falls back to SidecarSpec.command (e.g. a keep-alive loop).
+    command: list[str] | None = None
+    # Mount /tmp/.X11-unix into the container (Unix X socket path).
+    x11_socket: bool = True
+    # --ipc=host (needed by Qt/GTK apps that use shared memory).
+    ipc_host: bool = True
+    # --net=host (rare; most X11 apps don't need it when /tmp/.X11-unix is mounted).
+    net_host: bool = False
+
+
+class Capabilities(BaseModel):
+    model_config = {"extra": "forbid"}
+    terminal: TerminalCap | None = None
+    web: WebCap | None = None
+    native: NativeCap | None = None
+
+    def as_list(self) -> list[str]:
+        """Return capability names in a stable order for labels and API."""
+        return [
+            k for k in ("terminal", "web", "native")
+            if getattr(self, k) is not None
+        ]
+
+
+def _default_capabilities() -> Capabilities:
+    return Capabilities(terminal=TerminalCap())
 
 
 class SidecarSpec(BaseModel):
@@ -29,13 +74,11 @@ class SidecarSpec(BaseModel):
     image: str  # OCI ref (docker) or pullable URL (apptainer: oras://, library://, docker://)
     description: str = ""
     runtime: Runtime = "docker"
-    type: SidecarType = "terminal"
     user_mode: UserMode = "host"
+    # Fallback command when no capability provides one (e.g. `sleep infinity`
+    # for a terminal-only sidecar that would otherwise exit immediately).
     command: list[str] | None = None
-    # Web-type only: port the container listens on and command template with
-    # {session_id}/{sidecar_name}/{user_id} placeholders (substituted at start).
-    web_port: int | None = None
-    web_command_template: list[str] | None = None
+    capabilities: Capabilities = Field(default_factory=_default_capabilities)
     # Apptainer-only: optional checksum for the pulled .sif (best-effort verify).
     sif_sha256: str | None = None
 
@@ -48,7 +91,7 @@ class SidecarHandle:
     container_name: str
     image: str
     status: str
-    type: str = "terminal"
+    capabilities: list[str] = field(default_factory=lambda: ["terminal"])
     runtime: str = "docker"
     ip_address: str | None = None
     web_port: int | None = None
@@ -163,65 +206,7 @@ class SidecarManager:
             except NotFound:
                 self._registry.remove(user_id, session_id, name)
 
-        workspace_dir = self._settings.workspace_root / user_id
-        workspace_dir.mkdir(parents=True, exist_ok=True)
-        provenance_dir = self._settings.provenance_root / user_id
-        provenance_dir.mkdir(parents=True, exist_ok=True)
-
-        volumes = {
-            str(workspace_dir): {"bind": "/workspace", "mode": "rw"},
-            str(provenance_dir): {"bind": "/provenance", "mode": "rw"},
-        }
-
-        run_kwargs: dict = dict(
-            image=spec.image,
-            name=_sidecar_container_name(user_id, session_id, name),
-            detach=True,
-            tty=True,
-            stdin_open=True,
-            volumes=volumes,
-            environment={
-                "USER_ID": user_id,
-                "SESSION_ID": session_id,
-                "SIDECAR_NAME": name,
-                # When running as the host UID the image has no passwd entry,
-                # so HOME defaults to / (not writable). Point it at /workspace
-                # so pip --user installs land somewhere accessible.
-                **({"HOME": "/workspace"} if spec.user_mode == "host" else {}),
-            },
-            working_dir="/workspace",
-            mem_limit=self._settings.container_memory,
-            nano_cpus=int(self._settings.container_cpus * 1_000_000_000),
-            network_mode="bridge",
-            cap_drop=["ALL"],
-            security_opt=["no-new-privileges"],
-            labels={
-                "bigdft.user_id": user_id,
-                "bigdft.session_id": session_id,
-                "bigdft.sidecar_name": name,
-                "bigdft.kind": "sidecar",
-                "bigdft.type": spec.type,
-                **(
-                    {"bigdft.web_port": str(spec.web_port)}
-                    if spec.type == "web" and spec.web_port is not None
-                    else {}
-                ),
-            },
-        )
-        if spec.type == "web" and spec.web_command_template is not None:
-            run_kwargs["command"] = [
-                _substitute_placeholders(
-                    arg,
-                    session_id=session_id,
-                    sidecar_name=name,
-                    user_id=user_id,
-                )
-                for arg in spec.web_command_template
-            ]
-        elif spec.command is not None:
-            run_kwargs["command"] = spec.command
-        if spec.user_mode == "host":
-            run_kwargs["user"] = f"{self._settings.host_uid}:{self._settings.host_gid}"
+        run_kwargs = self._build_docker_run_kwargs(spec, user_id, session_id, name)
 
         try:
             container: Container = self._client.containers.run(**run_kwargs)
@@ -239,7 +224,7 @@ class SidecarManager:
             pass
 
         ip_address: str | None = None
-        if spec.type == "web":
+        if spec.capabilities.web is not None:
             networks = container.attrs.get("NetworkSettings", {}).get("Networks", {})
             net = networks.get("bridge") or next(iter(networks.values()), None)
             if net:
@@ -252,12 +237,228 @@ class SidecarManager:
             container_name=container.name,
             image=spec.image,
             status=container.status,
-            type=spec.type,
+            capabilities=spec.capabilities.as_list(),
             ip_address=ip_address,
-            web_port=spec.web_port,
+            web_port=spec.capabilities.web.port if spec.capabilities.web else None,
         )
         self._registry.add(handle)
+
+        # Fire the native GUI command in the background, with readiness probe
+        # and retry: if the image is still initialising (apk add, etc.) the
+        # binary may not be on PATH yet. The thread polls `command -v <bin>`
+        # until it resolves, then fires the real exec detached. Users can
+        # always click « Relancer » manually from the native tab.
+        if spec.capabilities.native is not None and spec.capabilities.native.command is not None:
+            self._launch_native_with_retry(
+                container, spec.capabilities.native.command, name,
+            )
+
         return handle
+
+    def _launch_native_with_retry(
+        self,
+        container: Container,
+        cmd: list[str],
+        sidecar_name: str,
+        *,
+        max_attempts: int = 20,
+        delay_s: float = 1.5,
+    ) -> None:
+        """Poll until `cmd[0]` resolves on PATH, then exec it detached."""
+        import shlex
+        import time
+
+        def worker() -> None:
+            probe_cmd = ["sh", "-c", f"command -v {shlex.quote(cmd[0])}"]
+            for attempt in range(max_attempts):
+                try:
+                    probe = container.exec_run(probe_cmd)
+                except APIError as exc:
+                    log.warning(
+                        "native probe failed for %s (container gone?): %s",
+                        sidecar_name, exc,
+                    )
+                    return
+                if probe.exit_code == 0:
+                    try:
+                        container.exec_run(cmd, detach=True)
+                        log.info(
+                            "native command launched for %s after %d probe(s)",
+                            sidecar_name, attempt + 1,
+                        )
+                    except APIError as exc:
+                        log.warning(
+                            "native exec failed for %s: %s (user can retry)",
+                            sidecar_name, exc,
+                        )
+                    return
+                time.sleep(delay_s)
+            log.warning(
+                "native command '%s' never appeared on PATH in %s after %ds — "
+                "check image install script and docker logs",
+                cmd[0], sidecar_name, int(max_attempts * delay_s),
+            )
+
+        threading.Thread(
+            target=worker, daemon=True, name=f"native-launch-{sidecar_name}",
+        ).start()
+
+    # ---- native re-launch -----------------------------------------------
+
+    def launch_native(self, user_id: str, session_id: str, name: str) -> dict:
+        """Re-exec the native GUI command into an already-running sidecar.
+
+        Used when the user closed the X11 window and wants it back without
+        restarting the whole container.
+        """
+        handle = self._registry.get(user_id, session_id, name)
+        if handle is None:
+            raise HTTPException(404, f"sidecar '{name}' not running")
+        if "native" not in handle.capabilities:
+            raise HTTPException(400, f"sidecar '{name}' has no native capability")
+        spec = next((s for s in self._catalog if s.name == name), None)
+        if (
+            spec is None
+            or spec.capabilities.native is None
+            or spec.capabilities.native.command is None
+        ):
+            raise HTTPException(
+                400,
+                f"sidecar '{name}' has no native.command to launch — "
+                "set one in the catalog to enable relaunch",
+            )
+        try:
+            container = self._client.containers.get(handle.container_name)
+        except NotFound as exc:
+            raise HTTPException(404, f"container for '{name}' is gone") from exc
+
+        import shlex
+        cmd = spec.capabilities.native.command
+        # Probe first: a manual « Relancer » clicked before the image finished
+        # its setup (apk add, pip install, …) would otherwise bubble up an
+        # opaque 400 from docker's exec engine. 503 with a clear message
+        # signals "try again in a moment" rather than "permanent failure".
+        try:
+            probe = container.exec_run(
+                ["sh", "-c", f"command -v {shlex.quote(cmd[0])}"],
+            )
+        except APIError as exc:
+            raise HTTPException(
+                500, f"container probe failed: {exc.explanation or exc}"
+            ) from exc
+        if probe.exit_code != 0:
+            raise HTTPException(
+                503,
+                f"'{cmd[0]}' n'est pas encore disponible dans le conteneur — "
+                "l'image termine probablement son installation ; "
+                "réessayez dans quelques secondes",
+            )
+
+        try:
+            container.exec_run(cmd, detach=True)
+        except APIError as exc:
+            raise HTTPException(
+                500, f"native launch failed: {exc.explanation or exc}"
+            ) from exc
+        return {"status": "launched", "command": cmd}
+
+    def _build_docker_run_kwargs(
+        self, spec: SidecarSpec, user_id: str, session_id: str, name: str
+    ) -> dict:
+        workspace_dir = self._settings.workspace_root / user_id
+        workspace_dir.mkdir(parents=True, exist_ok=True)
+        provenance_dir = self._settings.provenance_root / user_id
+        provenance_dir.mkdir(parents=True, exist_ok=True)
+
+        volumes: dict = {
+            str(workspace_dir): {"bind": "/workspace", "mode": "rw"},
+            str(provenance_dir): {"bind": "/provenance", "mode": "rw"},
+        }
+        environment: dict[str, str] = {
+            "USER_ID": user_id,
+            "SESSION_ID": session_id,
+            "SIDECAR_NAME": name,
+            # Running as host UID means no passwd entry and HOME defaults to /
+            # (not writable). Point it at /workspace for pip --user etc.
+            **({"HOME": "/workspace"} if spec.user_mode == "host" else {}),
+        }
+        labels: dict[str, str] = {
+            "bigdft.user_id": user_id,
+            "bigdft.session_id": session_id,
+            "bigdft.sidecar_name": name,
+            "bigdft.kind": "sidecar",
+            "bigdft.capabilities": ",".join(spec.capabilities.as_list()),
+        }
+
+        run_kwargs: dict = dict(
+            image=spec.image,
+            name=_sidecar_container_name(user_id, session_id, name),
+            detach=True,
+            tty=True,
+            stdin_open=True,
+            volumes=volumes,
+            environment=environment,
+            working_dir="/workspace",
+            mem_limit=self._settings.container_memory,
+            nano_cpus=int(self._settings.container_cpus * 1_000_000_000),
+            network_mode="bridge",
+            cap_drop=["ALL"],
+            security_opt=["no-new-privileges"],
+            labels=labels,
+        )
+        if spec.user_mode == "host":
+            run_kwargs["user"] = f"{self._settings.host_uid}:{self._settings.host_gid}"
+
+        # Web capability: expose the listen port in a label so gateway-node can
+        # route without re-reading the catalog.
+        web_cap = spec.capabilities.web
+        if web_cap is not None:
+            labels["bigdft.web_port"] = str(web_cap.port)
+
+        # Native capability: inject X11 env + mounts + ipc/net toggles. The
+        # container's process renders on the host's $DISPLAY; no browser pane.
+        native_cap = spec.capabilities.native
+        if native_cap is not None:
+            host_display = os.environ.get("DISPLAY") or ""
+            host_wayland = os.environ.get("WAYLAND_DISPLAY") or ""
+            if not host_display and not host_wayland:
+                log.warning(
+                    "native sidecar '%s' starting with no DISPLAY/WAYLAND_DISPLAY "
+                    "in docker-ctrl's environment — the window won't appear",
+                    spec.name,
+                )
+            environment["DISPLAY"] = host_display
+            # Defensive for Qt apps; harmless for others.
+            environment["QT_X11_NO_MITSHM"] = "1"
+            if native_cap.x11_socket:
+                volumes["/tmp/.X11-unix"] = {"bind": "/tmp/.X11-unix", "mode": "rw"}
+            xauth = os.environ.get("XAUTHORITY") or os.path.expanduser("~/.Xauthority")
+            if os.path.exists(xauth):
+                volumes[xauth] = {"bind": "/tmp/.Xauthority", "mode": "ro"}
+                environment["XAUTHORITY"] = "/tmp/.Xauthority"
+            if native_cap.ipc_host:
+                run_kwargs["ipc_mode"] = "host"
+            if native_cap.net_host:
+                run_kwargs["network_mode"] = "host"
+
+        # Main-command precedence: web template > spec.command. `native.command`
+        # is NOT the main command — it's `docker exec -d`'d after the container
+        # is up (so closing the GUI window doesn't tear down the sidecar and
+        # the user can relaunch it from the native tab).
+        cmd: list[str] | None = None
+        if web_cap is not None and web_cap.command_template is not None:
+            cmd = [
+                _substitute_placeholders(
+                    arg, session_id=session_id, sidecar_name=name, user_id=user_id,
+                )
+                for arg in web_cap.command_template
+            ]
+        elif spec.command is not None:
+            cmd = spec.command
+        if cmd is not None:
+            run_kwargs["command"] = cmd
+
+        return run_kwargs
 
     def stop(self, user_id: str, session_id: str, name: str) -> None:
         handle = self._registry.get(user_id, session_id, name)
@@ -299,6 +500,13 @@ class SidecarManager:
         # .sif can take minutes (hundreds of MB over ORAS) — keeping that off
         # the request path avoids timeouts in the platform-server proxy and
         # gives the frontend a meaningful intermediate state to display.
+        if spec.capabilities.web is not None or spec.capabilities.native is not None:
+            raise HTTPException(
+                400,
+                f"sidecar '{spec.name}': web/native capabilities are not yet "
+                "supported with runtime=apptainer (terminal only for now)",
+            )
+
         handle = SidecarHandle(
             user_id=user_id,
             session_id=session_id,
@@ -306,7 +514,7 @@ class SidecarManager:
             container_name=f"bigdft-apptainer-{user_id}-{session_id}-{spec.name}",
             image=spec.image,
             status="pulling",
-            type=spec.type,
+            capabilities=spec.capabilities.as_list(),
             runtime="apptainer",
             sif_path=None,
         )
@@ -355,6 +563,12 @@ class SidecarManager:
         handle = self._registry.get(user_id, session_id, name)
         if handle is None:
             raise HTTPException(404, f"sidecar '{name}' not running")
+        if "terminal" not in handle.capabilities:
+            raise HTTPException(
+                400,
+                f"sidecar '{name}' has no terminal capability "
+                f"(declared: {', '.join(handle.capabilities) or 'none'})",
+            )
 
         # Most sidecar images ship `sh` but not always `bash`; pick the best
         # available at exec time.
@@ -392,6 +606,22 @@ class SidecarManager:
             "sh", "-c", shell_probe,
         ]
         return "docker", argv
+
+    # ---- detach to native terminal -------------------------------------
+
+    def detach_terminal(self, user_id: str, session_id: str, name: str) -> dict:
+        """Spawn this sidecar's PTY in a native terminal emulator on the host.
+
+        Reuses `pty_argv` so shell detection (bash vs sh) and runtime specifics
+        (apptainer bind mounts) stay in one place.
+        """
+        from docker_ctrl.terminal_spawn import DetachError, spawn_terminal
+
+        _, argv = self.pty_argv(user_id, session_id, name)
+        try:
+            return spawn_terminal(argv)
+        except DetachError as exc:
+            raise HTTPException(503, str(exc)) from exc
 
     # ---- ephemeral jobs ------------------------------------------------
 

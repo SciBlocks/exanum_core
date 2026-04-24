@@ -47,10 +47,36 @@ class SidecarResponse(BaseModel):
     container_name: str
     image: str
     status: str
-    type: str = "terminal"
+    capabilities: list[str] = ["terminal"]
     runtime: str = "docker"
     ip_address: str | None = None
     web_port: int | None = None
+
+
+class SidecarCatalogEntry(BaseModel):
+    """Flat shape of SidecarSpec for the frontend — capabilities is a list of
+    names, not the nested per-capability config (which only matters to the
+    runtime when starting the container).
+    """
+    name: str
+    display_name: str
+    image: str
+    description: str = ""
+    runtime: str = "docker"
+    user_mode: str = "host"
+    capabilities: list[str]
+
+
+def _spec_to_catalog_entry(spec: SidecarSpec) -> SidecarCatalogEntry:
+    return SidecarCatalogEntry(
+        name=spec.name,
+        display_name=spec.display_name,
+        image=spec.image,
+        description=spec.description,
+        runtime=spec.runtime,
+        user_mode=spec.user_mode,
+        capabilities=spec.capabilities.as_list(),
+    )
 
 
 class PtySpecResponse(BaseModel):
@@ -117,11 +143,11 @@ def create_app() -> FastAPI:
 
     # ---- sidecars ---------------------------------------------------
 
-    @app.get("/sidecars/catalog", response_model=list[SidecarSpec])
+    @app.get("/sidecars/catalog", response_model=list[SidecarCatalogEntry])
     async def sidecars_catalog(
         sidecars: SidecarManager = Depends(_sidecar_manager),
-    ) -> list[SidecarSpec]:
-        return sidecars.catalog()
+    ) -> list[SidecarCatalogEntry]:
+        return [_spec_to_catalog_entry(s) for s in sidecars.catalog()]
 
     @app.get(
         "/sessions/{session_id}/sidecars",
@@ -155,6 +181,32 @@ def create_app() -> FastAPI:
     ) -> dict:
         sidecars.stop(user_id, session_id, name)
         return {"status": "stopped"}
+
+    @app.post("/sessions/{session_id}/detach-terminal")
+    async def detach_session_terminal(
+        session_id: str,
+        user_id: str,
+        sessions: SessionManager = Depends(_session_manager),
+    ) -> dict:
+        return sessions.detach_terminal(user_id, session_id)
+
+    @app.post("/sessions/{session_id}/sidecars/{name}/detach-terminal")
+    async def detach_sidecar_terminal(
+        session_id: str,
+        name: str,
+        user_id: str,
+        sidecars: SidecarManager = Depends(_sidecar_manager),
+    ) -> dict:
+        return sidecars.detach_terminal(user_id, session_id, name)
+
+    @app.post("/sessions/{session_id}/sidecars/{name}/launch-native")
+    async def launch_native(
+        session_id: str,
+        name: str,
+        user_id: str,
+        sidecars: SidecarManager = Depends(_sidecar_manager),
+    ) -> dict:
+        return sidecars.launch_native(user_id, session_id, name)
 
     @app.get(
         "/sessions/{session_id}/sidecars/{name}/pty-spec",

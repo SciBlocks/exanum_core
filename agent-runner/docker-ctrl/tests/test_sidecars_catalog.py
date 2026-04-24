@@ -2,7 +2,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from docker_ctrl.sidecars import _load_catalog, SidecarSpec, _substitute_placeholders
+from docker_ctrl.sidecars import (
+    SidecarSpec,
+    _load_catalog,
+    _substitute_placeholders,
+)
 
 
 def test_load_catalog_default() -> None:
@@ -57,7 +61,7 @@ sidecars:
     assert catalog[0].user_mode == "host"
 
 
-def test_spec_default_type_is_terminal(tmp_path: Path) -> None:
+def test_spec_default_capability_is_terminal(tmp_path: Path) -> None:
     p = tmp_path / "c.yaml"
     p.write_text(
         """
@@ -68,12 +72,14 @@ sidecars:
 """
     )
     catalog = _load_catalog(p)
-    assert catalog[0].type == "terminal"
-    assert catalog[0].web_port is None
-    assert catalog[0].web_command_template is None
+    caps = catalog[0].capabilities
+    assert caps.terminal is not None
+    assert caps.web is None
+    assert caps.native is None
+    assert caps.as_list() == ["terminal"]
 
 
-def test_spec_web_type_parsing(tmp_path: Path) -> None:
+def test_spec_web_capability_parsing(tmp_path: Path) -> None:
     p = tmp_path / "c.yaml"
     p.write_text(
         """
@@ -81,20 +87,68 @@ sidecars:
   - name: jl
     display_name: "JupyterLab"
     image: jupyter/scipy-notebook:latest
-    type: web
     user_mode: image
-    web_port: 8888
-    web_command_template:
-      - start-notebook.py
-      - --ServerApp.base_url=/web/{session_id}/{sidecar_name}/
+    capabilities:
+      web:
+        port: 8888
+        command_template:
+          - start-notebook.py
+          - --ServerApp.base_url=/web/{session_id}/{sidecar_name}/
 """
     )
     catalog = _load_catalog(p)
     s = catalog[0]
-    assert s.type == "web"
-    assert s.web_port == 8888
-    assert s.web_command_template is not None
-    assert len(s.web_command_template) == 2
+    assert s.capabilities.web is not None
+    assert s.capabilities.web.port == 8888
+    assert s.capabilities.web.command_template is not None
+    assert len(s.capabilities.web.command_template) == 2
+    assert s.capabilities.terminal is None
+    assert s.capabilities.as_list() == ["web"]
+
+
+def test_spec_native_capability_parsing(tmp_path: Path) -> None:
+    p = tmp_path / "c.yaml"
+    p.write_text(
+        """
+sidecars:
+  - name: gui
+    display_name: "Native GUI"
+    image: debian:12
+    user_mode: image
+    capabilities:
+      native:
+        command: ["/usr/bin/xeyes"]
+        ipc_host: true
+        net_host: false
+"""
+    )
+    catalog = _load_catalog(p)
+    s = catalog[0]
+    assert s.capabilities.native is not None
+    assert s.capabilities.native.command == ["/usr/bin/xeyes"]
+    assert s.capabilities.native.ipc_host is True
+    assert s.capabilities.native.net_host is False
+    # Defaults for omitted field.
+    assert s.capabilities.native.x11_socket is True
+
+
+def test_spec_multiple_capabilities(tmp_path: Path) -> None:
+    p = tmp_path / "c.yaml"
+    p.write_text(
+        """
+sidecars:
+  - name: multi
+    display_name: "Multi"
+    image: foo:latest
+    capabilities:
+      terminal: {}
+      web:
+        port: 8080
+"""
+    )
+    catalog = _load_catalog(p)
+    s = catalog[0]
+    assert s.capabilities.as_list() == ["terminal", "web"]
 
 
 def test_substitute_placeholders_basic() -> None:
@@ -121,11 +175,11 @@ def test_shipped_catalog_has_jupyterlab() -> None:
     catalog = _load_catalog(pkg_root / "sidecars.yaml")
     jup = next((s for s in catalog if s.name == "jupyterlab"), None)
     assert jup is not None
-    assert jup.type == "web"
-    assert jup.web_port == 8888
+    assert jup.capabilities.web is not None
+    assert jup.capabilities.web.port == 8888
     assert any(
         "base_url=/web/{session_id}/{sidecar_name}/" in a
-        for a in (jup.web_command_template or [])
+        for a in (jup.capabilities.web.command_template or [])
     )
 
 
@@ -162,8 +216,6 @@ sidecars:
     assert s.runtime == "apptainer"
     assert s.image.startswith("oras://")
     assert s.sif_sha256 == "deadbeef"
-    # Apptainer entries don't need a command / user_mode — defaults apply
-    # but are semantically ignored at runtime.
     assert s.command is None
 
 
@@ -175,3 +227,5 @@ def test_shipped_catalog_has_qe_apptainer() -> None:
     assert qe.runtime == "apptainer"
     assert qe.image.startswith("oras://")
     assert "diamond" in qe.image.lower()
+    # Apptainer entries are terminal-only today.
+    assert qe.capabilities.as_list() == ["terminal"]

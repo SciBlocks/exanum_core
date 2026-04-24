@@ -19,11 +19,13 @@ class SessionInfo(BaseModel):
 
 
 class SidecarSpec(BaseModel):
+    model_config = {"extra": "ignore"}
     name: str
     display_name: str
     image: str
     description: str = ""
     user_mode: str = "host"
+    capabilities: list[str] = ["terminal"]
 
 
 class SidecarInfo(BaseModel):
@@ -33,8 +35,8 @@ class SidecarInfo(BaseModel):
     container_name: str
     image: str
     status: str
-    type: str = "terminal"
-    pty_ws_url: str
+    capabilities: list[str] = ["terminal"]
+    pty_ws_url: str | None = None
     web_proxy_url: str | None = None
 
 
@@ -73,11 +75,23 @@ def _sidecar_info(
     settings: Settings, session_id: str, entry: dict
 ) -> SidecarInfo:
     name = entry["sidecar_name"]
-    is_web = entry.get("type") == "web"
+    capabilities = entry.get("capabilities") or ["terminal"]
     return SidecarInfo(
-        **entry,
-        pty_ws_url=_pty_url(settings, session_id, name),
-        web_proxy_url=_web_url(settings, session_id, name) if is_web else None,
+        user_id=entry["user_id"],
+        session_id=entry["session_id"],
+        sidecar_name=name,
+        container_name=entry["container_name"],
+        image=entry["image"],
+        status=entry["status"],
+        capabilities=capabilities,
+        pty_ws_url=(
+            _pty_url(settings, session_id, name)
+            if "terminal" in capabilities else None
+        ),
+        web_proxy_url=(
+            _web_url(settings, session_id, name)
+            if "web" in capabilities else None
+        ),
     )
 
 
@@ -176,6 +190,56 @@ async def stop_sidecar(
         if r.status_code >= 400:
             raise HTTPException(r.status_code, r.text)
     return {"status": "stopped"}
+
+
+@router.post("/{session_id}/detach-terminal")
+async def detach_session_terminal(
+    session_id: str,
+    user: AuthenticatedUser = Depends(require_user),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        r = await client.post(
+            f"{settings.agent_runner_url}/sessions/{session_id}/detach-terminal",
+            params={"user_id": user.user_id},
+        )
+        if r.status_code >= 400:
+            raise HTTPException(r.status_code, r.text)
+        return r.json()
+
+
+@router.post("/{session_id}/sidecars/{name}/detach-terminal")
+async def detach_sidecar_terminal(
+    session_id: str,
+    name: str,
+    user: AuthenticatedUser = Depends(require_user),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        r = await client.post(
+            f"{settings.agent_runner_url}/sessions/{session_id}/sidecars/{name}/detach-terminal",
+            params={"user_id": user.user_id},
+        )
+        if r.status_code >= 400:
+            raise HTTPException(r.status_code, r.text)
+        return r.json()
+
+
+@router.post("/{session_id}/sidecars/{name}/launch-native")
+async def launch_native(
+    session_id: str,
+    name: str,
+    user: AuthenticatedUser = Depends(require_user),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        r = await client.post(
+            f"{settings.agent_runner_url}/sessions/{session_id}/sidecars/{name}/launch-native",
+            params={"user_id": user.user_id},
+        )
+        if r.status_code >= 400:
+            raise HTTPException(r.status_code, r.text)
+        return r.json()
 
 
 @router.post("/{session_id}/jobs", response_model=JobResult)

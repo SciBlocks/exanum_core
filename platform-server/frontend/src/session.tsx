@@ -10,6 +10,8 @@ export type Session = {
   pty_ws_url: string;
 };
 
+export type Capability = "terminal" | "web" | "native";
+
 export type Sidecar = {
   user_id: string;
   session_id: string;
@@ -17,8 +19,8 @@ export type Sidecar = {
   container_name: string;
   image: string;
   status: string;
-  type: "terminal" | "web";
-  pty_ws_url: string;
+  capabilities: Capability[];
+  pty_ws_url: string | null;
   web_proxy_url: string | null;
 };
 
@@ -28,7 +30,7 @@ export type SidecarSpec = {
   image: string;
   description: string;
   user_mode: string;
-  type?: "terminal" | "web";
+  capabilities: Capability[];
 };
 
 type Ctx = {
@@ -39,6 +41,8 @@ type Ctx = {
   catalog: SidecarSpec[];
   startSidecar: (name: string) => Promise<void>;
   stopSidecar: (name: string) => Promise<void>;
+  detachTerminal: (sidecarName: string | null) => Promise<{ emulator: string }>;
+  launchNative: (sidecarName: string) => Promise<void>;
   refreshSidecars: () => Promise<void>;
   workspaceVersion: number;
   bumpWorkspace: () => void;
@@ -89,6 +93,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       await refreshSidecars();
     },
     [session, refreshSidecars],
+  );
+
+  const detachTerminal = useCallback(
+    async (sidecarName: string | null) => {
+      if (!session) throw new Error("no session");
+      const path = sidecarName
+        ? `/sessions/${session.session_id}/sidecars/${sidecarName}/detach-terminal`
+        : `/sessions/${session.session_id}/detach-terminal`;
+      const r = await apiFetch(path, { method: "POST" });
+      if (!r.ok) throw new Error(await r.text());
+      return (await r.json()) as { emulator: string };
+    },
+    [session],
+  );
+
+  const launchNative = useCallback(
+    async (sidecarName: string) => {
+      if (!session) throw new Error("no session");
+      const r = await apiFetch(
+        `/sessions/${session.session_id}/sidecars/${sidecarName}/launch-native`,
+        { method: "POST" },
+      );
+      if (!r.ok) throw new Error(await r.text());
+    },
+    [session],
   );
 
   const bumpWorkspace = useCallback(() => {
@@ -150,6 +179,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         catalog,
         startSidecar,
         stopSidecar,
+        detachTerminal,
+        launchNative,
         refreshSidecars,
         workspaceVersion,
         bumpWorkspace,

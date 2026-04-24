@@ -1,31 +1,42 @@
 # Catalogue des images sidecar autorisées.
 #
-# `name` : identifiant interne (ASCII, utilisé dans le nom de container et les URLs)
-# `runtime` : "docker" (défaut) ou "apptainer". Détermine comment l'image est
-#              pullée et exécutée.
-# `image` : référence pulléable par le host
-#            - runtime=docker    : ref OCI (ex: `alpine:latest`)
-#            - runtime=apptainer : URL pour `apptainer pull`
-#              (ex: `oras://gricad-registry.univ-grenoble-alpes.fr/…:latest`)
-# `type` : "terminal" (défaut, accès via PTY WebSocket) ou "web" (HTTP UI
-#           reverse-proxy via gateway-node, rendu en iframe dans l'onglet).
-#           Note : "web" n'est pas encore supporté avec runtime=apptainer.
-# `user_mode` : "host" (pass -u host_uid:host_gid) ou "image" (laisse l'image gérer)
-#                ACL par défaut sur /workspace couvre les deux cas.
-#                Ignoré pour runtime=apptainer (Apptainer tourne comme l'user hôte).
-# `command` : (optionnel) overrides du CMD de l'image — utile pour forcer un shell
-#              qui reste vivant (sleep infinity) sur les images "one-shot".
-#              Ignoré pour runtime=apptainer (exécution stateless par invocation).
-# `web_port` : (type=web) port à l'intérieur du container à reverse-proxy
-# `web_command_template` : (type=web) command avec placeholders {session_id}
-#                           {sidecar_name} {user_id} substitués au démarrage ;
-#                           sert notamment à passer un base_url cohérent avec
-#                           le chemin du reverse-proxy.
-# `sif_sha256` : (runtime=apptainer) checksum SHA-256 optionnel du .sif pullé
-#                 pour vérification best-effort.
+# `capabilities` déclare ce que le conteneur sait offrir à l'utilisateur.
+# Omis => `terminal: {}` par défaut (PTY via WebSocket, détachable en terminal natif).
+# Un même conteneur peut déclarer plusieurs capacités ; côté UI, chaque capacité
+# `terminal` ou `web` devient un onglet ; `native` ne crée pas d'onglet (la
+# fenêtre apparaît directement sur le bureau de l'hôte).
 #
-# L'entrée BigDFT est un placeholder. L'entrée QE pointe sur le registre Diamond
-# (apptainer pull via ORAS).
+#   capabilities:
+#     terminal: {}
+#     web:
+#       port: 8888
+#       command_template:                  # placeholders {session_id} {sidecar_name} {user_id}
+#         - start-server
+#         - --base=/web/{session_id}/{sidecar_name}/
+#     native:
+#       command: ["./mon-gui"]             # optionnel — sinon spec.command / ENTRYPOINT
+#       x11_socket: true                   # bind /tmp/.X11-unix
+#       ipc_host: true                     # --ipc=host (Qt shared memory)
+#       net_host: false                    # --net=host (rare)
+#
+# Autres champs :
+#   `name`       : identifiant interne (ASCII), utilisé dans le nom de container et les URLs
+#   `runtime`    : "docker" (défaut) ou "apptainer" (apptainer = terminal-only pour l'instant)
+#   `image`      : ref OCI (docker) ou URL pullable (apptainer: oras://, library://, docker://)
+#   `user_mode`  : "host" (pass -u host_uid:host_gid) ou "image"
+#   `command`    : fallback quand aucune capacité ne fournit un command
+#   `sif_sha256` : (apptainer) checksum .sif optionnel
+#
+# Démo X11 (exemple à décommenter) :
+#
+#   - name: xeyes
+#     display_name: "X11 demo (xeyes)"
+#     image: alpine:latest
+#     description: "Les yeux suivent le curseur. `xhost +local:` sur l'hôte si rien ne s'affiche."
+#     user_mode: image
+#     command: ["sh", "-c", "apk add --no-cache xeyes >/dev/null && exec xeyes"]
+#     capabilities:
+#       native: {}
 
 sidecars:
   - name: alpine
@@ -34,6 +45,8 @@ sidecars:
     description: "Shell Alpine minimal pour expériences rapides"
     user_mode: host
     command: ["sleep", "infinity"]
+    capabilities:
+      terminal: {}
 
   - name: python
     display_name: "Python 3.11"
@@ -41,6 +54,8 @@ sidecars:
     description: "Python slim + pip — install ad-hoc dans /workspace"
     user_mode: host
     command: ["sleep", "infinity"]
+    capabilities:
+      terminal: {}
 
   - name: bigdft
     display_name: "BigDFT"
@@ -48,27 +63,45 @@ sidecars:
     description: "(placeholder) Image BigDFT — remplacer par la référence réelle"
     user_mode: image
     command: ["sleep", "infinity"]
+    capabilities:
+      terminal: {}
 
   - name: qe
     display_name: "Quantum ESPRESSO"
     runtime: apptainer
     image: oras://gricad-registry.univ-grenoble-alpes.fr/diamond/apptainer/apptainer-singularity-projects/quantum-espresso.sif:latest
     description: "Image Apptainer Diamond (pw.x, pp.x, …) — pull auto au premier lancement"
+    capabilities:
+      terminal: {}
 
   - name: jupyterlab
     display_name: "JupyterLab (scipy)"
     image: jupyter/scipy-notebook:latest
     description: "JupyterLab + numpy/scipy/matplotlib/pandas, rendu dans un iframe"
-    type: web
     user_mode: image
-    web_port: 8888
-    web_command_template:
-      - start-notebook.py
-      - --ServerApp.ip=0.0.0.0
-      - --ServerApp.port=8888
-      - --ServerApp.token=
-      - --ServerApp.password=
-      - --ServerApp.base_url=/web/{session_id}/{sidecar_name}/
-      - --ServerApp.disable_check_xsrf=True
-      - --ServerApp.allow_origin=*
-      - '--ServerApp.tornado_settings={"headers":{"Content-Security-Policy":"frame-ancestors *"}}'
+    capabilities:
+      web:
+        port: 8888
+        command_template:
+          - start-notebook.py
+          - --ServerApp.ip=0.0.0.0
+          - --ServerApp.port=8888
+          - --ServerApp.token=
+          - --ServerApp.password=
+          - --ServerApp.base_url=/web/{session_id}/{sidecar_name}/
+          - --ServerApp.disable_check_xsrf=True
+          - --ServerApp.allow_origin=*
+          - '--ServerApp.tornado_settings={"headers":{"Content-Security-Policy":"frame-ancestors *"}}'
+
+  - name: xeyes
+    display_name: "X11 demo (xeyes)"
+    image: alpine:latest
+    description: "Les yeux suivent le curseur. Nécessite `xhost +local:` sur l'hôte."
+    user_mode: image
+    # `command` garde le conteneur vivant ; la commande native est exec'd à part
+    # via `docker exec -d` pour que la fermeture de la fenêtre ne tue pas le
+    # sidecar (l'utilisateur peut « relancer » depuis l'onglet native).
+    command: [ "sh", "-c", "apk add --no-cache xeyes >/dev/null 2>&1 && sleep infinity" ]
+    capabilities:
+      native:
+        command: [ "xeyes" ]
