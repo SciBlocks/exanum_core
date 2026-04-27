@@ -2,7 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { marked } from "marked";
 import { getToken } from "../auth";
 
-type Message = { role: "user" | "assistant"; content: string };
+type TextMessage = { kind: "message"; role: "user" | "assistant"; content: string };
+type ToolCallItem = {
+  kind: "tool_call";
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+  status: "running" | "success" | "error";
+  durationMs?: number;
+  resultPreview?: string;
+  expanded?: boolean;
+};
+type ChatItem = TextMessage | ToolCallItem;
 
 marked.setOptions({ gfm: true, breaks: true });
 
@@ -10,8 +21,14 @@ function renderMarkdown(text: string): string {
   return marked.parse(text, { async: false }) as string;
 }
 
+function formatArgs(args: Record<string, unknown>): string {
+  const entries = Object.entries(args).filter(([, v]) => v !== null && v !== undefined && v !== "");
+  if (entries.length === 0) return "(aucun argument)";
+  return entries.map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ");
+}
+
 export function Chat() {
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [items, setItems] = useState<ChatItem[]>([]);
   const [input, setInput] = useState("");
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -23,7 +40,7 @@ export function Chat() {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [items]);
 
   function autosize(el: HTMLTextAreaElement) {
     el.style.height = "auto";
@@ -37,11 +54,7 @@ export function Chat() {
     setInput("");
     if (textareaRef.current) textareaRef.current.style.height = "auto";
 
-    setMessages((m) => [
-      ...m,
-      { role: "user", content: text },
-      { role: "assistant", content: "" },
-    ]);
+    setItems((prev) => [...prev, { kind: "message", role: "user", content: text }]);
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -60,7 +73,7 @@ export function Chat() {
       });
 
       if (!resp.ok || !resp.body) {
-        appendToLastAssistant(`\n\n**Erreur HTTP ${resp.status}** : ${await resp.text()}`);
+        appendAssistantChunk(`\n\n**Erreur HTTP ${resp.status}** : ${await resp.text()}`);
         return;
       }
 
@@ -82,7 +95,7 @@ export function Chat() {
       }
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
-        appendToLastAssistant(`\n\n*erreur : ${String(err)}*`);
+        appendAssistantChunk(`\n\n*erreur : ${String(err)}*`);
       }
     } finally {
       setBusy(false);
@@ -102,24 +115,60 @@ export function Chat() {
       if (evt.type === "meta") {
         if (typeof evt.session_id === "string") setSessionId(evt.session_id);
       } else if (evt.type === "chunk") {
-        appendToLastAssistant(String(evt.text ?? ""));
+        appendAssistantChunk(String(evt.text ?? ""));
+      } else if (evt.type === "tool_call_start") {
+        pushToolCall({
+          id: String(evt.id ?? ""),
+          name: String(evt.name ?? "?"),
+          args: (evt.args as Record<string, unknown>) ?? {},
+        });
+      } else if (evt.type === "tool_call_end") {
+        updateToolCall(String(evt.id ?? ""), {
+          status: evt.success ? "success" : "error",
+          durationMs: typeof evt.duration_ms === "number" ? evt.duration_ms : undefined,
+          resultPreview:
+            typeof evt.result_preview === "string" ? evt.result_preview : undefined,
+        });
       } else if (evt.type === "error") {
-        appendToLastAssistant(`\n\n**Erreur serveur** : ${String(evt.message)}`);
+        appendAssistantChunk(`\n\n**Erreur serveur** : ${String(evt.message)}`);
       }
     }
   }
 
-  function appendToLastAssistant(text: string) {
-    setMessages((m) => {
-      const copy = m.slice();
-      for (let i = copy.length - 1; i >= 0; i--) {
-        if (copy[i].role === "assistant") {
-          copy[i] = { ...copy[i], content: copy[i].content + text };
-          return copy;
-        }
+  function appendAssistantChunk(text: string) {
+    setItems((prev) => {
+      const copy = prev.slice();
+      const last = copy[copy.length - 1];
+      if (last && last.kind === "message" && last.role === "assistant") {
+        copy[copy.length - 1] = { ...last, content: last.content + text };
+      } else {
+        copy.push({ kind: "message", role: "assistant", content: text });
       }
-      return [...copy, { role: "assistant", content: text }];
+      return copy;
     });
+  }
+
+  function pushToolCall(tc: { id: string; name: string; args: Record<string, unknown> }) {
+    setItems((prev) => [
+      ...prev,
+      { kind: "tool_call", status: "running", expanded: false, ...tc },
+    ]);
+  }
+
+  function updateToolCall(id: string, patch: Partial<ToolCallItem>) {
+    setItems((prev) =>
+      prev.map((it) =>
+        it.kind === "tool_call" && it.id === id ? { ...it, ...patch } : it,
+      ),
+    );
+  }
+
+  function toggleToolExpanded(id: string) {
+    setItems((prev) =>
+      prev.map((it) =>
+        it.kind === "tool_call" && it.id === id ? { ...it, expanded: !it.expanded } : it,
+      ),
+    );
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -129,8 +178,8 @@ export function Chat() {
     }
   }
 
-  const isEmpty = messages.length === 0;
-  const lastIdx = messages.length - 1;
+  const isEmpty = items.length === 0;
+  const lastIdx = items.length - 1;
 
   return (
     <section className="chat-panel">
@@ -146,10 +195,35 @@ export function Chat() {
             </div>
           </div>
         ) : (
-          messages.map((msg, i) => {
+          items.map((item, i) => {
+            if (item.kind === "tool_call") {
+              const statusGlyph =
+                item.status === "running" ? "⋯" : item.status === "success" ? "✓" : "✗";
+              return (
+                <div key={`tc-${item.id}-${i}`} className={`tool-call ${item.status}`}>
+                  <button
+                    className="tool-call-header"
+                    onClick={() => toggleToolExpanded(item.id)}
+                    title={item.expanded ? "Masquer le résultat" : "Voir le résultat"}
+                  >
+                    <span className="tool-status">{statusGlyph}</span>
+                    <span className="tool-name">{item.name}</span>
+                    <span className="tool-args">{formatArgs(item.args)}</span>
+                    {item.durationMs !== undefined && (
+                      <span className="tool-duration">{item.durationMs} ms</span>
+                    )}
+                  </button>
+                  {item.expanded && item.resultPreview && (
+                    <pre className="tool-result">{item.resultPreview}</pre>
+                  )}
+                </div>
+              );
+            }
+
+            const msg = item;
             const streaming = busy && i === lastIdx && msg.role === "assistant";
             return (
-              <div key={i} className={`bubble-row ${msg.role}`}>
+              <div key={`m-${i}`} className={`bubble-row ${msg.role}`}>
                 {msg.role === "assistant" && <div className="avatar assistant">BD</div>}
                 <div className={`bubble ${msg.role} ${streaming ? "streaming" : ""}`}>
                   {msg.role === "assistant" ? (

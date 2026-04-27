@@ -1,0 +1,22 @@
+# Chat agentique — catalogue d'outils exposés au LLM via slapsci-server.
+#
+# Format aligné sur agent-slapsci (tools.native: [{module|file, functions, env}])
+# pour que les mêmes configs soient réutilisables à terme. Les tools sont
+# chargés au startup FastAPI (voir platform_backend.tools.load_toolset).
+#
+# Pour ajouter un tool, suivre tools_for_agent/howtoaddtools.md puis ajouter
+# une entrée ici.
+
+tools:
+  options:
+    show_tool_calls: true
+    max_tool_iterations: 15
+
+  native:
+    # ── OPTIMADE — requêtes directes sur 20+ BDD matériaux ──────────
+    - module: "materials_tools.optimade_tools"
+      functions:
+        - fetch_optimade_structures
+        - fetch_optimade_multi_provider
+        - fetch_optimade_structure_by_id
+        - fetch_optimade_provider_info

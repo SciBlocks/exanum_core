@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 import uvicorn
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,12 +10,19 @@ from platform_backend.auth import AuthenticatedUser, get_auth_backend, require_u
 from platform_backend.chat import router as chat_router
 from platform_backend.config import Settings, get_settings
 from platform_backend.sessions import router as sessions_router
+from platform_backend.tools import load_toolset
 from platform_backend.workspace import router as workspace_router, sidecars_router
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    await load_toolset()
+    yield
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title="bigdft-platform backend", version="0.1.0")
+    app = FastAPI(title="bigdft-platform backend", version="0.1.0", lifespan=_lifespan)
 
     app.add_middleware(
         CORSMiddleware,
