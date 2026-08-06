@@ -1,0 +1,105 @@
+# =============================================================
+#  manifest-example.ttl — LE SEUL FICHIER QUE LE NOYAU CHARGE AU DÉMARRAGE
+#  Tout le reste est découvert à partir d'ici.
+# =============================================================
+
+@prefix x:    <https://example.org/data/> .
+@prefix ag:   <https://example.org/onto/ag/core#> .
+@prefix mem:  <https://example.org/onto/ag/memory#> .
+@prefix reg:  <https://example.org/onto/ag/registry#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+# ---- Agents : l'autorité vit ici, pas dans la couche ---------
+x:user      a ag:Human ; skos:prefLabel "utilisateur" ; ag:authorityRank 100 .
+x:ag-parser a ag:Agent ; ag:authorityRank 80 .   # déterministe, faits structurels
+x:ag-ingest a ag:Agent ; ag:authorityRank 60 .
+x:ag-consol a ag:Agent ; ag:authorityRank 40 .   # ne peut pas écraser une rectification
+
+# ---- Concepts revendiqués -----------------------------------
+x:c-subroutine a ag:Concept ; skos:prefLabel "subroutine"@en .
+x:c-module     a ag:Concept ; skos:prefLabel "module"@en .
+x:c-cell       a ag:Concept ; skos:prefLabel "cellule"@fr .
+x:c-step       a ag:Concept ; skos:prefLabel "étape d'exécution"@fr .
+
+# =============================================================
+#  PACK 1 — Fortran (déterministe)
+# =============================================================
+x:pack-fortran a reg:Pack ;
+  skos:prefLabel "Fortran" ;
+  reg:packVersion "1.2.0" ;
+  reg:schemaRevision "git:8ab31f0" ;
+  reg:hasSchema <https://example.org/onto/profile/fortran> ;
+  reg:derivedInstance  "file:///mem/fortran.derived.ttl"^^xsd:anyURI ;
+  reg:assertedInstance "file:///mem/fortran.asserted.ttl"^^xsd:anyURI ;
+  reg:hasExtractor x:xt-fortran ;
+  reg:testSet "file:///mem/tests/fortran.json"^^xsd:anyURI ;
+  reg:bestScore 0.87 .
+
+x:xt-fortran a reg:Extractor ;
+  reg:handlesPattern "*.f90", "*.f", "*.F90" ;
+  reg:isDeterministic true ;
+  reg:emitsLayer ag:Derived ;
+  reg:entryPoint "extractors.fortran:parse" ;
+  reg:claimsConcept x:c-subroutine, x:c-module ;
+  reg:selectionThreshold 0.72 ;
+  mem:usageCount 143 ; mem:successCount 141 ; mem:successRate 0.986 .
+
+# =============================================================
+#  PACK 2 — Jupyter
+# =============================================================
+x:pack-jupyter a reg:Pack ;
+  skos:prefLabel "Jupyter" ;
+  reg:packVersion "0.9.1" ;
+  reg:schemaRevision "git:1c4d9e2" ;
+  reg:hasSchema <https://example.org/onto/profile/jupyter> ;
+  reg:derivedInstance  "file:///mem/jupyter.derived.ttl"^^xsd:anyURI ;
+  reg:assertedInstance "file:///mem/jupyter.asserted.ttl"^^xsd:anyURI ;
+  reg:hasExtractor x:xt-jupyter .
+
+x:xt-jupyter a reg:Extractor ;
+  reg:handlesPattern "*.ipynb" ;
+  reg:handlesMediaType "application/x-ipynb+json" ;
+  reg:isDeterministic true ;
+  reg:emitsLayer ag:Derived ;
+  reg:claimsConcept x:c-cell ;
+  reg:selectionThreshold 0.72 .
+
+# Jonction inter-packs : le notebook appelle la routine Fortran.
+# SEUL ag:externalId autorise le pont — sinon deux graphes disjoints.
+x:n-solve-f90 a ag:Node ; ag:hasType x:c-subroutine ;
+  ag:externalId "fortran://src/solver.f90#solve_system" ;
+  reg:inPack x:pack-fortran .
+x:n-solve-call a ag:Node ; ag:hasType x:c-cell ;
+  ag:externalId "fortran://src/solver.f90#solve_system" ;   # même identité canonique
+  reg:inPack x:pack-jupyter .
+
+# =============================================================
+#  PACK 3 — Trace agentique (se remplit tout seul)
+# =============================================================
+x:pack-trace a reg:Pack ;
+  skos:prefLabel "Trace" ;
+  reg:packVersion "0.3.0" ;
+  reg:hasSchema <https://example.org/onto/ag/core> ;
+  reg:derivedInstance  "file:///mem/trace.derived.ttl"^^xsd:anyURI ;
+  reg:assertedInstance "file:///mem/trace.asserted.ttl"^^xsd:anyURI ;
+  reg:hasExtractor x:xt-tao .
+
+x:xt-tao a reg:Extractor ;
+  skos:prefLabel "Distillation TAO" ;
+  reg:isDeterministic false ;
+  reg:emitsLayer ag:Consolidated ;
+  reg:claimsConcept x:c-step ;
+  reg:entryPoint "extractors.tao:distill" .
+
+# ---- Pépinière : grappe mûre, candidate à un pack dédié ------
+x:cl-mesh a reg:ConceptCluster ;
+  reg:clusterSize 34 ; reg:cohesion 0.81 ; reg:promotionScore 0.76 ;
+  skos:note "Vocabulaire maillage émergé de 12 sessions — seuil de promotion 0.75 atteint."@fr .
+
+# ---- Migration en attente : bloque l'Apply Best -------------
+x:mig-f90-13 a reg:Migration ;
+  reg:fromRevision "git:8ab31f0" ; reg:toRevision "git:c02e771" ;
+  reg:migratesLayer ag:Asserted ;
+  reg:migrationScript "file:///mem/migrations/f90_12_to_13.py"^^xsd:anyURI ;
+  reg:unmigratedCount 7 .

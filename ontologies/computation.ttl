@@ -1,0 +1,238 @@
+# =============================================================
+#  04-computation.ttl — DEMANDE DE CALCUL, CAPACITÉ, CAMPAGNE,
+#  COÛT, VALIDATION HUMAINE.
+#
+#  Introduit par document-de-reference.md.
+#  N'ajoute AUCUN concept de physique : les grandeurs, les
+#  systèmes et les codes sont des ag:Concept (D2). Cette couche
+#  ne décrit que la MÉCANIQUE : qui demande quoi, qui sait le
+#  faire, ce que ça coûte, et qui l'a validé.
+#
+#  Même discipline que les profils : au-delà de ce fichier, on
+#  réimplémente le noyau.
+# =============================================================
+
+@prefix cmp:  <https://example.org/onto/ag/computation#> .
+@prefix ag:   <https://example.org/onto/ag/core#> .
+@prefix mem:  <https://example.org/onto/ag/memory#> .
+@prefix reg:  <https://example.org/onto/ag/registry#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+<https://example.org/onto/ag/computation> a owl:Ontology ;
+  owl:versionInfo "0.1" ;
+  owl:imports <https://example.org/onto/ag/core> ,
+              <https://example.org/onto/ag/memory> ,
+              <https://example.org/onto/ag/registry> ;
+  rdfs:comment """Pauvre en axiomes comme le noyau. Aucune cardinalité :
+  une demande sans code capable est un cas NORMAL et mesurable (cmp:Unserved),
+  pas une violation de schéma."""@fr .
+
+
+# -------------------------------------------------------------
+# §1  DEMANDE DE CALCUL — neutre vis-à-vis du code
+#     Sans cet objet, chaque agent expert est un silo et l'on ne
+#     peut jamais demander « QE et Abinit sont-ils d'accord ? ».
+# -------------------------------------------------------------
+
+cmp:ComputationRequest a owl:Class ; rdfs:subClassOf prov:Entity ;
+  rdfs:comment """Ce qu'il faut calculer, SANS dire avec quoi. C'est la
+  frontière entre le difficile (traduire une question scientifique) et le
+  facile (router vers un code)."""@fr .
+
+cmp:targetQuantity a owl:ObjectProperty ;
+  rdfs:domain cmp:ComputationRequest ; rdfs:range ag:Concept ;
+  rdfs:comment "Grandeur visée. ag:Concept et non owl:Class : une grandeur nouvelle ne doit pas éditer le TTL."@fr .
+
+cmp:onSystem a owl:ObjectProperty ;
+  rdfs:domain cmp:ComputationRequest ; rdfs:range ag:Node .
+
+cmp:atFidelity a owl:ObjectProperty ; rdfs:range cmp:Fidelity .
+
+cmp:systemSize a owl:DatatypeProperty ; rdfs:range xsd:integer ;
+  rdfs:comment "Nombre d'atomes. Premier discriminant du routage, avant toute considération de précision."@fr .
+
+cmp:hasCondition a owl:ObjectProperty ;
+  rdfs:domain cmp:ComputationRequest ; rdfs:range cmp:Condition ;
+  rdfs:comment "Réifié : une condition porte une plage, une unité, parfois une source."@fr .
+
+cmp:derivedFrom a owl:ObjectProperty ;
+  rdfs:domain cmp:ComputationRequest ; rdfs:range ag:Step ;
+  rdfs:comment "Le tour de conversation d'où vient la demande. Sans ce lien, on ne peut pas expliquer POURQUOI on a calculé ça."@fr .
+
+cmp:refines a owl:ObjectProperty ;
+  rdfs:domain cmp:ComputationRequest ; rdfs:range cmp:ComputationRequest ;
+  rdfs:comment "Demande issue d'un raffinement (cutoff plus élevé, fidélité supérieure). Trace la boucle de découverte."@fr .
+
+cmp:Condition a owl:Class ; rdfs:subClassOf prov:Entity .
+cmp:conditionVariable a owl:ObjectProperty ; rdfs:domain cmp:Condition ; rdfs:range ag:Concept .
+cmp:minValue a owl:DatatypeProperty ; rdfs:domain cmp:Condition .
+cmp:maxValue a owl:DatatypeProperty ; rdfs:domain cmp:Condition .
+cmp:unit     a owl:DatatypeProperty ; rdfs:range xsd:string .
+
+
+# --- Fidélité : des INSTANCES, pas des classes.
+#     Ordonnées par cmp:fidelityRank pour permettre « au moins aussi bon que ».
+cmp:Fidelity a owl:Class .
+cmp:fidelityRank a owl:DatatypeProperty ; rdfs:domain cmp:Fidelity ; rdfs:range xsd:integer .
+
+cmp:Empirical    a cmp:Fidelity ; skos:prefLabel "potentiel empirique"@fr ; cmp:fidelityRank 10 .
+cmp:MLIP         a cmp:Fidelity ; skos:prefLabel "potentiel machine-learning"@fr ; cmp:fidelityRank 20 .
+cmp:DFT_GGA      a cmp:Fidelity ; skos:prefLabel "DFT semi-locale"@fr ; cmp:fidelityRank 40 .
+cmp:DFT_Hybrid   a cmp:Fidelity ; skos:prefLabel "DFT hybride"@fr ; cmp:fidelityRank 50 .
+cmp:BeyondDFT    a cmp:Fidelity ; skos:prefLabel "au-delà de la DFT"@fr ; cmp:fidelityRank 70 ;
+  rdfs:comment "GW, BSE, DMFT, QMC. Regroupés tant qu'aucun pack ne les distingue."@fr .
+
+
+# -------------------------------------------------------------
+# §2  CAPACITÉ — la table de routage, et elle exige des PREUVES
+#     Sans cmp:evidencedBy, chaque agent expert revendique tout
+#     et le routage devient un tirage au sort déguisé.
+# -------------------------------------------------------------
+
+cmp:Capability a owl:Class ;
+  rdfs:comment "Revendication d'un pack : « je sais calculer cette grandeur, à cette fidélité, jusqu'à cette taille »."@fr .
+
+cmp:providedBy    a owl:ObjectProperty ; rdfs:domain cmp:Capability ; rdfs:range reg:Pack .
+cmp:claimsQuantity a owl:ObjectProperty ; rdfs:domain cmp:Capability ; rdfs:range ag:Concept ;
+  rdfs:comment "Pendant, en sens exécution, de reg:claimsConcept. Même sélecteur, même seuil, autre direction."@fr .
+cmp:maxSystemSize a owl:DatatypeProperty ; rdfs:domain cmp:Capability ; rdfs:range xsd:integer .
+
+cmp:evidencedBy a owl:ObjectProperty ; rdfs:domain cmp:Capability ; rdfs:range prov:Entity ;
+  rdfs:comment """OBLIGATOIRE en pratique : une mem:Method validée, ou un résultat
+  de reg:testSet. Une revendication sans preuve ne doit jamais entrer dans le routage."""@fr .
+
+cmp:routingScore a owl:DatatypeProperty ; rdfs:domain cmp:Capability ; rdfs:range xsd:decimal ;
+  rdfs:comment "Sous le seuil du pack (reg:selectionThreshold), la capacité ne répond pas."@fr .
+
+# --- Le trou de couverture, mesuré à partir de l'usage réel.
+cmp:Unserved a owl:Class ; rdfs:subClassOf prov:Entity ;
+  rdfs:comment """Demande qu'aucune capacité ne revendique au-dessus du seuil.
+  N'est PAS un échec : c'est le plan de conteneurisation de l'année suivante,
+  dérivé de ce que les gens demandent vraiment."""@fr .
+
+cmp:unservedRequest a owl:ObjectProperty ; rdfs:domain cmp:Unserved ; rdfs:range cmp:ComputationRequest .
+cmp:bestScoreSeen   a owl:DatatypeProperty ; rdfs:domain cmp:Unserved ; rdfs:range xsd:decimal .
+cmp:occurrenceCount a owl:DatatypeProperty ; rdfs:domain cmp:Unserved ; rdfs:range xsd:integer ;
+  rdfs:comment "Récurrence = priorité. Même logique que reg:promotionScore dans la pépinière."@fr .
+
+
+# -------------------------------------------------------------
+# §3  CONTENEUR — identité par DIGEST, jamais par tag
+# -------------------------------------------------------------
+
+cmp:Container a owl:Class ; rdfs:subClassOf prov:Entity .
+
+cmp:imageDigest a owl:DatatypeProperty ; rdfs:domain cmp:Container ; rdfs:range xsd:string ;
+  rdfs:comment """sha256 IMMUABLE. Seule identité admise. Un tag « latest » est
+  mutable : deux exécutions à six mois d'écart ne sont pas comparables et rien
+  ne le signale. C'est incompatible avec la provenance."""@fr .
+
+cmp:imageTag    a owl:DatatypeProperty ; rdfs:domain cmp:Container ; rdfs:range xsd:string ;
+  rdfs:comment "Informatif SEULEMENT. Ne jamais s'en servir pour identifier."@fr .
+cmp:registryUri a owl:DatatypeProperty ; rdfs:domain cmp:Container ; rdfs:range xsd:anyURI .
+cmp:codeVersion a owl:DatatypeProperty ; rdfs:domain cmp:Container ; rdfs:range xsd:string .
+cmp:buildTarget a owl:DatatypeProperty ; rdfs:domain cmp:Container ; rdfs:range xsd:string ;
+  rdfs:comment "Cible de compilation (jeu d'instructions, GPU, MPI). Décide de la compatibilité machine."@fr .
+
+cmp:wrapsContainer a owl:ObjectProperty ; rdfs:domain reg:Pack ; rdfs:range cmp:Container ;
+  rdfs:comment """Le digest est l'identité du PACK autant que celle de l'image :
+  écrivain, lecteur, tutoriels ingérés et test set se versionnent avec elle."""@fr .
+
+
+# -------------------------------------------------------------
+# §4  CAMPAGNE ET RUN — le Dataset remotemanager, dans le graphe
+#     1 Runner = 1 calcul = 1 pivot n-aire. Pas de traduction.
+# -------------------------------------------------------------
+
+cmp:Campaign a owl:Class ; rdfs:subClassOf ag:Task ;
+  rdfs:comment """Équivalent d'un remotemanager Dataset. Grain naturel du HITL :
+  on valide une campagne, pas un job."""@fr .
+
+cmp:answersRequest a owl:ObjectProperty ; rdfs:domain cmp:Campaign ; rdfs:range cmp:ComputationRequest .
+cmp:usesPack   a owl:ObjectProperty ; rdfs:domain cmp:Campaign ; rdfs:range reg:Pack .
+cmp:usesMethod a owl:ObjectProperty ; rdfs:domain cmp:Campaign ; rdfs:range mem:Method .
+cmp:targetsResource a owl:ObjectProperty ; rdfs:domain cmp:Campaign ; rdfs:range ag:Node ;
+  rdfs:comment "Nœud de l'ontologie ressources (Exa-AToW), atteint par ag:externalId. Jamais aligné en owl:equivalentClass : ce serait mélanger les strates."@fr .
+
+cmp:functionHash a owl:DatatypeProperty ; rdfs:domain cmp:Campaign ; rdfs:range xsd:string ;
+  rdfs:comment """Hash de la fonction Python sérialisée par remotemanager.
+  Cette fonction EST la mem:Method : une procédure distillée, rejouable,
+  versionnable. C'est ce qui rend le pack « trace » concret."""@fr .
+
+cmp:submissionHandle a owl:DatatypeProperty ; rdfs:domain cmp:Campaign ; rdfs:range xsd:string ;
+  rdfs:comment "Retour de `soumettre`. Opaque : l'interface à 4 verbes est la seule dépendance au transport."@fr .
+
+cmp:Run a owl:Class ; rdfs:subClassOf ag:Task ;
+  rdfs:comment "Un remotemanager Runner. Produit exactement une situation n-aire."@fr .
+
+cmp:inCampaign a owl:ObjectProperty ; rdfs:domain cmp:Run ; rdfs:range cmp:Campaign .
+cmp:producedSituation a owl:ObjectProperty ; rdfs:domain cmp:Run ; rdfs:range ag:Node ;
+  rdfs:comment "Pivot n-aire matérialisé par le lecteur du pack. Couche ag:Derived : reconstructible en rejouant le parseur."@fr .
+
+cmp:flaggedAnomalous a owl:DatatypeProperty ; rdfs:range xsd:boolean ;
+  rdfs:comment """Résultat en contradiction avec ce que le graphe contient sur des
+  systèmes voisins. NON écrit comme fait : signalé. Quatrième garde-fou."""@fr .
+
+
+# -------------------------------------------------------------
+# §5  COÛT — absent du noyau, et c'est lui qui rend le HITL
+#     supportable : sans seuil, on réveille l'humain à chaque job.
+# -------------------------------------------------------------
+
+cmp:CostEstimate a owl:Class ; rdfs:subClassOf prov:Entity .
+cmp:CostRecord   a owl:Class ; rdfs:subClassOf prov:Entity ;
+  rdfs:comment "Consommation RÉELLE. Distincte de l'estimation : leur écart calibre les estimations suivantes."@fr .
+
+cmp:estimatedFor  a owl:ObjectProperty ; rdfs:domain cmp:CostEstimate ; rdfs:range cmp:Campaign .
+cmp:recordedFor   a owl:ObjectProperty ; rdfs:domain cmp:CostRecord ; rdfs:range cmp:Campaign .
+cmp:coreHours     a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+cmp:gpuHours      a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+cmp:estimatedBy   a owl:ObjectProperty ; rdfs:range prov:Agent .
+
+cmp:Allocation a owl:Class ; rdfs:subClassOf prov:Entity .
+cmp:allocationOn   a owl:ObjectProperty ; rdfs:domain cmp:Allocation ; rdfs:range ag:Node .
+cmp:grantedHours   a owl:DatatypeProperty ; rdfs:domain cmp:Allocation ; rdfs:range xsd:decimal .
+cmp:consumedHours  a owl:DatatypeProperty ; rdfs:domain cmp:Allocation ; rdfs:range xsd:decimal .
+cmp:approvalThreshold a owl:DatatypeProperty ; rdfs:domain cmp:Allocation ; rdfs:range xsd:decimal ;
+  rdfs:comment "Au-dessus, la campagne passe par le gate `ask` d'agent-slapsci. En dessous, elle est autonome si la méthode est validée."@fr .
+
+cmp:costPerAcceptedCandidate a owl:DatatypeProperty ; rdfs:range xsd:decimal ;
+  rdfs:comment "Métrique de la boucle de découverte. Seul chiffre qui intéresse un exploitant de centre."@fr .
+
+
+# -------------------------------------------------------------
+# §6  VALIDATION HUMAINE — l'humain valide une MÉTHODE,
+#     pas une exécution. Sinon il clique 80 fois « oui » et ne
+#     valide plus rien.
+# -------------------------------------------------------------
+
+cmp:Validation a owl:Class ; rdfs:subClassOf prov:Activity ;
+  rdfs:comment """Acte structurant du système. Une méthode validée devient
+  ag:Asserted, authorityRank 100, et les campagnes qui l'utilisent sont
+  autonomes. C'est ce qui fait DÉCROÎTRE le HITL au lieu de l'accumuler."""@fr .
+
+cmp:validatedMethod a owl:ObjectProperty ; rdfs:domain cmp:Validation ; rdfs:range mem:Method .
+cmp:validatedBy     a owl:ObjectProperty ; rdfs:domain cmp:Validation ; rdfs:range ag:Human .
+cmp:validatedAt     a owl:DatatypeProperty ; rdfs:domain cmp:Validation ; rdfs:range xsd:dateTime .
+cmp:autonomyGranted a owl:DatatypeProperty ; rdfs:domain cmp:Validation ; rdfs:range xsd:boolean .
+
+cmp:validAtPackVersion a owl:DatatypeProperty ; rdfs:domain cmp:Validation ; rdfs:range xsd:string ;
+  rdfs:comment """Digest du conteneur au moment de la validation. Un changement
+  d'image INVALIDE la validation et rend l'humain au circuit : le format d'entrée
+  a pu changer. Désagréable, et correct."""@fr .
+
+cmp:validationNote a owl:DatatypeProperty ; rdfs:range xsd:string ;
+  rdfs:comment "Ce que l'humain a corrigé. Matière première du pack « trace » : c'est de l'expertise, pas un commentaire."@fr .
+
+# --- Le test set : ce qui autorise à écrire quoi que ce soit d'inédit.
+cmp:TestSetRun a owl:Class ; rdfs:subClassOf prov:Activity .
+cmp:testsPack      a owl:ObjectProperty ; rdfs:domain cmp:TestSetRun ; rdfs:range reg:Pack .
+cmp:passedCount    a owl:DatatypeProperty ; rdfs:domain cmp:TestSetRun ; rdfs:range xsd:integer .
+cmp:failedCount    a owl:DatatypeProperty ; rdfs:domain cmp:TestSetRun ; rdfs:range xsd:integer ;
+  rdfs:comment "> 0 => le pack ne revendique aucune capacité. Échouer bruyamment, comme reg:unmigratedCount."@fr .
+cmp:referenceDeviation a owl:DatatypeProperty ; rdfs:range xsd:decimal ;
+  rdfs:comment "Écart à la valeur de référence. C'est le seul juge : un fichier d'entrée syntaxiquement parfait peut être physiquement faux sans jamais planter."@fr .

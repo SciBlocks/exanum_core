@@ -1,22 +1,198 @@
-# Chat agentique — catalogue d'outils exposés au LLM via slapsci-server.
+# Catalogue des outils/capacités exposés par le serveur central.
 #
-# Format aligné sur agent-slapsci (tools.native: [{module|file, functions, env}])
-# pour que les mêmes configs soient réutilisables à terme. Les tools sont
-# chargés au startup FastAPI (voir platform_backend.tools.load_toolset).
+# Source de vérité : ce fichier vit côté serveur, le frontend le consomme dynamiquement
+# via GET /tools/catalog. Le frontend ne hardcode jamais d'outils.
 #
-# Pour ajouter un tool, suivre tools_for_agent/howtoaddtools.md puis ajouter
-# une entrée ici.
+# Trois "kinds" possibles :
+#   - chat_tool : fonctions Python directement exposées au LLM via tool-calling
+#   - memory    : instance always-on-memory (DB SQLite + ontologie TTL) interrogeable
+#                 par le chat via la même mécanique tool-calling. Peut être standalone
+#                 ou liée à un apptainer (memory-pack).
+#   - apptainer : conteneur Apptainer (.sif) installable et utilisable comme sidecar.
+#                 Pas un tool LLM en lui-même : c'est un environnement d'exécution.
+#                 Peut être livré avec un memory-pack (entrée `memory` séparée, back-link).
+#
+# Voir Memory_architecture.md et UI_evolution.md pour le contexte.
 
-tools:
-  options:
-    show_tool_calls: true
-    max_tool_iterations: 15
+# Options globales de la boucle tool-call.
+options:
+  show_tool_calls: true
+  max_tool_iterations: 15
 
-  native:
-    # ── OPTIMADE — requêtes directes sur 20+ BDD matériaux ──────────
-    - module: "materials_tools.optimade_tools"
-      functions:
-        - fetch_optimade_structures
-        - fetch_optimade_multi_provider
-        - fetch_optimade_structure_by_id
-        - fetch_optimade_provider_info
+catalog:
+  # ── Matériaux : tools chat purs, sans état ────────────────────────────────
+  - id: "materials.optimade"
+    kind: "chat_tool"
+    category: "materials"
+    display_name: "OPTIMADE"
+    icon: "🔬"
+    description: "Recherche de structures dans 20+ bases de données matériaux (Materials Project, AFLOW, OQMD, NOMAD, JARVIS…) via le standard REST OPTIMADE."
+    default_enabled: true
+    requires_role: null          # null = aucun rôle requis, accessible à tous
+    module: "materials_tools.optimade_tools"
+    # config_schema : options et clés API exposées dans la roue ⚙ côté UI.
+    config_schema:
+      api_keys: []
+      options: []
+    functions:
+      - name: "fetch_optimade_structures"
+        default_enabled: true
+        description: "Cherche des structures par filtre OPTIMADE, éléments, formule, nelements."
+      - name: "fetch_optimade_multi_provider"
+        default_enabled: true
+        description: "Interroge plusieurs providers en parallèle et agrège les résultats."
+      - name: "fetch_optimade_structure_by_id"
+        default_enabled: true
+        description: "Récupère une structure précise par son ID provider."
+      - name: "fetch_optimade_provider_info"
+        default_enabled: false   # rarement utile au LLM, off par défaut
+        description: "Liste les providers OPTIMADE disponibles et leur statut."
+
+  # ── Workspace : lecture/écriture sandboxée dans /workspace/<user>/ ────────
+  # default_enabled à false : l'écriture sur le workspace touche les données du user,
+  # on veut un opt-in explicite (axe trust surface du UI_evolution.md).
+  - id: "workspace.coding"
+    kind: "chat_tool"
+    category: "workspace"
+    display_name: "Workspace (lecture/écriture)"
+    icon: "📂"
+    description: "Lit et écrit dans /workspace/<user>/. Sandboxé : pas d'accès hors workspace."
+    default_enabled: false
+    requires_role: null
+    module: "coding_tools.coding_tools"
+    config_schema:
+      api_keys: []
+      options: []
+    # On expose seulement un sous-ensemble curé. Les fonctions sensibles
+    # (run_command, delete_file, edit_file) sont default_enabled: false :
+    # le user doit explicitement les cocher dans la roue ⚙.
+    functions:
+      - name: "read_file"
+        default_enabled: true
+        description: "Lit un fichier du workspace."
+      - name: "list_directory"
+        default_enabled: true
+        description: "Liste un répertoire du workspace."
+      - name: "read_file_lines"
+        default_enabled: true
+        description: "Lit une plage de lignes d'un fichier."
+      - name: "search_files"
+        default_enabled: true
+        description: "Cherche un terme dans les fichiers du workspace."
+      - name: "create_directory"
+        default_enabled: true
+        description: "Crée un répertoire dans le workspace."
+      - name: "write_file"
+        default_enabled: true
+        description: "Écrit un fichier dans le workspace (écrase si existant)."
+      - name: "append_to_file"
+        default_enabled: true
+        description: "Ajoute du contenu à la fin d'un fichier."
+      - name: "edit_file"
+        default_enabled: false      # opération destructive, opt-in
+        description: "Remplace une chaîne par une autre dans un fichier."
+      - name: "delete_file"
+        default_enabled: false      # destructif, opt-in
+        description: "Supprime un fichier du workspace."
+      - name: "run_command"
+        default_enabled: false      # exécution shell, sensible
+        description: "Exécute une commande shell dans le workspace."
+
+  # ── Mémoires écosystème ────────────────────────────────────────────────
+  # Placeholders au MVP : default_enabled: false tant que la DB n'est pas peuplée.
+  # Activer = scrape via agent-slapsci (étape 2 de Memory_architecture.md).
+
+  - id: "memory.diamond"
+    kind: "memory"
+    origin: "standalone"
+    category: "ecosystem"
+    display_name: "Diamond — catalogue apptainers"
+    icon: "🧊"
+    description: "Catalogue des apptainers Diamond (URLs, capacités, tutos). Triplet-store interrogé par le chat conseiller."
+    default_enabled: false
+    requires_role: null
+    module: "memory_tools.always_on_memory"
+    # Alias = nom de tool exposé au LLM. Permet d'avoir plusieurs mémoires
+    # branchées sur la même fonction query_memory mais différenciées sémantiquement.
+    expose_as: "query_diamond"
+    config_schema:
+      api_keys: []
+      options: []
+    functions:
+      - name: "query_memory"
+        default_enabled: true
+        description: "Interroge la mémoire Diamond pour trouver l'apptainer ou tutoriel pertinent."
+    # Env vars passées à always-on-memory (résolution {here} → dossier du YAML).
+    env:
+      MEMORY_DB: "{here}/memory_store/diamond/diamond.db"
+      MEMORY_ONTOLOGY: "{here}/ontologies/diamond.ttl"
+      MEMORY_PROVIDER: "anthropic"
+      MEMORY_MODEL: "claude-haiku-4-5"
+
+  - id: "memory.hpc_centers"
+    kind: "memory"
+    origin: "standalone"
+    category: "ecosystem"
+    display_name: "Centres HPC (Jean Zay / TGCC / Adastra)"
+    icon: "🖥"
+    description: "Caractéristiques matérielles et queues SLURM des centres HPC nationaux. Pattern HPC_center_monitoring."
+    default_enabled: false
+    requires_role: null
+    module: "memory_tools.always_on_memory"
+    expose_as: "query_hpc_centers"
+    config_schema:
+      api_keys: []
+      options: []
+    functions:
+      - name: "query_memory"
+        default_enabled: true
+        description: "Interroge la base HPC centers pour propriétés des nœuds, queues, modules disponibles."
+    env:
+      # On peut pointer directement vers HPC_center_monitoring/memory/hpc.db si déjà peuplée.
+      MEMORY_DB: "{here}/memory_store/hpc_centers/hpc.db"
+      MEMORY_ONTOLOGY: "{here}/ontologies/hpc_centers.ttl"
+      MEMORY_PROVIDER: "anthropic"
+      MEMORY_MODEL: "claude-haiku-4-5"
+
+  - id: "memory.qe_usage"
+    kind: "memory"
+    origin: "linked_to_apptainer"
+    linked_apptainer: "apptainer.qe"   # back-link vers l'entrée apptainer
+    category: "ecosystem"
+    display_name: "Quantum ESPRESSO — usage et paramètres"
+    icon: "⚛️"
+    description: "Memory-pack QE : pseudopotentiels, paramètres typiques, erreurs connues et correctifs. Vraiment utile uniquement si l'apptainer QE est installé."
+    default_enabled: false
+    requires_role: null
+    module: "memory_tools.always_on_memory"
+    expose_as: "query_qe_usage"
+    config_schema:
+      api_keys: []
+      options: []
+    functions:
+      - name: "query_memory"
+        default_enabled: true
+        description: "Interroge le memory-pack QE pour paramètres d'input, erreurs, recettes."
+    env:
+      MEMORY_DB: "{here}/memory-packs/qe/qe_usage.db"
+      MEMORY_ONTOLOGY: "{here}/memory-packs/qe/qe_ontology.ttl"
+      MEMORY_PROVIDER: "anthropic"
+      MEMORY_MODEL: "claude-haiku-4-5"
+
+  # ── Apptainers (kind: apptainer) ──────────────────────────────────────
+  # Ces entrées NE SONT PAS des tools LLM. Le toggle déclenche un install via
+  # docker-ctrl (apptainer pull). Au MVP : install local. À terme : install distant
+  # via le même ApptainerExecutor (interface abstraite côté backend).
+  # `sidecar_name` fait le pont avec sidecars.yaml côté docker-ctrl.
+
+  - id: "apptainer.qe"
+    kind: "apptainer"
+    category: "compute"
+    display_name: "Quantum ESPRESSO (apptainer)"
+    icon: "⚛️"
+    description: "Code de structure électronique DFT plane-wave. Image Diamond ORAS signée."
+    default_enabled: false
+    requires_role: null
+    sidecar_name: "qe"
+    has_memory_pack: true
+    memory_id: "memory.qe_usage"

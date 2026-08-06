@@ -9,8 +9,13 @@ if [ ! -f platform-server/backend/server_config.yaml ]; then
   cp platform-server/backend/server_config.example.yaml platform-server/backend/server_config.yaml
 fi
 
-echo "uv sync --all-packages"
-uv sync --all-packages
+# NOT a bare `uv sync`: it would uninstall agent-slapsci, always-on-memory and
+# the extractors, which are installed with --no-deps because their own pyproject
+# pins slapsci to a git URL that conflicts with this repo's local editable one.
+# dev-install.sh runs the sync and then puts them back, and verifies that every
+# l_sim package resolves to a local checkout.
+echo "scripts/dev-install.sh"
+"$ROOT/scripts/dev-install.sh"
 
 : "${AUTH_MODE:=mock}"
 : "${SLAPSCI_SERVER_PORT:=8001}"
@@ -33,6 +38,13 @@ fi
 
 export AUTH_MODE RUNNER_DATA_DIR RUNNER_WORKSPACE_ROOT RUNNER_PROVENANCE_ROOT RUNNER_SSH_KEYS_ROOT RUNNER_APPTAINER_IMAGES_ROOT
 export PLATFORM_AUTH_MODE="$AUTH_MODE"
+
+# Absolute, because the backend starts from platform-server/backend/ — a relative
+# default would resolve against that directory and find neither the packs nor the
+# workspace. The workspace is the SAME directory the sidecars bind-mount: it is
+# what lets a pack hand a file to another agent.
+export PLATFORM_WORKSPACE_ROOT="$RUNNER_WORKSPACE_ROOT"
+export PLATFORM_PACKS_ROOT="${PLATFORM_PACKS_ROOT:-$ROOT/packs}"
 
 pids=()
 cleanup() {

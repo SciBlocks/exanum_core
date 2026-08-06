@@ -1,0 +1,42 @@
+# =============================================================
+#  profile-fortran.ttl — GABARIT DE PROFIL
+#  Règle : un profil apporte des ag:Concept (données) et, UNIQUEMENT
+#  pour les arêtes réellement parcourues, quelques sous-propriétés.
+#  Il ne redéfinit ni ag:Step, ni ag:Node, ni ag:Statement.
+#  Un profil qui dépasse 40 lignes est probablement en train de
+#  réimplémenter le noyau.
+# =============================================================
+
+@prefix f90:  <https://example.org/onto/profile/fortran#> .
+@prefix ag:   <https://example.org/onto/ag/core#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+<https://example.org/onto/profile/fortran> a owl:Ontology ;
+  owl:versionInfo "1.2.0" ;
+  owl:imports <https://example.org/onto/ag/core> .
+
+# ---- Concepts : des INSTANCES, pas des owl:Class -------------
+f90:subroutine a ag:Concept ; skos:prefLabel "subroutine"@en .
+f90:function   a ag:Concept ; skos:prefLabel "function"@en .
+f90:module     a ag:Concept ; skos:prefLabel "module"@en .
+f90:commonBlock a ag:Concept ; skos:prefLabel "common block"@en .
+f90:variable   a ag:Concept ; skos:prefLabel "variable"@en .
+f90:derivedType a ag:Concept ; skos:prefLabel "derived type"@en .
+
+# ---- Arêtes DURES : uniquement ce qui doit être parcouru vite.
+#      Un call graph se traverse en BFS ; le réifier le tuerait.
+f90:calls a owl:ObjectProperty ; rdfs:domain ag:Node ; rdfs:range ag:Node ;
+  rdfs:comment "Arc du call graph. Fait structurel, autorité parseur."@fr .
+f90:usesModule a owl:ObjectProperty ; rdfs:domain ag:Node ; rdfs:range ag:Node .
+f90:declaredIn a owl:ObjectProperty ; rdfs:domain ag:Node ; rdfs:range ag:Node .
+
+# ---- Tout le reste passe en ag:Statement -------------------
+#  "auteur du module", "ne pas toucher, numériquement instable",
+#  "remplacé par la version MPI en 2024" : daté, sourcé, faillible.
+#  => ag:Statement, couche ag:Asserted, jamais purgé par /init.
+
+# ---- Convention d'identité canonique ------------------------
+#  ag:externalId = "fortran://<chemin relatif>#<nom minuscule>"
+#  Doit être IDENTIQUE dans tous les packs qui référencent le symbole.

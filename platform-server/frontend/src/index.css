@@ -988,6 +988,270 @@ button { font: inherit; }
 }
 .csv-pager .btn-ghost { padding: 2px 12px; font-size: 13px; }
 
+/* ── Composer "+ Outils" bar ─────────────────────────────────────────── */
+.composer-tools-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+  align-items: center;
+}
+.composer-tools-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  font-size: 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg2);
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+}
+.composer-tools-btn:hover { background: var(--bg3); color: var(--text); }
+.composer-tools-plus {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--accent);
+}
+.composer-tools-count {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 6px;
+  font-size: 11px;
+  background: var(--accent);
+  color: white;
+  border-radius: 9px;
+  text-align: center;
+  line-height: 1.6;
+}
+
+/* ── Modal generic + tools modal ─────────────────────────────────────── */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 18, 16, 0.45);
+  backdrop-filter: blur(2px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 100;
+}
+.modal-backdrop.nested {
+  z-index: 110;
+  background: rgba(20, 18, 16, 0.55);
+}
+.modal {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  width: 720px;
+  max-width: 90vw;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 64px rgba(20, 18, 16, 0.18);
+}
+.tools-modal { width: 760px; }
+.tools-settings-modal { width: 620px; }
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 22px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.modal-header h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+.modal-close {
+  background: none;
+  border: none;
+  font-size: 24px;
+  line-height: 1;
+  color: var(--text-faint);
+  cursor: pointer;
+  padding: 0 4px;
+}
+.modal-close:hover { color: var(--text); }
+.modal-body {
+  flex: 1;
+  overflow: auto;
+  padding: 16px 22px;
+}
+.modal-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 22px;
+  border-top: 1px solid var(--border);
+  gap: 12px;
+}
+.modal-hint {
+  font-size: 11px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+}
+.modal-loading, .modal-error, .modal-warning {
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  margin: 8px 0;
+}
+.modal-loading { background: var(--bg3); color: var(--text-dim); }
+.modal-error { background: #fdecea; color: #b1281a; border: 1px solid #f5c4bd; }
+.modal-warning { background: #fff7e6; color: #8a5a00; border: 1px solid #f0d9a4; font-size: 12px; }
+
+/* ── Catalogue : sections, lignes ────────────────────────────────────── */
+.tools-category { margin-bottom: 22px; }
+.tools-category-title {
+  margin: 0 0 8px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-faint);
+  font-weight: 600;
+}
+.tools-list { list-style: none; margin: 0; padding: 0; }
+.tool-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 6px;
+  background: var(--bg2);
+}
+.tool-row.active { border-color: var(--accent); }
+.tool-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1;
+  cursor: pointer;
+}
+.tool-toggle input[type="checkbox"] {
+  margin-top: 3px;
+  cursor: pointer;
+}
+.tool-icon { font-size: 18px; line-height: 1; padding-top: 1px; }
+.tool-meta { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.tool-meta .tool-name { font-weight: 600; color: var(--text); font-size: 13px; }
+.tool-meta .tool-desc { font-size: 12px; color: var(--text-dim); line-height: 1.4; }
+.tool-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 8px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  border-radius: 4px;
+  width: fit-content;
+}
+.tool-badge.linked { background: #f0e9ff; color: #5e3aa3; }
+.tool-badge.soon { background: var(--bg3); color: var(--text-faint); }
+.tool-badge.ready { background: #d4f5e0; color: #1f7a3a; }
+.tool-badge.downloading { background: #fff7e6; color: #8a5a00; }
+.tool-badge.failed { background: #fdecea; color: #b1281a; }
+.apptainer-install-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.btn-tiny {
+  padding: 1px 8px !important;
+  font-size: 10px !important;
+  border-radius: 4px;
+}
+.tool-settings-btn {
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  cursor: pointer;
+  color: var(--text-dim);
+  font-size: 14px;
+}
+.tool-settings-btn:hover { background: var(--bg3); color: var(--text); }
+
+/* ── Sub-modal settings ──────────────────────────────────────────────── */
+.tool-settings-desc {
+  margin: 0 0 14px;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.settings-section { margin-bottom: 22px; }
+.settings-section h3 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-faint);
+}
+.functions-list { list-style: none; margin: 0; padding: 0; }
+.functions-list li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.functions-list li:last-child { border-bottom: none; }
+.functions-list label {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  align-items: start;
+  gap: 8px;
+  cursor: pointer;
+}
+.fn-name {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  grid-column: 2;
+}
+.fn-desc {
+  font-size: 12px;
+  color: var(--text-dim);
+  grid-column: 2;
+  line-height: 1.4;
+}
+.api-keys-list { list-style: none; margin: 0; padding: 0; }
+.api-keys-list li {
+  margin-bottom: 12px;
+}
+.api-key-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.api-key-set-badge {
+  font-size: 10px;
+  background: #d4f5e0;
+  color: #1f7a3a;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-weight: 500;
+}
+.api-key-input-row {
+  display: flex;
+  gap: 6px;
+}
+.api-key-input-row input {
+  flex: 1;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
 /* Tool-call cards (agentic chat) */
 .tool-call {
   margin: 6px 0 6px 48px;

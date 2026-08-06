@@ -1,0 +1,79 @@
+# =============================================================
+#  01-memory.ttl — MÉMOIRE APPRISE
+#  Ce qui distingue une mémoire d'un journal : la distillation
+#  et le scoring de rappel. Sans scoring, impossible de départager
+#  deux méthodes concurrentes au moment de la remontée en contexte.
+# =============================================================
+
+@prefix mem:  <https://example.org/onto/ag/memory#> .
+@prefix ag:   <https://example.org/onto/ag/core#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+
+<https://example.org/onto/ag/memory> a owl:Ontology ;
+  owl:versionInfo "0.2" ;
+  owl:imports <https://example.org/onto/ag/core> .
+
+
+# -------------------------------------------------------------
+# §1  MÉTHODE — trace réussie distillée en procédure rejouable
+#     Le mode TAO (write-execute-fix) est le producteur naturel :
+#     aujourd'hui il jette la boucle réussie, ici il la capitalise.
+# -------------------------------------------------------------
+
+mem:Method a owl:Class ; rdfs:subClassOf ag:Node .
+mem:MethodStep a owl:Class ; rdfs:subClassOf ag:Node .
+
+mem:hasMethodStep a owl:ObjectProperty ; rdfs:domain mem:Method ; rdfs:range mem:MethodStep .
+mem:order         a owl:DatatypeProperty ; rdfs:domain mem:MethodStep ; rdfs:range xsd:integer .
+mem:precondition  a owl:DatatypeProperty ; rdfs:range xsd:string .
+mem:expectedOutcome a owl:DatatypeProperty ; rdfs:range xsd:string .
+
+mem:distilledFrom a owl:ObjectProperty ; rdfs:range prov:Activity ;
+  rdfs:comment "La ag:Session ou ag:Task d'origine. Permet de rejouer la trace complète."@fr .
+mem:appliesTo a owl:ObjectProperty ; rdfs:range ag:Concept ;
+  rdfs:comment "Concepts déclencheurs. Base du rappel par similarité."@fr .
+
+
+# -------------------------------------------------------------
+# §2  SOURCE — document promu au rang de référence
+# -------------------------------------------------------------
+
+mem:Source a owl:Class ; rdfs:subClassOf ag:Node .
+
+mem:sourcePayload a owl:ObjectProperty ; rdfs:domain mem:Source ; rdfs:range ag:Payload ;
+  rdfs:comment "Pointeur, pas copie. La fraîcheur est gérée par ag:derefPolicy."@fr .
+mem:trustScore  a owl:DatatypeProperty ; rdfs:domain mem:Source ; rdfs:range xsd:decimal .
+mem:endorsedBy  a owl:ObjectProperty ; rdfs:range prov:Agent ;
+  rdfs:comment "Une promotion par l'utilisateur ne vaut pas une promotion automatique."@fr .
+mem:promotedAt  a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+
+
+# -------------------------------------------------------------
+# §3  SCORING DE RAPPEL
+# -------------------------------------------------------------
+
+mem:usageCount   a owl:DatatypeProperty ; rdfs:range xsd:integer .
+mem:successCount a owl:DatatypeProperty ; rdfs:range xsd:integer .
+mem:successRate  a owl:DatatypeProperty ; rdfs:range xsd:decimal ;
+  rdfs:comment "Dérivé. Conserver successCount ET usageCount : 1/1 n'est pas 40/40."@fr .
+mem:lastUsedAt   a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+
+# ag:supersedes (noyau) s'applique aussi ici : nouvelle méthode > ancienne.
+
+
+# -------------------------------------------------------------
+# §4  DÉCROISSANCE — la passe qu'on oublie, et celle qui décide
+#     si la mémoire reste utile à 10 000 sessions ou devient un
+#     entrepôt que l'embedding traverse sans rien trouver de saillant.
+# -------------------------------------------------------------
+
+mem:recallEligible a owl:DatatypeProperty ; rdfs:range xsd:boolean ;
+  rdfs:comment "false => hors du chemin de rappel, mais TOUJOURS dans le graphe."@fr .
+mem:archivedAt   a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+mem:archiveReason a owl:DatatypeProperty ; rdfs:range xsd:string ;
+  rdfs:comment "\"unused\" | \"superseded\" | \"orphaned\" | \"manual\""@fr .
+mem:pinned a owl:DatatypeProperty ; rdfs:range xsd:boolean ;
+  rdfs:comment "Immunise contre la décroissance. Réservé aux décisions humaines."@fr .

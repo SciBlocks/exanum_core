@@ -1,0 +1,117 @@
+# =============================================================
+#  03-consolidation.ttl — CONSOLIDATION
+#  Principe : la consolidation est elle-même une activité TRACÉE.
+#  Une fusion erronée est indétectable au moment où elle se produit ;
+#  elle se voit trois sessions plus tard, quand deux entités
+#  distinctes répondent d'une seule voix. Sans trace, pas de retour.
+# =============================================================
+
+@prefix cons: <https://example.org/onto/ag/consolidation#> .
+@prefix ag:   <https://example.org/onto/ag/core#> .
+@prefix mem:  <https://example.org/onto/ag/memory#> .
+@prefix reg:  <https://example.org/onto/ag/registry#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+
+<https://example.org/onto/ag/consolidation> a owl:Ontology ;
+  owl:versionInfo "0.2" ;
+  owl:imports <https://example.org/onto/ag/core> ,
+              <https://example.org/onto/ag/registry> .
+
+
+# -------------------------------------------------------------
+# §1  PASSE DE CONSOLIDATION
+# -------------------------------------------------------------
+
+cons:Consolidation a owl:Class ; rdfs:subClassOf prov:Activity .
+
+cons:passKind a owl:DatatypeProperty ; rdfs:range xsd:string ;
+  rdfs:comment """"entity-merge" | "concept-merge" | "promotion" | "distillation"
+  | "reconciliation" | "decay". Une passe, un type : les mélanger rend
+  l'annulation sélective impossible."""@fr .
+
+cons:packScope a owl:ObjectProperty ; rdfs:domain cons:Consolidation ; rdfs:range reg:Pack ;
+  rdfs:comment """Une passe ne franchit PAS la frontière de pack, sauf via
+  ag:externalId. Sinon une \"cellule\" Jupyter fusionne avec une \"cellule\" de maillage."""@fr .
+
+cons:lockHeld a owl:DatatypeProperty ; rdfs:range xsd:boolean ;
+  rdfs:comment "Verrou par pack : en always-on, on ne consolide pas un pack en écriture."@fr .
+cons:triggeredBy a owl:DatatypeProperty ; rdfs:range xsd:string ;
+  rdfs:comment "\"timer\" | \"threshold\" | \"manual\""@fr .
+
+
+# -------------------------------------------------------------
+# §2  FUSION — proposition, décision, redirection, annulation
+# -------------------------------------------------------------
+
+cons:MergeProposal a owl:Class ; rdfs:subClassOf prov:Entity .
+
+cons:candidate  a owl:ObjectProperty ; rdfs:domain cons:MergeProposal ; rdfs:range ag:Node .
+cons:mergeScore a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+cons:rubric     a owl:DatatypeProperty ; rdfs:range xsd:string ;
+  rdfs:comment "Rubrique booléenne sérialisée : scoring déterministe, décision auditable."@fr .
+cons:mergeStatus a owl:DatatypeProperty ; rdfs:range xsd:string ;
+  rdfs:comment "\"pending\" | \"auto\" | \"approved\" | \"rejected\" | \"reverted\""@fr .
+cons:decidedBy a owl:ObjectProperty ; rdfs:range prov:Agent .
+cons:decidedAt a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+
+# --- Le nœud absorbé n'est PAS supprimé : il devient une redirection.
+#     Coût en volume négligeable, seule façon de revenir en arrière.
+cons:mergedInto  a owl:ObjectProperty ; rdfs:domain ag:Node ; rdfs:range ag:Node .
+cons:redirects   a owl:DatatypeProperty ; rdfs:range xsd:boolean .
+cons:mergedAt    a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+
+cons:Revert a owl:Class ; rdfs:subClassOf prov:Activity .
+cons:reverts  a owl:ObjectProperty ; rdfs:domain cons:Revert ; rdfs:range cons:MergeProposal .
+cons:revertReason a owl:DatatypeProperty ; rdfs:range xsd:string .
+
+
+# -------------------------------------------------------------
+# §3  CONFLIT & PÉREMPTION
+#     Une rectification humaine doit gagner contre le parseur ET
+#     contre l'insight consolidé — sinon la passe suivante rétablit
+#     poliment l'erreur, et l'utilisateur cesse de corriger.
+# -------------------------------------------------------------
+
+cons:Conflict a owl:Class ; rdfs:subClassOf prov:Entity .
+
+cons:conflicting a owl:ObjectProperty ; rdfs:domain cons:Conflict ; rdfs:range ag:Statement .
+cons:resolvedTo  a owl:ObjectProperty ; rdfs:domain cons:Conflict ; rdfs:range ag:Statement .
+cons:resolutionRule a owl:DatatypeProperty ; rdfs:range xsd:string ;
+  rdfs:comment "\"authority\" (ag:authorityRank) puis \"recency\". Le perdant reçoit ag:validUntil."@fr .
+
+cons:contradicts a owl:ObjectProperty ; rdfs:domain ag:Statement ; rdfs:range ag:Statement ;
+  rdfs:comment "Contradiction NON tranchée. Ne pas confondre avec ag:supersedes."@fr .
+
+
+# -------------------------------------------------------------
+# §4  RÉCONCILIATION dérivé / asséré
+#     La fonction commentée n'existe plus, mais le jugement porté
+#     sur elle reste. On signale, on ne supprime pas.
+# -------------------------------------------------------------
+
+cons:Reconciliation a owl:Class ; rdfs:subClassOf cons:Consolidation .
+
+cons:orphaned      a owl:ObjectProperty ; rdfs:range ag:Statement .
+cons:orphanedSince a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+cons:orphanCause   a owl:DatatypeProperty ; rdfs:range xsd:string ;
+  rdfs:comment "\"node-vanished\" | \"revision-changed\" | \"schema-migrated\""@fr .
+cons:staleRef      a owl:ObjectProperty ; rdfs:range ag:Payload ;
+  rdfs:comment "Hash attendu != hash observé. Déréférencement à refuser en mode strict."@fr .
+
+
+# -------------------------------------------------------------
+# §5  DEAD LETTERS — échecs d'extraction, matière d'optimisation
+# -------------------------------------------------------------
+
+cons:DeadLetter a owl:Class ; rdfs:subClassOf prov:Entity .
+
+cons:rawOutput    a owl:DatatypeProperty ; rdfs:range xsd:string .
+cons:failureKind  a owl:DatatypeProperty ; rdfs:range xsd:string ;
+  rdfs:comment "\"unknown-predicate\" | \"unknown-type\" | \"malformed\" | \"below-threshold\""@fr .
+cons:nearestMatch a owl:ObjectProperty ; rdfs:range ag:Concept .
+cons:matchDistance a owl:DatatypeProperty ; rdfs:range xsd:decimal ;
+  rdfs:comment "Un tas de dead letters proches d'un même manque = signal de promotion (reg:ConceptCluster)."@fr .
+cons:retriedAt    a owl:DatatypeProperty ; rdfs:range xsd:dateTime .

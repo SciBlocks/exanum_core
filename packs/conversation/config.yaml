@@ -1,0 +1,55 @@
+# The head agent — the one the user talks to.
+#
+# A pack like any other: versioned, editable by a maintainer, validated with
+# `uv run agent-slapsci --validate -c config.yaml`. It is not generated from
+# code, and the backend does not invent its prompt or its options.
+#
+# What the backend DOES add, per session, on top of this file:
+#
+#   * the native tool entries this user ticked in the catalogue (roles, prefs
+#     and API keys are per-user; this file cannot know them);
+#   * the deployment's LLM, when server_config.yaml names one — the same rule
+#     every other pack follows: the host decides which model serves a pack.
+#
+# A POOL OF ONE, and that is the point rather than a formality. `use_pack`
+# connects a specialist by calling AgentPool.attach_agent(); an Agent has no
+# such method. The head agent starts alone and gains company as the conversation
+# needs it.
+
+pack:
+  version: "0.1.0"
+  aliases: [head, conversation, assistant]
+
+  # No container, no ontology, no memory of its own. This pack's product is the
+  # conversation; what it knows, it knows by asking the packs it connects.
+
+
+agents:
+
+  head:
+    provider: anthropic
+    model: claude-sonnet-5
+    prompt_file: "{here}/prompts/head.md"
+    max_history_messages: 30
+    model_params:
+      temperature: 0.3
+    tools:
+      # `files` and `search` over the user's workspace — the same directory the
+      # sidecars bind-mount, so what the head agent reads is what actually ran.
+      # No `web`: fetching pages is a maintainer operation inside a pack, never
+      # something a conversation does on its own (see any pack's config_admin).
+      builtin: [files, search, code]
+      native:
+        - module: "pack_kit.tools"
+          functions: [list_packs, use_pack]
+          # PACK_KIT_PACKS_ROOT and PACK_KIT_WORKSPACE are injected per session:
+          # the workspace is per user, and the packs root is a deployment path.
+      options:
+        show_tool_calls: true
+        max_tool_iterations: 15
+        workdir: "{here}/sandbox"     # replaced per session by the user's workspace
+
+
+pool:
+  entry_agent: head
+  max_depth: 3

@@ -23,3 +23,31 @@ dist/
 /.dev/
 
 platform-server/backend/server_config.yaml
+
+# ── Runtime state ─────────────────────────────────────────────────────────
+# Several of these exist twice — once at the repo root, once under
+# platform-server/backend — because a store is created wherever the component
+# that writes it was launched from. None of it is source.
+/preferences_store/
+/secrets_store/
+/audit_store/
+platform-server/backend/provenance_store/
+platform-server/backend/preferences_store/
+platform-server/backend/secrets_store/
+platform-server/backend/audit_store/
+
+# Dropped beside the current directory by libraries we call, not by us: pyvis
+# vendors vis.js and tom-select when the maintainer UI draws a graph, and
+# always-on-memory creates optimization_runs/ on start.
+/lib/
+/optimization_runs/
+
+# Per-pack state. The ontology, the config, the prompts and sources.yaml ARE
+# source and stay tracked; a memory is rebuilt by learn.sh, knowledge/ is a
+# scrape corpus, sandbox/ holds drafts.
+packs/*/memory/
+packs/*/knowledge/
+packs/*/sandbox/
+
+# Scratch files from manual testing.
+platform-server/backend/*.xyz

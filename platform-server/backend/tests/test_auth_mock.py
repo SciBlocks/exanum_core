@@ -121,7 +121,22 @@ def test_chat_non_streaming_writes_provenance(tmp_path) -> None:
     assert len(yamls) == 1
 
 
-def test_chat_streaming_yields_chunks_and_writes_provenance(tmp_path) -> None:
+def test_chat_streaming_yields_chunks_and_writes_provenance(tmp_path, monkeypatch) -> None:
+    """The HTTP contract: auth, event-stream headers, SSE shape, provenance.
+
+    The agent is scripted (see tests/_fake_agent.py). This test is about the
+    route, not the model — the loop it used to exercise now lives in
+    agent-slapsci, and mocking the OpenAI client here would intercept nothing.
+    """
+    from platform_backend import agent_session
+
+    from . import _fake_agent as fake
+
+    async def _fake_controller(key, generated):
+        return fake.FakeController(fake.scripted_tool_turn(), session_id=key)
+
+    monkeypatch.setattr(agent_session, "controller_for", _fake_controller)
+
     client = _client()
     token = client.get("/auth/dev-token").json()["token"]
 
@@ -141,8 +156,10 @@ def test_chat_streaming_yields_chunks_and_writes_provenance(tmp_path) -> None:
     kinds = [e["type"] for e in events]
     assert kinds[0] == "meta"
     assert kinds[-1] == "done"
-    chunks = [e["text"] for e in events if e["type"] == "chunk"]
-    assert "".join(chunks) == "Bonjour, monde !"
+    # Native agent-slapsci names: the browser runs the same renderer as the
+    # desktop GUI, which switches on these.
+    said = [e["text"] for e in events if e["type"] == "assistant_text"]
+    assert "".join(said) == "Trouvé 2 structures."
 
     yamls = list(Path(str(tmp_path / "provenance" / "devuser")).glob("*.yaml"))
     assert len(yamls) == 1

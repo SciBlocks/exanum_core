@@ -1,0 +1,195 @@
+# =============================================================
+#  00-core.ttl — NOYAU. Ne contient AUCUN concept métier.
+#  Aucun profil n'a le droit de redéfinir ce qui est ici.
+# =============================================================
+
+@prefix ag:   <https://example.org/onto/ag/core#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+<https://example.org/onto/ag/core> a owl:Ontology ;
+  owl:versionInfo "0.2" ;
+  owl:imports <http://www.w3.org/ns/prov-o#> ;
+  rdfs:comment """Pauvre en axiomes OWL par construction : pas de disjonction,
+  pas de cardinalité. Le typage est ouvert (§3) et un raisonneur strict
+  entrerait en conflit avec les concepts créés à l'exécution."""@fr .
+
+
+# -------------------------------------------------------------
+# §1  TRACE — ce qui a été FAIT
+# -------------------------------------------------------------
+
+ag:Session a owl:Class ; rdfs:subClassOf prov:Activity .
+ag:Task    a owl:Class ; rdfs:subClassOf prov:Activity .
+ag:Step    a owl:Class ; rdfs:subClassOf prov:Activity .
+
+ag:Message    a owl:Class ; rdfs:subClassOf ag:Step .
+ag:Reasoning  a owl:Class ; rdfs:subClassOf ag:Step .
+ag:ToolCall   a owl:Class ; rdfs:subClassOf ag:Step .
+ag:ToolResult a owl:Class ; rdfs:subClassOf ag:Step .
+ag:Decision   a owl:Class ; rdfs:subClassOf ag:Step .
+ag:Delegation a owl:Class ; rdfs:subClassOf ag:Step .
+ag:Correction a owl:Class ; rdfs:subClassOf ag:Step ;
+  rdfs:comment "Rectification explicite. Déclenche une péremption, jamais un écrasement."@fr .
+
+ag:Agent a owl:Class ; rdfs:subClassOf prov:SoftwareAgent ;
+  rdfs:comment "Rôle logique. L'utilisateur est un agent comme un autre."@fr .
+ag:Human a owl:Class ; rdfs:subClassOf prov:Person .
+ag:Model a owl:Class ; rdfs:subClassOf prov:Entity .
+
+ag:authorityRank a owl:DatatypeProperty ; rdfs:range xsd:integer ;
+  rdfs:comment """Porté par l'AGENT, pas par la couche. En cas de conflit :
+  rang le plus élevé gagne, puis la date la plus récente. Politique applicative,
+  volontairement non exprimée en OWL. Convention : humain 100, agent spécialisé 60,
+  consolidation 40, parseur déterministe 80 sur les faits structurels."""@fr .
+
+ag:inSession  a owl:ObjectProperty ; rdfs:range ag:Session .
+ag:inTask     a owl:ObjectProperty ; rdfs:domain ag:Step ; rdfs:range ag:Task .
+ag:subTaskOf  a owl:ObjectProperty ; rdfs:domain ag:Task ; rdfs:range ag:Task .
+ag:nextStep   a owl:ObjectProperty ; rdfs:domain ag:Step ; rdfs:range ag:Step .
+ag:seq        a owl:DatatypeProperty ; rdfs:domain ag:Step ; rdfs:range xsd:integer .
+
+ag:performedBy a owl:ObjectProperty ; rdfs:subPropertyOf prov:wasAssociatedWith ;
+               rdfs:range prov:Agent .
+ag:runsOn      a owl:ObjectProperty ; rdfs:domain ag:Agent ; rdfs:range ag:Model .
+ag:hasRole     a owl:ObjectProperty ; rdfs:domain ag:Agent ; rdfs:range ag:Concept .
+ag:delegatesTo a owl:ObjectProperty ; rdfs:domain ag:Delegation ; rdfs:range ag:Agent .
+
+ag:durationMs a owl:DatatypeProperty ; rdfs:range xsd:integer .
+ag:tokensIn   a owl:DatatypeProperty ; rdfs:range xsd:integer .
+ag:tokensOut  a owl:DatatypeProperty ; rdfs:range xsd:integer .
+ag:toolName   a owl:DatatypeProperty ; rdfs:domain ag:ToolCall ; rdfs:range xsd:string .
+ag:answers    a owl:ObjectProperty ; rdfs:domain ag:ToolResult ; rdfs:range ag:ToolCall .
+ag:exitStatus a owl:DatatypeProperty ; rdfs:range xsd:string .
+
+
+# -------------------------------------------------------------
+# §2  PAYLOAD — adressage, pas cache
+#     Le graphe stocke l'ADRESSE et de quoi vérifier qu'elle
+#     est encore valide. Le déréférencement est tardif.
+# -------------------------------------------------------------
+
+ag:Payload a owl:Class ; rdfs:subClassOf prov:Entity .
+ag:Content a owl:Class ; rdfs:subClassOf ag:Payload .
+ag:FileRef a owl:Class ; rdfs:subClassOf ag:Payload .
+
+ag:hasPayload  a owl:ObjectProperty ; rdfs:range ag:Payload .
+ag:text        a owl:DatatypeProperty ; rdfs:domain ag:Content ; rdfs:range xsd:string .
+ag:locator     a owl:DatatypeProperty ; rdfs:domain ag:FileRef ; rdfs:range xsd:anyURI .
+ag:mediaType   a owl:DatatypeProperty ; rdfs:range xsd:string .
+ag:byteSize    a owl:DatatypeProperty ; rdfs:range xsd:integer .
+
+# --- Fraîcheur : sans ça, l'économie de contexte se paie en
+#     réponses confiantes et fausses.
+ag:contentHash a owl:DatatypeProperty ; rdfs:domain ag:Payload ; rdfs:range xsd:string ;
+  rdfs:comment "Hash ATTENDU au moment de la capture. Sert aussi d'IRI déterministe."@fr .
+ag:revision    a owl:DatatypeProperty ; rdfs:range xsd:string ;
+  rdfs:comment "Révision d'ancrage (sha git, mtime…). Base du re-parse incrémental."@fr .
+ag:capturedAt  a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+ag:verifiedAt  a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+ag:derefPolicy a owl:DatatypeProperty ; rdfs:range xsd:string ;
+  rdfs:comment """"strict" (défaut) : hash différent => ERREUR, jamais de contenu périmé
+  rendu silencieusement. "warn" : sert en signalant. "loose" : contenu volatil assumé."""@fr .
+
+ag:memoryId a owl:DatatypeProperty ; rdfs:range xsd:string ;
+  rdfs:comment "Pont vers l'id SQLite d'origine. Indispensable à la réconciliation."@fr .
+
+
+# -------------------------------------------------------------
+# §3  DOMAINE OUVERT — les types sont des DONNÉES
+# -------------------------------------------------------------
+
+ag:Concept a owl:Class ; rdfs:subClassOf skos:Concept ;
+  rdfs:comment """Type-comme-donnée, embeddable. L'extracteur DOIT réutiliser
+  en priorité les concepts rappelés dans son contexte avant d'en créer un."""@fr .
+
+ag:Node a owl:Class ; rdfs:subClassOf prov:Entity ;
+  rdfs:comment "Tout objet métier : personnage, subroutine, cellule, client."@fr .
+
+ag:hasType a owl:ObjectProperty ; rdfs:domain ag:Node ; rdfs:range ag:Concept .
+
+ag:externalId a owl:DatatypeProperty ; rdfs:domain ag:Node ; rdfs:range xsd:string ;
+  rdfs:comment """Identité canonique inter-packs (chemin + FQN normalisés).
+  SEUL point de jonction autorisé entre deux packs. Sans lui, le notebook
+  et le code Fortran qu'il appelle forment deux graphes qui ne se touchent pas."""@fr .
+
+# --- Mentions & coréférence (résolution à l'écriture, réversible)
+ag:Mention a owl:Class ; rdfs:subClassOf prov:Entity ;
+  rdfs:comment "Occurrence. Jamais détruite, même après fusion."@fr .
+
+ag:mentionOf   a owl:ObjectProperty ; rdfs:domain ag:Mention ; rdfs:range ag:Node .
+ag:appearsIn   a owl:ObjectProperty ; rdfs:domain ag:Mention ; rdfs:range prov:Entity ;
+  rdfs:comment "Un ag:Step (conversation) OU un ag:Payload (parseur déterministe)."@fr .
+ag:surfaceForm a owl:DatatypeProperty ; rdfs:range xsd:string .
+ag:charStart   a owl:DatatypeProperty ; rdfs:range xsd:integer .
+ag:charEnd     a owl:DatatypeProperty ; rdfs:range xsd:integer .
+ag:lineStart   a owl:DatatypeProperty ; rdfs:range xsd:integer .
+ag:lineEnd     a owl:DatatypeProperty ; rdfs:range xsd:integer .
+ag:cellIndex   a owl:DatatypeProperty ; rdfs:range xsd:integer .
+
+ag:resolutionConfidence a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+ag:possiblySameAs a owl:ObjectProperty ; rdfs:domain ag:Node ; rdfs:range ag:Node ;
+  rdfs:comment "Candidat NON tranché. Ne jamais utiliser owl:sameAs : irréversible."@fr .
+
+
+# -------------------------------------------------------------
+# §4  FAIT N-AIRE — réifié seulement si date/source/confiance
+#     Le reste passe en arête dure, sinon le parcours s'effondre.
+# -------------------------------------------------------------
+
+ag:Statement a owl:Class ; rdfs:subClassOf prov:Entity .
+
+ag:subj     a owl:ObjectProperty ; rdfs:domain ag:Statement ; rdfs:range ag:Node .
+ag:pred     a owl:ObjectProperty ; rdfs:domain ag:Statement ; rdfs:range ag:Concept .
+ag:obj      a owl:ObjectProperty ; rdfs:domain ag:Statement ; rdfs:range ag:Node .
+ag:objValue a owl:DatatypeProperty ; rdfs:domain ag:Statement .
+
+ag:confidence a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+ag:assertedBy a owl:ObjectProperty ; rdfs:range prov:Agent .
+ag:assertedAt a owl:DatatypeProperty ; rdfs:range xsd:dateTime ;
+  rdfs:comment "Date de CROYANCE — distincte de la validité du fait."@fr .
+ag:validFrom  a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+ag:validUntil a owl:DatatypeProperty ; rdfs:range xsd:dateTime ;
+  rdfs:comment "Posé par la péremption. Le triplet reste : on garde ce qui a été cru."@fr .
+
+ag:supersedes a owl:ObjectProperty ; rdfs:range prov:Entity ;
+  rdfs:comment """Périme sans effacer. Une rectification N'ÉDITE JAMAIS le triplet
+  fautif : elle en écrit un nouveau qui périme l'ancien."""@fr .
+
+# --- Couche d'origine : détermine la POLITIQUE DE PURGE,
+#     pas la confiance (celle-ci vient de l'agent).
+ag:Layer a owl:Class .
+ag:Derived      a ag:Layer ; skos:prefLabel "dérivé"@fr ;
+  rdfs:comment "Reconstructible. Effacé et régénéré intégralement à chaque passe."@fr .
+ag:Asserted     a ag:Layer ; skos:prefLabel "asséré"@fr ;
+  rdfs:comment "Jamais purgé automatiquement. Introuvable dans un AST."@fr .
+ag:Consolidated a ag:Layer ; skos:prefLabel "consolidé"@fr ;
+  rdfs:comment "Régénérable, mais coûteux. Purge sur décision explicite."@fr .
+
+ag:originLayer a owl:ObjectProperty ; rdfs:range ag:Layer .
+
+
+# -------------------------------------------------------------
+# §5  MÉTA-EXTRACTION — séparer ce qui a été DIT de ce qui a été INFÉRÉ
+# -------------------------------------------------------------
+
+ag:Extraction a owl:Class ; rdfs:subClassOf prov:Activity ;
+  rdfs:comment "prov:used -> source ; prov:generated -> ag:Statement produits."@fr .
+
+ag:extractorModel a owl:ObjectProperty ; rdfs:domain ag:Extraction ; rdfs:range ag:Model .
+ag:schemaVersion  a owl:DatatypeProperty ; rdfs:range xsd:string .
+ag:promptHash     a owl:DatatypeProperty ; rdfs:range xsd:string .
+ag:passCount      a owl:DatatypeProperty ; rdfs:range xsd:integer .
+
+
+# -------------------------------------------------------------
+# §6  ANCRAGE VECTORIEL — les vecteurs vivent dans l'index
+# -------------------------------------------------------------
+
+ag:embeddingId    a owl:DatatypeProperty ; rdfs:range xsd:string .
+ag:embeddedText   a owl:DatatypeProperty ; rdfs:range xsd:string ;
+  rdfs:comment "Sérialisation réellement vectorisée : permet de ré-indexer sans rejouer la trace."@fr .
+ag:embeddingModel a owl:DatatypeProperty ; rdfs:range xsd:string .

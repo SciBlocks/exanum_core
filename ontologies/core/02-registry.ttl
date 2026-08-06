@@ -1,0 +1,111 @@
+# =============================================================
+#  02-registry.ttl — PACKS & SÉLECTEUR
+#  Le sélecteur vit DANS le graphe. Ajouter un parseur = ajouter
+#  un nœud, pas un patch Python. Le scoring de §01 s'applique
+#  tel quel aux extracteurs.
+# =============================================================
+
+@prefix reg:  <https://example.org/onto/ag/registry#> .
+@prefix ag:   <https://example.org/onto/ag/core#> .
+@prefix mem:  <https://example.org/onto/ag/memory#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+
+<https://example.org/onto/ag/registry> a owl:Ontology ;
+  owl:versionInfo "0.2" ;
+  owl:imports <https://example.org/onto/ag/core> ,
+              <https://example.org/onto/ag/memory> .
+
+
+# -------------------------------------------------------------
+# §1  PACK — schéma + instances + extracteur + lecteur, versionnés ENSEMBLE
+# -------------------------------------------------------------
+
+reg:Pack a owl:Class ;
+  rdfs:comment """Unité de déploiement de la mémoire. Le manifeste des packs
+  est le SEUL fichier que le noyau doit connaître."""@fr .
+
+reg:hasSchema a owl:ObjectProperty ; rdfs:domain reg:Pack ;
+  rdfs:comment """Le profil apporte des ag:Concept et, seulement si une arête
+  doit être parcourue vite, quelques sous-propriétés. Il ne redéfinit JAMAIS
+  ag:Step, ag:Node ni ag:Statement."""@fr .
+
+# --- Instances scindées par ORIGINE, pas seulement par domaine.
+reg:derivedInstance a owl:DatatypeProperty ; rdfs:domain reg:Pack ; rdfs:range xsd:anyURI ;
+  rdfs:comment """Jetable : effacé et reconstruit intégralement à chaque passe.
+  C'est ce qui rend /init rejouable sans condition. NE PAS versionner (diffs illisibles)."""@fr .
+reg:assertedInstance a owl:DatatypeProperty ; rdfs:domain reg:Pack ; rdfs:range xsd:anyURI ;
+  rdfs:comment """Jamais purgé automatiquement. Petit, humain : À VERSIONNER."""@fr .
+
+reg:hasExtractor a owl:ObjectProperty ; rdfs:domain reg:Pack ; rdfs:range reg:Extractor .
+reg:hasReader    a owl:ObjectProperty ; rdfs:domain reg:Pack ; rdfs:range reg:Reader .
+reg:packVersion  a owl:DatatypeProperty ; rdfs:domain reg:Pack ; rdfs:range xsd:string .
+reg:schemaRevision a owl:DatatypeProperty ; rdfs:domain reg:Pack ; rdfs:range xsd:string ;
+  rdfs:comment "sha git du schéma. Clé de la migration, pas de l'historique."@fr .
+
+reg:inPack a owl:ObjectProperty ; rdfs:range reg:Pack ;
+  rdfs:comment "Applicable à ag:Node, ag:Concept, ag:Statement. Borne la consolidation."@fr .
+
+
+# -------------------------------------------------------------
+# §2  SÉLECTEUR DÉCLARATIF
+#     Généralise le routage NER -> sous-schéma déjà en place :
+#     même mécanisme, index élargi aux packs.
+# -------------------------------------------------------------
+
+reg:Extractor a owl:Class ; rdfs:subClassOf mem:Method .
+reg:Reader    a owl:Class ; rdfs:subClassOf mem:Method .
+
+reg:handlesPattern   a owl:DatatypeProperty ; rdfs:range xsd:string .   # "*.f90", "*.ipynb"
+reg:handlesMediaType a owl:DatatypeProperty ; rdfs:range xsd:string .
+reg:claimsConcept    a owl:ObjectProperty ; rdfs:range ag:Concept ;
+  rdfs:comment "Revendication sémantique : route un concept entrant par similarité."@fr .
+reg:selectionThreshold a owl:DatatypeProperty ; rdfs:range xsd:decimal ;
+  rdfs:comment "Sous le seuil, aucun pack ne revendique => pépinière (§3)."@fr .
+
+reg:isDeterministic a owl:DatatypeProperty ; rdfs:range xsd:boolean ;
+  rdfs:comment "true (parseur/AST) => rejouable, autorité forte sur les faits structurels."@fr .
+reg:emitsLayer a owl:ObjectProperty ; rdfs:range ag:Layer .
+reg:entryPoint a owl:DatatypeProperty ; rdfs:range xsd:string ;
+  rdfs:comment "module:fonction appelable."@fr .
+
+# Optimisation PAR PACK : un score composite global dégraderait
+# un domaine pour en améliorer un autre sans que rien ne le montre.
+reg:testSet a owl:DatatypeProperty ; rdfs:domain reg:Pack ; rdfs:range xsd:anyURI .
+reg:bestScore a owl:DatatypeProperty ; rdfs:domain reg:Pack ; rdfs:range xsd:decimal .
+
+
+# -------------------------------------------------------------
+# §3  PÉPINIÈRE — le générique n'est pas un fourre-tout d'échec,
+#     c'est là que se fabriquent les futurs packs.
+# -------------------------------------------------------------
+
+reg:ConceptCluster a owl:Class ;
+  rdfs:comment "Grappe de ag:Concept non revendiqués, candidate à la promotion."@fr .
+
+reg:clusterMember  a owl:ObjectProperty ; rdfs:domain reg:ConceptCluster ; rdfs:range ag:Concept .
+reg:clusterSize    a owl:DatatypeProperty ; rdfs:range xsd:integer .
+reg:cohesion       a owl:DatatypeProperty ; rdfs:range xsd:decimal ;
+  rdfs:comment "Compacité vectorielle + récurrence relationnelle."@fr .
+reg:promotionScore a owl:DatatypeProperty ; rdfs:range xsd:decimal ;
+  rdfs:comment "Signal MESURABLE de maturité : matière à dériver un profil dédié."@fr .
+reg:promotedTo     a owl:ObjectProperty ; rdfs:domain reg:ConceptCluster ; rdfs:range reg:Pack .
+
+
+# -------------------------------------------------------------
+# §4  MIGRATION — le vrai gain du git sur le schéma
+#     Muter l'ontologie orpheline les instances construites sous
+#     l'ancien schéma. Le dérivé se régénère ; l'asséré, NON.
+# -------------------------------------------------------------
+
+reg:Migration a owl:Class ; rdfs:subClassOf prov:Activity .
+
+reg:fromRevision a owl:DatatypeProperty ; rdfs:domain reg:Migration ; rdfs:range xsd:string .
+reg:toRevision   a owl:DatatypeProperty ; rdfs:domain reg:Migration ; rdfs:range xsd:string .
+reg:migrationScript a owl:DatatypeProperty ; rdfs:range xsd:anyURI .
+reg:migratesLayer a owl:ObjectProperty ; rdfs:range ag:Layer ;
+  rdfs:comment "En pratique toujours ag:Asserted : le reste se reconstruit."@fr .
+reg:unmigratedCount a owl:DatatypeProperty ; rdfs:range xsd:integer ;
+  rdfs:comment "> 0 => refuser l'Apply Best. Échouer bruyamment."@fr .

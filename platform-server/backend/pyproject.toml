@@ -12,6 +12,10 @@ dependencies = [
     "httpx>=0.27",
     "pyyaml>=6.0",
     "openai>=1.50",
+    "pack-kit",
+    # agent-slapsci is NOT declared: its own pyproject pins slapsci to a git URL,
+    # which conflicts with this repo's local editable one. scripts/dev-install.sh
+    # installs it with --no-deps. See pack-kit/pyproject.toml for the detail.
     "provenance",
     "slapsci",
     "tools-for-agent[materials_tools]",

@@ -7,6 +7,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from platform_backend.auth import AuthenticatedUser, get_auth_backend, require_user
+from platform_backend.catalog import router as catalog_router
 from platform_backend.chat import router as chat_router
 from platform_backend.config import Settings, get_settings
 from platform_backend.sessions import router as sessions_router
@@ -49,6 +50,7 @@ def create_app() -> FastAPI:
         return user
 
     app.include_router(chat_router)
+    app.include_router(catalog_router)         # /tools/catalog + /me/tools (cf. catalog.py)
     app.include_router(sessions_router)
     app.include_router(workspace_router)
     app.include_router(sidecars_router)

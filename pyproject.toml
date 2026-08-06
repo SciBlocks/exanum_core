@@ -9,12 +9,22 @@ members = [
     "provenance",
     "platform-server/backend",
     "agent-runner/docker-ctrl",
+    "pack-kit",
 ]
 
 [tool.uv.sources]
 provenance = { workspace = true }
+pack-kit = { workspace = true }
+agent-slapsci = { path = "../agent-slapsci", editable = true }
 slapsci = { path = "../slapsci", editable = true }
 tools-for-agent = { path = "../tools_for_agent", editable = true }
+# Every l_sim package is pinned to its LOCAL checkout, editable. Left unpinned,
+# uv would follow the `git = "https://gitlab.com/..."` sources declared inside
+# tools_for_agent, always-on-memory and triplet_extractor, and install published
+# snapshots instead of the trees being worked on here.
+always-on-memory-agent    = { path = "../always-on-memory-slapsci", editable = true }
+triplet-extractor-slapsci = { path = "../Triplet_extractor_slapsci", editable = true }
+nary-extractor-slapsci    = { path = "../Nary_extractor_slapsci", editable = true }
 
 [dependency-groups]
 dev = [

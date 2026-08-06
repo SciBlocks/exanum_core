@@ -2,7 +2,9 @@
 
 Plateforme web pour numériciens BigDFT. Architecture BYOC : un **serveur central** sert le frontend et coordonne, un **agent-runner** local orchestre un container Docker "shell" persistant par utilisateur (Claude Code CLI + PyBigDFT + `/workspace` + `/provenance`), plus des **sidecars** communautaires (BigDFT, QE, …) montés à la demande sur le même `/workspace`. Les sidecars peuvent utiliser deux runtimes : **Docker** (images OCI pullées depuis un registre) ou **Apptainer** (images `.sif` de type Diamond-Diadem, pullées en ORAS, exécutées comme l'utilisateur hôte sans daemon).
 
-Les specs vivent en racine : [`Philosophie.md`](Philosophie.md), [`Architecture_palier_1.md`](Architecture_palier_1.md), [`Notes_librairies.md`](Notes_librairies.md).
+L'architecture vit dans [`Architecture.md`](Architecture.md) — document de travail unique.
+Les specs antérieures aux deux projets sont dans [`brouillon/`](brouillon/), conservées mais périmées.
+Pour travailler sur le dépôt : [`CLAUDE.md`](CLAUDE.md).
 
 ## Layout
 
@@ -171,4 +173,4 @@ uv run pytest agent-runner/docker-ctrl/   # docker-ctrl seul
 
 ## État
 
-POC en cours. Chat central encore en mode texte (pas de tool-calling). `remotemanager-mcp` pas encore embarqué dans l'image container. Voir `Architecture_palier_1.md` pour la trajectoire et `Notes_librairies.md` pour le TODO par brique.
+POC en cours. Chat central encore en mode texte (pas de tool-calling). `remotemanager-mcp` pas encore embarqué dans l'image container. Voir `Architecture.md` §9 pour ce qui est construit, dû, et rejeté.

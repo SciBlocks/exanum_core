@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Fill a pack's memory from the sources declared in its sources.yaml.
+#
+# ONE copy, shared by every pack: each pack symlinks to this file. It had been
+# duplicated between two packs within a day of being written, which is the same
+# drift already documented in Packs_backlog.md §2.1 — two copies of one thing
+# diverge, and nobody is told which one they are running.
+#
+# For the MAINTAINER, not for users. A user's agent cannot reach the network or
+# write to the memory at all (see any pack's config.yaml).
+#
+#   ./learn.sh                     every source in sources.yaml
+#   ./learn.sh qe-input-pw         one source, by id
+#   ./learn.sh --list              what is declared, without running anything
+#   ./learn.sh --coreference       merge duplicate entities (slow; put it on a cron)
+#
+#   PROVIDER=ollama MODEL=qwen3:14b ./learn.sh
+#         run the per-page filter on your own LLM. This does NOT move the
+#         EXTRACTION model, pinned by MEMORY_PROVIDER in config.yaml: ingestion
+#         calls a model of its own.
+#
+# The work is done by `pack_kit.learn` — fetch, then one stateless LLM call per
+# page with the ontology in the prompt, then one add_text per page. Not an agent,
+# deliberately: an agent told to "learn this site" crawls, reads one file and
+# writes a single summary of its own making. That was tried; it produced one
+# memory from a 41 KB page.
+set -uo pipefail
+
+# Resolve through the symlink to find the pack, not pack-kit.
+PACK_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$PACK_DIR/../.." && pwd)"
+LOG="$PACK_DIR/memory/learned.log"
+
+# The database is wherever this pack's config says it is — never guessed.
+DB="$(cd "$REPO_ROOT" && uv run python - "$PACK_DIR" <<'PY'
+import sys, yaml
+from pathlib import Path
+pack = Path(sys.argv[1])
+cfg = yaml.safe_load((pack / "config.yaml").read_text()) or {}
+for agent in (cfg.get("agents") or {}).values():
+    for e in ((agent.get("tools") or {}).get("native") or []):
+        env = e.get("env") or {}
+        if env.get("MEMORY_DB"):
+            print(str(env["MEMORY_DB"]).replace("{here}", str(pack)))
+            raise SystemExit
+print("")
+PY
+)"
+
+case "${1:-}" in
+    -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+esac
+
+command -v uv >/dev/null || { echo "uv not found in PATH" >&2; exit 1; }
+mkdir -p "$PACK_DIR/memory" "$PACK_DIR/knowledge"
+
+OVERRIDE=()
+[ -n "${PROVIDER:-}" ] && OVERRIDE+=(--provider "$PROVIDER")
+[ -n "${MODEL:-}" ]    && OVERRIDE+=(--model "$MODEL")
+[ ${#OVERRIDE[@]} -gt 0 ] && echo "filter LLM override: ${OVERRIDE[*]}"
+
+# --- Success is measured in the database, not in an exit code -----------------
+# agent-slapsci and its tools report failure as ordinary text, and a first
+# version of this script announced "learned: 1, failed: 0" over a run where every
+# write had failed on a missing module. So the effect is measured where it shows.
+counts() {
+    uv run --project "$REPO_ROOT" python - "$DB" <<'PY'
+import os, sqlite3, sys
+path = sys.argv[1]
+if not path or not os.path.exists(path):
+    print("0 0"); raise SystemExit
+try:
+    db = sqlite3.connect(path)
+    have = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    n = lambda t: db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] if t in have else 0
+    print(n("memories"), n("triplets"))
+except Exception:
+    print("0 0")
+PY
+}
+
+read -r m0 t0 <<< "$(counts)"
+started=$(date -Is)
+
+( cd "$REPO_ROOT" && uv run python -m pack_kit.learn "$PACK_DIR" "$@" "${OVERRIDE[@]}" )
+rc=$?
+
+# --list and --coreference change nothing and report for themselves.
+case " $* " in *" --list "*|*" --coreference "*) exit $rc ;; esac
+
+read -r m1 t1 <<< "$(counts)"
+dm=$((m1 - m0)); dt=$((t1 - t0))
+[ "$dm" -gt 0 ] || [ "$dt" -gt 0 ] && status="ok" || status="NO-CHANGE"
+printf '%s\t%s\t%s\t+%d memories\t+%d triplets\n' \
+    "$started" "${*:-all}" "$status" "$dm" "$dt" >> "$LOG"
+
+echo
+echo "────────────────────────────────────────────────────────"
+printf 'database: +%d memories, +%d triplets   (now %d / %d)\n' "$dm" "$dt" "$m1" "$t1"
+echo "memory  : $DB"
+echo "log     : $LOG"
+
+if [ "$dm" -eq 0 ] && [ "$dt" -eq 0 ]; then
+    echo
+    echo "⚠ The database did not grow." >&2
+    echo "  Either every page was already known — the fetchers skip unchanged" >&2
+    echo "  pages — or every write failed silently. Read the per-page lines" >&2
+    echo "  above; do not assume it landed." >&2
+    exit 1
+fi
+
+uv run --project "$REPO_ROOT" python - "$DB" <<'PY'
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+have = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+for table in ("memories", "triplets", "consolidations", "dead_letters"):
+    if table in have:
+        print(f"{table:16s} {db.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]}")
+if "dead_letters" in have:
+    n = db.execute("SELECT COUNT(*) FROM dead_letters").fetchone()[0]
+    if n:
+        print(f"\n{n} rejected triplet(s): the ontology did not cover them.")
+        print("Inspect them before widening it — they are the signal it is too narrow.")
+PY
+
+exit $rc
