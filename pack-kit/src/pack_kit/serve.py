@@ -31,29 +31,9 @@ import sys
 import webbrowser
 from pathlib import Path
 
-import yaml
-
-from .learn import _memory_entry, _resolve_here
+from . import panels, panels_aom
 
 DEFAULT_PORT = 8888
-AOM_ENTRY = "always-on-memory-slapsci/src/always-on-memory-slapsci/agent.py"
-
-
-def _find_aom_entry(config: dict, here: Path) -> Path | None:
-    """Locate always-on-memory's server, starting from the wrapper the pack uses."""
-    try:
-        module_path, _ = _memory_entry(config, here)
-    except RuntimeError:
-        return None
-    # .../always-on-memory-slapsci/src/always-on-memory-slapsci/memory_tools.py
-    candidate = module_path.parent / "agent.py"
-    if candidate.exists():
-        return candidate
-    for parent in module_path.parents:
-        candidate = parent / AOM_ENTRY
-        if candidate.exists():
-            return candidate
-    return None
 
 
 def serve(
@@ -64,47 +44,34 @@ def serve(
     consolidate_every: int = 0,
 ) -> int:
     pack_dir = Path(pack_dir).resolve()
-    config_path = pack_dir / "config.yaml"
-    if not config_path.exists():
+    if not (pack_dir / "config.yaml").exists():
         print(f"No config.yaml in {pack_dir}", file=sys.stderr)
         return 2
 
-    config = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
-    _, env = _memory_entry(config, pack_dir)
-    entry = _find_aom_entry(config, pack_dir)
-    if entry is None:
+    resolved = panels_aom.resolve(pack_dir)
+    if resolved is None:
         print(
             "Could not locate always-on-memory's agent.py from this pack's memory "
             "tool. The pack must point at always-on-memory's own memory_tools.py.",
             file=sys.stderr,
         )
         return 1
+    _, env = resolved
+
+    # A maintainer at a terminal gets everything — that is what this command is
+    # for. The same launch under a restricted set is what the platform asks for,
+    # through the same provider: one definition of how to start this server,
+    # two callers, no chance of the web panel and the CLI diverging.
+    launch = panels_aom.launch(pack_dir, panels.MAINTAINER, port)
+    cmd = list(launch.argv)
+    if consolidate_every:
+        # Explicit override of the pack's own MEMORY_AUTO_CONSOLIDATE.
+        cmd += ["--consolidate-every", str(consolidate_every)]
 
     db = env.get("MEMORY_DB", "")
     ontology = env.get("MEMORY_ONTOLOGY", "")
-    if not Path(db).exists():
+    if db and not Path(db).exists():
         print(f"warning: {db} does not exist yet — the UI will open on an empty memory")
-
-    cmd = [
-        sys.executable, str(entry),
-        "--db", db,
-        "--port", str(port),
-        # A watch folder would ingest anything dropped into it. The maintainer
-        # injects through the UI, deliberately; `learn.sh` handles the bulk.
-        "--watch", str(pack_dir / "knowledge"),
-        # 0 disables the background cycle: consolidation is explicit here, as it
-        # is everywhere else in this pack (MEMORY_AUTO_CONSOLIDATE=false).
-        "--consolidate-every", str(consolidate_every),
-    ]
-    for flag, key in (
-        ("--ontology", "MEMORY_ONTOLOGY"),
-        ("--provider", "MEMORY_PROVIDER"),
-        ("--model", "MEMORY_MODEL"),
-        ("--triplet-mode", "MEMORY_TRIPLET_MODE"),
-        ("--extraction-passes", "MEMORY_EXTRACTION_PASSES"),
-    ):
-        if env.get(key):
-            cmd += [flag, env[key]]
 
     print(f"pack     : {pack_dir.name}")
     print(f"memory   : {db}")
@@ -119,7 +86,7 @@ def serve(
             pass
 
     try:
-        return subprocess.call(cmd, env={**os.environ, **env})
+        return subprocess.call(cmd, env={**os.environ, **launch.env})
     except KeyboardInterrupt:
         return 0
 

@@ -10,6 +10,7 @@ from platform_backend.auth import AuthenticatedUser, get_auth_backend, require_u
 from platform_backend.catalog import router as catalog_router
 from platform_backend.chat import router as chat_router
 from platform_backend.config import Settings, get_settings
+from platform_backend.panels import router as panels_router, shutdown_all as shutdown_panels
 from platform_backend.sessions import router as sessions_router
 from platform_backend.tools import load_toolset
 from platform_backend.workspace import router as workspace_router, sidecars_router
@@ -19,6 +20,10 @@ from platform_backend.workspace import router as workspace_router, sidecars_rout
 async def _lifespan(app: FastAPI):
     await load_toolset()
     yield
+    # Les panneaux sont des sous-processus : sans ça, un rechargement du backend
+    # laisse un serveur de mémoire par pack ouvert, sur un port qu'il faudra
+    # retrouver à la main.
+    await shutdown_panels()
 
 
 def create_app() -> FastAPI:
@@ -54,6 +59,7 @@ def create_app() -> FastAPI:
     app.include_router(sessions_router)
     app.include_router(workspace_router)
     app.include_router(sidecars_router)
+    app.include_router(panels_router)          # /packs + les panneaux des kits
     return app
 
 

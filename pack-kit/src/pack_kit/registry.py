@@ -29,9 +29,53 @@ import yaml
 CONFIG_NAME = "config.yaml"
 DEFAULT_PACKS_ROOT_ENV = "PACK_KIT_PACKS_ROOT"
 
+#: Builtin groups a user-facing pack may not declare. Everything reached through
+#: ``use_pack`` is by definition a user surface, and the guarantee those packs
+#: are written to keep is that a conversation cannot reach the network or the
+#: scraper. Until now that held because the files happened to say so, and
+#: nothing checked.
+#:
+#: These four and no others, because these four are the ones that **leave the
+#: sandbox**. Writing files is not among them: ``_validate_path`` confines every
+#: builtin file tool to the agent's own compartment, and a pack producing a file
+#: the next pack reads is the whole point of that compartment. ``web`` reaches
+#: the network, ``external`` reads outside the root, and the two shell groups
+#: run commands whose ``cwd`` is the sandbox but whose reach is not.
+#:
+#: Checking here rather than trusting the file matters for a reason that has
+#: little to do with users. ``use_pack`` is called by a **model**, on a config
+#: that lives on disk beside a workspace the same agent can write into. An agent
+#: acting on injected content that appends ``builtin: [web]`` to a pack config
+#: and then attaches it has widened its own capabilities without anyone deciding
+#: anything. This turns that into an attach that fails.
+FORBIDDEN_BUILTIN_GROUPS = frozenset({"web", "external", "shell", "shell_background"})
+
+#: The tool names those groups expand to. A config may name a tool directly
+#: instead of its group — ``builtin: [fetch_url]`` grants the network just as
+#: ``builtin: [web]`` does — so checking group names alone would leave the
+#: shorter spelling open. Kept as a literal rather than imported from
+#: agent-slapsci: this must hold even where that import fails, and a name
+#: appearing here that no longer exists costs nothing.
+FORBIDDEN_BUILTIN_TOOLS = frozenset({
+    "fetch_url", "crawl_site",
+    "read_external_file", "list_external_directory",
+    "run_command",
+    "run_command_background", "read_process_output", "kill_process",
+    "list_processes",
+})
+
+#: What a pack sets in its ``pack:`` block to be exempt. Written down, in the
+#: file, reviewable in a diff and visible in ``list_packs`` — an exception
+#: someone chose, rather than one that happened.
+PRIVILEGED_SURFACE = "privileged"
+
 
 class PackNotFound(LookupError):
     """Raised when a pack is neither installed nor fetchable."""
+
+
+class PackRefused(PermissionError):
+    """Raised when a pack declares more than a user surface may hold."""
 
 
 @dataclass
@@ -48,10 +92,32 @@ class Pack:
     #: What the publisher offers as an LLM, if anything. Used only as a fallback
     #: — the user's own choice comes first. See :mod:`pack_kit.llm_policy`.
     provides_llm: dict[str, Any] = field(default_factory=dict)
+    #: ``"user"`` by default; ``"privileged"`` waives the builtin-group check.
+    surface: str = "user"
+    #: Forbidden groups this pack's ``config.yaml`` actually declares. Computed
+    #: at read time so the refusal can name them instead of saying "something".
+    declared_forbidden: tuple[str, ...] = ()
 
     @property
     def container_digest(self) -> str:
         return str(self.container.get("digest", ""))
+
+    def refusal(self) -> str | None:
+        """Why this pack may not be attached to a conversation, or ``None``.
+
+        A string rather than a bool: whoever is refused — a model, most often —
+        can only report honestly if it is told what was wrong.
+        """
+        if self.surface == PRIVILEGED_SURFACE or not self.declared_forbidden:
+            return None
+        groups = ", ".join(self.declared_forbidden)
+        return (
+            f"pack '{self.name}' declares the builtin group(s) [{groups}] in "
+            f"{CONFIG_NAME}, which a pack reached from a conversation may not "
+            f"hold. Maintainer-only powers belong in config_admin.yaml. If this "
+            f"pack genuinely needs them, its pack: block must say "
+            f"surface: {PRIVILEGED_SURFACE} — deliberately, and in writing."
+        )
 
     def matches(self, wanted: str) -> bool:
         """Whether *wanted* names this pack — by name, directory or alias."""
@@ -69,6 +135,7 @@ class Pack:
             "config": str(self.config_path),
             "container_digest": self.container_digest,
             "offers_llm": bool(self.provides_llm),
+            "surface": self.surface,
         }
 
 
@@ -126,6 +193,28 @@ def _entry_agent_description(config: dict[str, Any], pack_dir: Path) -> str:
     return _first_paragraph(cfg.get("system_prompt", ""))
 
 
+def _declared_forbidden(config: dict[str, Any]) -> tuple[str, ...]:
+    """Which sandbox-leaving builtins this config asks for, across every agent.
+
+    Every agent, not only the entry one: a pack's lead can delegate internally,
+    and a sub-agent holding ``web`` grants the network to whoever can reach the
+    lead. ``builtin:`` is normalised because agent-slapsci accepts a bare string
+    there as well as a list.
+    """
+    found: set[str] = set()
+    for agent_cfg in (config.get("agents") or {}).values():
+        spec = ((agent_cfg or {}).get("tools") or {}).get("builtin")
+        if spec is None:
+            continue
+        if isinstance(spec, str):
+            spec = [spec]
+        for item in spec:
+            name = str(item).strip()
+            if name in FORBIDDEN_BUILTIN_GROUPS or name in FORBIDDEN_BUILTIN_TOOLS:
+                found.add(name)
+    return tuple(sorted(found))
+
+
 def _read_pack(pack_dir: Path) -> Pack:
     config_path = (pack_dir / CONFIG_NAME).resolve()
     if not config_path.exists():
@@ -143,6 +232,8 @@ def _read_pack(pack_dir: Path) -> Pack:
         aliases=list(block.get("aliases") or []),
         container=block.get("container") or {},
         provides_llm=block.get("provides_llm") or {},
+        surface=str(block.get("surface", "user")),
+        declared_forbidden=_declared_forbidden(config),
     )
 
 

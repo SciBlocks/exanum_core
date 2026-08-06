@@ -4,6 +4,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from pack_kit import containers, registry
 from platform_backend.auth import AuthenticatedUser, require_user
 from platform_backend.config import Settings, get_settings
 
@@ -42,6 +43,12 @@ class SidecarInfo(BaseModel):
 
 class StartSidecarBody(BaseModel):
     name: str
+    #: Nom du pack dont il faut lancer le conteneur. Quand il est donné, le
+    #: backend lit `container:` dans le config.yaml du pack et transporte la
+    #: spec au runner ; `name` est alors dérivé du pack et ce qu'on envoie est
+    #: le digest mesuré, pas un tag. Absent, on résout dans le catalogue
+    #: d'environnements génériques du runner comme avant.
+    pack: str | None = None
 
 
 class RunJobBody(BaseModel):
@@ -69,6 +76,45 @@ def _web_url(settings: Settings, session_id: str, sidecar_name: str) -> str:
     # Trailing slash matters — JupyterLab's base_url is set to this exact path.
     del settings  # kept for signature symmetry with _pty_url
     return f"/web/{session_id}/{sidecar_name}/"
+
+
+def _pack_container_spec(settings: Settings, pack_name: str) -> dict:
+    """La spec du conteneur d'un pack, dans la forme attendue par le runner.
+
+    Traduite ici et pas dans pack-kit : pack-kit rend sa propre structure et
+    ignore tout de docker-ctrl, ce qui lui permet de servir un CLI ou un carnet
+    aussi bien que cette plateforme. La traduction appartient à celui qui parle
+    aux deux.
+    """
+    pack = registry.find_installed(pack_name, settings.packs_root)
+    if pack is None:
+        raise HTTPException(404, f"pack inconnu : '{pack_name}'")
+    spec = containers.container_for(pack)
+    if spec is None:
+        raise HTTPException(
+            400,
+            f"le pack '{pack_name}' n'enveloppe aucun conteneur — il renseigne, "
+            f"il n'exécute pas",
+        )
+
+    capabilities: dict = {"terminal": {}}
+    if spec.web_port:
+        capabilities["web"] = {"port": spec.web_port}
+    return {
+        "name": spec.name,
+        "display_name": spec.display_name,
+        "image": spec.image,
+        "description": spec.description,
+        "runtime": spec.runtime,
+        # `image` : le .sif embarque son propre utilisateur et ses chemins ; le
+        # mode `host` est pour les images génériques où l'on veut l'UID courant.
+        "user_mode": "image",
+        "command": ["sleep", "infinity"],
+        "capabilities": capabilities,
+        # Ce qui fait tout l'intérêt d'avoir dédupliqué : le digest mesuré du
+        # pack cessait d'être décoratif et devient une vérification du .sif tiré.
+        "sif_sha256": spec.sif_sha256,
+    }
 
 
 def _sidecar_info(
@@ -161,13 +207,19 @@ async def start_sidecar(
     user: AuthenticatedUser = Depends(require_user),
     settings: Settings = Depends(get_settings),
 ) -> SidecarInfo:
+    payload: dict = {"user_id": user.user_id, "name": body.name}
+    if body.pack:
+        spec = _pack_container_spec(settings, body.pack)
+        payload["name"] = spec["name"]
+        payload["spec"] = spec
+
     # docker-ctrl returns immediately: apptainer .sif pulls happen in a
     # background thread and the handle starts as status="pulling". The
     # frontend polls GET /sidecars to observe the transition to "running".
     async with httpx.AsyncClient(timeout=30.0) as client:
         r = await client.post(
             f"{settings.agent_runner_url}/sessions/{session_id}/sidecars",
-            json={"user_id": user.user_id, "name": body.name},
+            json=payload,
         )
         if r.status_code >= 400:
             raise HTTPException(r.status_code, r.text)

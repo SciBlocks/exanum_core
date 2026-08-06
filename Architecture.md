@@ -136,6 +136,89 @@ repeat three things that already exist:
 What only the pack block carries: version, aliases, container digest, and the
 publisher's LLM offer if any.
 
+### The container, declared once
+
+The container was declared **three times**: in the pack's `container:` block, in
+the backend's `tools_config.yaml` (`apptainer.qe`), and in the runner's
+`sidecars.yaml` — the last two carrying `latest` where the pack carries a
+measured digest. Two of the three were copies of a fact, and neither was the
+identity.
+
+The pack won. `pack_kit.containers.container_for()` reads the block; the backend
+translates it and **carries the spec** to `POST /sessions/{id}/sidecars`, whose
+`spec:` field docker-ctrl accepts in place of a catalogue lookup. `sidecars.yaml`
+keeps only what belongs to nobody in particular — a shell, a Python, a
+JupyterLab. The runner still knows how to run a specialist; it no longer
+*declares* one.
+
+The line is worth stating, because "convert every sidecar into a pack" fails on
+it: a **specialist** container (QE, BigDFT) belongs to the pack that wraps it; a
+**generic environment** (alpine, python, jupyterlab) has no ontology, no memory
+and no prompt, and a pack around it would be an empty directory.
+
+One gain beyond tidiness: the measured digest was written, commented, and read by
+nobody. As `sif_sha256` it is now verified against the pulled `.sif`.
+
+`container: null` is an answer, not a gap — `hpc_infrastructure` reports on
+machines it does not run. That distinction is what the packs page renders: a pack
+with a container launches, the others are consulted.
+
+### A fifth surface: the panels
+
+Several libraries a pack is built from already ship a user interface.
+always-on-memory has a complete web UI over the graph — the database *and* the
+ontology, dead letters, merge arbitration. agent-slapsci renders its transcript
+from three files the desktop GUI and this platform both embed verbatim.
+
+So the platform **composes rather than authors**. Each library declares what it
+can show through the `pack_kit.panels` entry-point group; the host enumerates
+what is installed, asks each provider whether it recognises a pack, and builds
+the page from the answers. A kit arriving with a component nobody here has heard
+of brings its panel with it.
+
+**The pack declares nothing extra.** There is no `panels:` block: the provider
+infers what it needs from what `config.yaml` already says — always-on-memory's
+finds the database because a `native:` tool points at `memory_tools.py` with a
+`MEMORY_DB`, the same single declaration `learn.py` and `serve.py` read.
+
+Two transports, one descriptor: `kind: "process"` must be started and proxied,
+`kind: "assets"` is a directory the host serves. Forcing one abstraction over
+both would mean rewriting always-on-memory as an ASGI app for no gain. What is
+uniform is the descriptor; the host reads `kind` to know what to do with it.
+
+`Launch` carries an `argv` and an `env`, never a process — the provider says
+*how*, the host decides *when*, *whether*, and *for how long*. That split is what
+lets the same descriptor be executed by `subprocess.Popen` today and by
+docker-ctrl the day packs are installed on the user's own machine.
+
+### Capabilities: what a panel may do
+
+One vocabulary, six words — `read`, `ingest`, `curate`, `purge`, `configure`,
+`optimize` — declared in `pack_kit.panels` and implemented by
+`memory_agent.capabilities`. The host maps roles to capabilities **once**, and
+every panel of every kit obeys the same words. Without that, each library would
+invent its own dialect and no single place could say "this role sees this".
+
+> **A capability is not a display flag.** A route whose capability was not
+> granted is never registered.
+
+Anything weaker would be decoration: always-on-memory answers on
+`Access-Control-Allow-Origin: *` with no authentication, so a route that exists
+is a route anyone reaching the port can call, whatever the page chose to render.
+Measured on the HPC pack: 41 routes at full grant, **14** read-only, 23 under
+`ingest,curate`.
+
+Identity stays out of the library. It knows what a *server* may do, never who is
+asking; the platform starts one process per (user, pack, panel) with the matching
+grant. A different capability set is a different server, not the same one
+reconfigured — the routes were decided at startup.
+
+**Capabilities must gate more than routes.** The watch folder ingests anything
+dropped into it without passing through `/ingest`, and the consolidation loop
+rewrites memories without passing through `/consolidate`. A read-only server
+still doing either would be read-only in name only. Both background tasks are now
+gated on the same words.
+
 ### Which LLM serves a pack
 
 Three sources, ranked, and the ranking is not a preference:
@@ -447,7 +530,12 @@ before the frontend answers it would hang every write.
 | the learning pipeline | deterministic, per-page, with chunking and pack-supplied fetchers |
 | the maintainer UI | always-on-memory's own — 25 routes, graph, dead letters, pending merges |
 | the transcript renderer | agent-slapsci's, ported verbatim: 1 270 lines shared with the desktop GUI |
-| tests | 404 in agent-slapsci, 100 here, frontend typecheck clean |
+| capabilities | six words, gate at route registration **and** on background tasks; 41 routes full, 14 read-only, verified over HTTP |
+| the panel contract | `pack_kit.panels` + entry points; two consumers of one launch definition — `pack_kit.serve` and the platform |
+| the packs page | tabs rendered from the backend's descriptors, never written in the TSX; the head pack is filtered out |
+| the container, deduplicated | one declaration in the pack, spec carried to the runner, measured digest verified against the pulled `.sif` |
+| the attach-time invariant | `use_pack` refuses a pack declaring `web`/`external`/`shell`/`shell_background`, with a written `surface: privileged` exception |
+| tests | 404 in agent-slapsci, **124** here, frontend typecheck clean |
 
 ### Designed, owed
 
@@ -507,3 +595,50 @@ to signal it.
 
 **Verify the shape, not just the count.** 211 triplets looked like success. The
 audit showed 133 domain violations and 5 pivots where 121 were expected.
+
+**A restriction has to be enforced where it is relied upon, not where it is
+written.** The rule "a user's conversation cannot reach the scraper" was true
+because the files happened to say so, and nothing checked. It is now checked at
+the moment it is relied upon — `use_pack`, between `resolve()` and
+`attach_agent()`. The threat that makes this worth fifteen lines is not the user:
+`use_pack` is called by a **model**, on a config file living beside a workspace
+the same agent can write into. An agent acting on injected content that appends
+`builtin: [web]` and then attaches has widened its own capabilities with nobody
+deciding anything.
+
+**A user setting belongs to the session layer, not to a file.** Wanting one's own
+model on a pack looks like an argument for editing its `config.yaml`. It is the
+opposite: `llm_policy.resolve()` already takes the user's provider, model,
+endpoint and key from the environment and puts them **before** the pack's. The
+file only moves when the kit itself changes — prompts, ontology, declared tools —
+which is an authoring gesture, rarer, and deserving its own path.
+
+**Confinement is real, and it stops at the tools that use it.**
+`tools/_sandbox.py:_validate_path` resolves before comparing, so `..` and
+absolute paths both fail, and `_root` is bound per agent rather than read from
+the environment — which is what makes a pack's compartment a boundary and not a
+filing convention. Three deliberate ways out: `external` reads anywhere
+(read-only), `_validate_read_path` widens reads to this project's spill
+directory, and `run_command` sets `cwd` — which is not a jail. Native tools from
+the catalogue pass through none of it: they are ordinary Python in the process.
+
+**Removing an element from the DOM makes every read of it optional.** Gating the
+maintainer UI by deleting controls broke the graph: `graphUrl()` read the
+ontology-override input unconditionally, got `null`, threw, and `loadGraph()`
+died before assigning `src` — the iframe stayed on `about:blank` and the graph
+simply never appeared. Removal is still right; a greyed-out control invites a
+support question whose answer is "the route does not exist". But it makes every
+`getElementById` on a gated element a possible `null`.
+
+**A generated page can depend on the network without saying so.** pyvis defaults
+to `cdn_resources="local"`, which emits a relative `<script src="lib/bindings/
+utils.js">` beside a file we read and delete — a reference that could never
+resolve — plus vis-network from cdnjs. `in_line` embeds it. On a closed network
+the failure is not a clean error: each request hangs to its timeout, and a graph
+that takes twenty seconds reads as broken.
+
+**`position: absolute` needs a positioned ancestor, and the viewport is one.**
+`.terminal-host` and `.web-pane-iframe` are `inset: 0`. In the Terminal tab their
+ancestor is positioned; in a new dock it was not, so they anchored to the initial
+containing block and covered the whole screen. The symptom looked like a layout
+bug in the new component; the cause was a missing `position: relative` in it.

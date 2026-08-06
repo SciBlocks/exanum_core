@@ -8,7 +8,7 @@ import { WebPane } from "./WebPane";
 
 type TargetId = string;
 
-type PtyTarget = {
+export type PtyTarget = {
   id: TargetId;
   kind: "pty";
   label: string;
@@ -306,7 +306,7 @@ function NativePane({
   );
 }
 
-function PtyPane({ target, visible }: { target: PtyTarget; visible: boolean }) {
+export function PtyPane({ target, visible }: { target: PtyTarget; visible: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<XTerm | null>(null);
   const fitRef = useRef<FitAddon | null>(null);

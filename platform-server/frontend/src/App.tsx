@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { Chat } from "./components/Chat";
 import { Terminal } from "./components/Terminal";
 import { Workspace } from "./components/Workspace";
-import { SidecarBar } from "./components/SidecarBar";
+import { Packs } from "./components/Packs";
+import { DockedContainer } from "./components/DockedContainer";
 import { apiFetch } from "./auth";
 import { SessionProvider } from "./session";
 
-type TabId = "chat" | "terminal" | "workspace";
+type TabId = "chat" | "packs" | "terminal" | "workspace";
 type Health = "unknown" | "online" | "offline";
 
 type Me = { user_id: string; name: string | null; email: string | null };
@@ -21,6 +22,11 @@ export function App() {
 
 function Shell() {
   const [tab, setTab] = useState<TabId>("chat");
+  // Le conteneur lancé depuis la page d'un pack s'amarre sous le chat. Un seul
+  // à la fois, délibérément : c'est l'outil de la conversation en cours, pas une
+  // collection à gérer. Pour plusieurs environnements côte à côte, l'onglet
+  // Terminal existe toujours.
+  const [docked, setDocked] = useState<string | null>(null);
   const [health, setHealth] = useState<Health>("unknown");
   const [me, setMe] = useState<Me | null>(null);
 
@@ -99,6 +105,11 @@ function Shell() {
           <NavBtn id="chat" tab={tab} setTab={setTab} label="Chat">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
           </NavBtn>
+          <NavBtn id="packs" tab={tab} setTab={setTab} label="Packs">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+            <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+            <line x1="12" y1="22.08" x2="12" y2="12" />
+          </NavBtn>
           <NavBtn id="terminal" tab={tab} setTab={setTab} label="Terminal">
             <polyline points="4 17 10 11 4 5" />
             <line x1="12" y1="19" x2="20" y2="19" />
@@ -142,14 +153,26 @@ function Shell() {
             <span className="nav-badge">soon</span>
           </button>
 
-          <div className="sidebar-footer">
-            <SidecarBar />
-          </div>
         </nav>
 
         <main className="content">
           <div style={{ display: tab === "chat" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
-            <Chat />
+            {/* Le chat prend ce qui reste : c'est le dock qui porte sa hauteur,
+                pour que la poignée de redimensionnement ait un seul maître. */}
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minHeight: 0 }}>
+              <Chat />
+            </div>
+            {docked && (
+              <DockedContainer sidecarName={docked} onClose={() => setDocked(null)} />
+            )}
+          </div>
+          <div style={{ display: tab === "packs" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
+            <Packs
+              onLaunched={(name) => {
+                setDocked(name);
+                setTab("chat");
+              }}
+            />
           </div>
           <div style={{ display: tab === "terminal" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
             <Terminal />

@@ -36,6 +36,11 @@ class SessionResponse(BaseModel):
 class StartSidecarRequest(BaseModel):
     user_id: str
     name: str
+    #: Spec portée par l'appelant, pour un conteneur qui n'appartient pas au
+    #: catalogue de ce runner : celui d'un pack, dont l'identité (image, digest
+    #: mesuré, version du code) est déclarée dans le pack lui-même. Absente, le
+    #: nom est résolu dans `sidecars.yaml` comme avant.
+    spec: SidecarSpec | None = None
 
 
 class SidecarResponse(BaseModel):
@@ -169,7 +174,7 @@ def create_app() -> FastAPI:
         req: StartSidecarRequest,
         sidecars: SidecarManager = Depends(_sidecar_manager),
     ) -> SidecarResponse:
-        handle = sidecars.start(req.user_id, session_id, req.name)
+        handle = sidecars.start(req.user_id, session_id, req.name, spec=req.spec)
         return _to_response(handle)
 
     @app.delete("/sessions/{session_id}/sidecars/{name}")

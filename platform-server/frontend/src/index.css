@@ -1332,3 +1332,316 @@ button { font: inherit; }
   .panel-title { padding: 16px 20px 10px; }
   .chat-scroll, .chat-composer, .terminal-panel { padding-left: 16px; padding-right: 16px; }
 }
+
+/* ── Page Packs ──────────────────────────────────────────────────────────
+   Un pack est l'unité du système : un code, une infrastructure, un métier.
+   La page le montre comme tel, et ses onglets sont rendus depuis ce que le
+   backend découvre — voir components/Packs.tsx. */
+
+.packs-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: 24px 28px;
+  gap: 18px;
+}
+
+.packs-empty {
+  padding: 28px;
+  color: var(--text-dim);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.packs-empty code { font-family: var(--font-mono); font-size: 13px; }
+
+.packs-head h2 { font-size: 18px; font-weight: 600; margin-bottom: 6px; }
+.packs-head p {
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.6;
+  max-width: 62ch;
+}
+
+.pack-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.pack-card {
+  text-align: left;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.pack-card:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow);
+  transform: translateY(-1px);
+}
+
+.pack-card-head { display: flex; align-items: baseline; gap: 8px; }
+.pack-card-name {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+}
+.pack-card-version {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.pack-card-desc {
+  color: var(--text-dim);
+  font-size: 12.5px;
+  line-height: 1.55;
+  /* Les descriptions viennent du premier paragraphe du prompt de l'agent :
+     leur longueur n'est pas maîtrisée ici, donc on la borne. */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pack-card-foot { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+
+.pack-chip, .pack-alias {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border2);
+}
+.pack-chip { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pack-alias { background: var(--bg3); color: var(--text-faint); }
+
+/* ── Détail ─────────────────────────────────────────────────────────── */
+
+.pack-detail { padding-bottom: 0; }
+
+.pack-detail-head { display: flex; align-items: center; gap: 12px; }
+.pack-detail-head h2 { font-family: var(--font-mono); font-size: 17px; font-weight: 600; }
+
+.pack-back {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-dim);
+  background: var(--bg3);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.pack-back:hover { color: var(--text); border-color: var(--accent); }
+
+.pack-caps {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 4px;
+  border: 1px solid var(--border2);
+}
+/* Ce que l'utilisateur peut faire est écrit, pas deviné : un panneau en
+   lecture seule l'est parce que les routes d'écriture n'existent pas dans le
+   processus, et il vaut mieux le dire que le laisser découvrir. */
+.pack-caps.ro { background: var(--bg3); color: var(--text-dim); }
+.pack-caps.rw { background: rgba(217,119,6,0.12); border-color: var(--amber); color: var(--amber); }
+
+.pack-detail-desc {
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.6;
+  max-width: 78ch;
+}
+
+.pack-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pack-tab {
+  font-size: 13px;
+  padding: 8px 14px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pack-tab:hover:not(:disabled) { color: var(--text); }
+.pack-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.pack-tab:disabled { color: var(--text-faint); cursor: default; }
+
+.pack-tab-soon {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--bg3);
+  color: var(--text-faint);
+}
+
+.panel-frame {
+  flex: 1;
+  min-height: 520px;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg2);
+}
+
+.panel-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 22px;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.panel-status.failed { flex-direction: column; align-items: flex-start; }
+.panel-status pre {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--red);
+  white-space: pre-wrap;
+  max-width: 80ch;
+}
+
+.panel-spinner {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--border2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: panel-spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes panel-spin { to { transform: rotate(360deg); } }
+
+/* ── Conteneur d'un pack ─────────────────────────────────────────────── */
+
+.pack-chip.container { background: var(--amber); border-color: var(--amber); }
+
+.pack-launch {
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 6px 13px;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+.pack-launch:hover:not(:disabled) { background: var(--accent2); border-color: var(--accent2); }
+.pack-launch:disabled { opacity: 0.55; cursor: default; }
+
+.pack-container-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+.pack-container-line code { color: var(--text); }
+.pack-container-label {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--bg3);
+  border: 1px solid var(--border2);
+}
+.pack-digest { color: var(--green); }
+
+/* ── Conteneur amarré sous le chat ───────────────────────────────────── */
+/* Sous le chat et non dans un onglet : c'est l'outil de la conversation en
+   cours. Voir components/DockedContainer.tsx. */
+
+.docked-container {
+  display: flex;
+  flex-direction: column;
+  /* Hauteur pilotée en pixels par le composant (poignée + bascule), donc pas de
+     flex-grow : le chat prend ce qui reste. Une base en pourcentage se serait
+     battue avec le glissé à chaque re-rendu. */
+  flex: 0 0 auto;
+  position: relative;
+  border-top: 1px solid var(--border2);
+  background: var(--bg2);
+  overflow: hidden;
+}
+
+.docked-resize {
+  height: 5px;
+  margin-top: -3px;
+  cursor: ns-resize;
+  background: transparent;
+  flex-shrink: 0;
+  z-index: 2;
+}
+.docked-resize:hover { background: var(--accent); }
+
+.docked-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+
+.docked-name { color: var(--text); font-weight: 500; }
+.docked-image { color: var(--text-faint); }
+
+.docked-state { padding: 1px 7px; border-radius: 3px; }
+.docked-state.running { background: rgba(5,150,105,0.12); color: var(--green); }
+.docked-state.pulling { background: rgba(217,119,6,0.12); color: var(--amber); }
+
+.docked-btn {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 4px;
+  border: 1px solid var(--border2);
+  background: var(--bg2);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.docked-btn:hover { color: var(--text); border-color: var(--accent); }
+
+/* `position: relative` n'est pas décoratif : .terminal-host et
+   .web-pane-iframe sont en `position:absolute; inset:0`. Sans ancêtre
+   positionné ici, ils se calaient sur le bloc conteneur initial — c'est-à-dire
+   qu'ils recouvraient l'écran entier au lieu de rester dans le dock. */
+.docked-body {
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+.docked-waiting {
+  padding: 20px;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  line-height: 1.6;
+}

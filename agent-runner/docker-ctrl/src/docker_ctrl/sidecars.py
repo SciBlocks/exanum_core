@@ -189,10 +189,28 @@ class SidecarManager:
         user_id: str,
         session_id: str,
         name: str,
+        spec: SidecarSpec | None = None,
     ) -> SidecarHandle:
-        spec = next((s for s in self._catalog if s.name == name), None)
+        """Start *name*, either from this runner's catalog or from a carried spec.
+
+        Two sources, deliberately. ``sidecars.yaml`` holds the generic
+        environments — a shell, a Python, a JupyterLab — which belong to the
+        platform and know nothing about any particular code. A *specialist*
+        container belongs to the pack that wraps it, and its identity lives in
+        that pack's own ``container:`` block: image, measured digest, code
+        version. Declaring it here as well would be a second copy of a fact that
+        already exists, with a mutable tag where the pack has a digest.
+
+        So the caller may carry the spec instead of naming one. This runner is
+        the user's own machine under the BYOC model, and running the image its
+        own backend points at is what it is there for.
+        """
+        if spec is None:
+            spec = next((s for s in self._catalog if s.name == name), None)
         if spec is None:
             raise HTTPException(404, f"sidecar '{name}' not in catalog")
+        if spec.name != name:
+            raise HTTPException(400, f"carried spec names '{spec.name}', not '{name}'")
 
         if spec.runtime == "apptainer":
             return self._start_apptainer(user_id, session_id, spec)

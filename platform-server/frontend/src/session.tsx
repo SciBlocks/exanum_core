@@ -40,6 +40,10 @@ type Ctx = {
   sidecars: Sidecar[];
   catalog: SidecarSpec[];
   startSidecar: (name: string) => Promise<void>;
+  /** Lance le conteneur d'un pack. Le nom du sidecar est dérivé du pack côté
+   *  backend, à partir du bloc `container:` de son config.yaml — le front n'a
+   *  pas à connaître d'image ni de digest. */
+  startPackContainer: (pack: string) => Promise<string>;
   stopSidecar: (name: string) => Promise<void>;
   detachTerminal: (sidecarName: string | null) => Promise<{ emulator: string }>;
   launchNative: (sidecarName: string) => Promise<void>;
@@ -78,6 +82,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       });
       if (!r.ok) throw new Error(await r.text());
       await refreshSidecars();
+    },
+    [session, refreshSidecars],
+  );
+
+  const startPackContainer = useCallback(
+    async (pack: string) => {
+      if (!session) throw new Error("no session");
+      const r = await apiFetch(`/sessions/${session.session_id}/sidecars`, {
+        method: "POST",
+        // `name` est renseigné par le backend depuis la spec du pack ; on
+        // l'envoie quand même pour que le corps reste valide côté modèle.
+        body: JSON.stringify({ name: `pack-${pack}`, pack }),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      const info = await r.json();
+      await refreshSidecars();
+      return info.sidecar_name as string;
     },
     [session, refreshSidecars],
   );
@@ -178,6 +199,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         sidecars,
         catalog,
         startSidecar,
+        startPackContainer,
         stopSidecar,
         detachTerminal,
         launchNative,

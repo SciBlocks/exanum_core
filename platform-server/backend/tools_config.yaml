@@ -154,45 +154,18 @@ catalog:
       MEMORY_PROVIDER: "anthropic"
       MEMORY_MODEL: "claude-haiku-4-5"
 
-  - id: "memory.qe_usage"
-    kind: "memory"
-    origin: "linked_to_apptainer"
-    linked_apptainer: "apptainer.qe"   # back-link vers l'entrée apptainer
-    category: "ecosystem"
-    display_name: "Quantum ESPRESSO — usage et paramètres"
-    icon: "⚛️"
-    description: "Memory-pack QE : pseudopotentiels, paramètres typiques, erreurs connues et correctifs. Vraiment utile uniquement si l'apptainer QE est installé."
-    default_enabled: false
-    requires_role: null
-    module: "memory_tools.always_on_memory"
-    expose_as: "query_qe_usage"
-    config_schema:
-      api_keys: []
-      options: []
-    functions:
-      - name: "query_memory"
-        default_enabled: true
-        description: "Interroge le memory-pack QE pour paramètres d'input, erreurs, recettes."
-    env:
-      MEMORY_DB: "{here}/memory-packs/qe/qe_usage.db"
-      MEMORY_ONTOLOGY: "{here}/memory-packs/qe/qe_ontology.ttl"
-      MEMORY_PROVIDER: "anthropic"
-      MEMORY_MODEL: "claude-haiku-4-5"
-
-  # ── Apptainers (kind: apptainer) ──────────────────────────────────────
-  # Ces entrées NE SONT PAS des tools LLM. Le toggle déclenche un install via
-  # docker-ctrl (apptainer pull). Au MVP : install local. À terme : install distant
-  # via le même ApptainerExecutor (interface abstraite côté backend).
-  # `sidecar_name` fait le pont avec sidecars.yaml côté docker-ctrl.
-
-  - id: "apptainer.qe"
-    kind: "apptainer"
-    category: "compute"
-    display_name: "Quantum ESPRESSO (apptainer)"
-    icon: "⚛️"
-    description: "Code de structure électronique DFT plane-wave. Image Diamond ORAS signée."
-    default_enabled: false
-    requires_role: null
-    sidecar_name: "qe"
-    has_memory_pack: true
-    memory_id: "memory.qe_usage"
+  # ── Quantum ESPRESSO n'est plus ici ───────────────────────────────────
+  #
+  # Il y avait à cet endroit deux entrées, `memory.qe_usage` et `apptainer.qe`,
+  # qui se pointaient l'une l'autre : la mémoire QE et le conteneur QE. Les deux
+  # sont maintenant dans `packs/quantum_espresso/`, qui est leur seule source —
+  # `memory/qe.db` sous son ontologie, et le bloc `container:` avec un digest
+  # mesuré là où ces entrées portaient un tag `latest`.
+  #
+  # La mémoire ne perdait rien à partir : toute entrée `kind: memory` déclarant
+  # un `expose_as` est écartée à la composition de session — un alias ne peut
+  # pas s'exprimer dans un bloc `native:`, et un pack le fait naturellement
+  # sous `delegate_to_<pack>`. Voir agent_session.py, la liste `skipped`.
+  # `memory.diamond` et `memory.hpc_centers` sont dans ce cas et restent ici
+  # pour l'instant : la seconde est supersédée par `packs/hpc_infrastructure/`,
+  # la première attend son pack.

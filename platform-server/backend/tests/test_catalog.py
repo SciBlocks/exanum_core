@@ -71,9 +71,21 @@ def test_catalog_returns_visible_entries() -> None:
     ids = [e["id"] for e in body["entries"]]
     # OPTIMADE est default_enabled & sans role → visible pour devuser (numerician).
     assert "materials.optimade" in ids
-    # Présence des entrées memory et apptainer aussi (non gated).
     assert "memory.diamond" in ids
-    assert "apptainer.qe" in ids
+
+
+def test_catalog_no_longer_declares_pack_containers() -> None:
+    """Le conteneur d'un pack n'a pas de seconde déclaration ici.
+
+    `apptainer.qe` et `memory.qe_usage` vivaient dans ce catalogue en doublon de
+    packs/quantum_espresso/config.yaml, avec un tag `latest` là où le pack porte
+    un digest mesuré. Ce test tient la porte fermée : c'est le genre d'entrée
+    qu'on rajoute sans y penser parce que c'est le fichier où l'on est déjà.
+    """
+    client = _client()
+    ids = {e["id"] for e in client.get("/tools/catalog", headers=_auth_header(client)).json()["entries"]}
+    assert "apptainer.qe" not in ids
+    assert "memory.qe_usage" not in ids
 
 
 def test_catalog_requires_auth() -> None:

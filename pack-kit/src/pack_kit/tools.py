@@ -132,6 +132,27 @@ async def use_pack(name: str) -> str:
             ensure_ascii=False,
         )
 
+    # Read from disk on every call, deliberately: `registry.resolve` re-reads the
+    # config each time, so a file edited mid-session is judged as it stands now
+    # rather than as it stood when the process started. That is the whole value
+    # of checking here — the danger is precisely a config that changed.
+    refusal = pack.refusal()
+    if refusal is not None:
+        return json.dumps(
+            {
+                "status": "refused",
+                "pack": pack.name,
+                "reason": refusal,
+                "message": (
+                    "The pack was found but was not connected, and nothing was "
+                    "attached. This is a property of the pack's configuration, "
+                    "not of the request: retrying will refuse identically. Say "
+                    "so plainly and carry on without it."
+                ),
+            },
+            ensure_ascii=False,
+        )
+
     choice = llm_policy.resolve(
         _user_preference(), pack.provides_llm, accept_pack_llm=_accept_pack_llm()
     )

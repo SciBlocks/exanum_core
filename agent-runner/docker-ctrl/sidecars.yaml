@@ -66,13 +66,18 @@ sidecars:
     capabilities:
       terminal: {}
 
-  - name: qe
-    display_name: "Quantum ESPRESSO"
-    runtime: apptainer
-    image: oras://gricad-registry.univ-grenoble-alpes.fr/diamond/apptainer/apptainer-singularity-projects/quantum-espresso.sif:latest
-    description: "Image Apptainer Diamond (pw.x, pp.x, …) — pull auto au premier lancement"
-    capabilities:
-      terminal: {}
+  # Quantum ESPRESSO ne figure plus ici. Ce catalogue est celui des
+  # environnements GÉNÉRIQUES — un shell, un Python, un JupyterLab — qui
+  # appartiennent à la plateforme et ne connaissent aucun code en particulier.
+  #
+  # Le conteneur d'un SPÉCIALISTE appartient au pack qui l'enveloppe : son
+  # identité (image, digest mesuré, version du code) est déclarée dans le bloc
+  # `container:` de packs/<nom>/config.yaml, et le backend la transporte à
+  # `POST /sessions/{id}/sidecars` dans le champ `spec`. Le redéclarer ici
+  # ferait une seconde copie, avec un tag `latest` mutable là où le pack porte
+  # un digest vérifiable.
+  #
+  # `bigdft` ci-dessus reste un placeholder en attendant son pack.
 
   - name: jupyterlab
     display_name: "JupyterLab (scipy)"

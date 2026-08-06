@@ -26,6 +26,12 @@ dependencies = [
 # server. The web platform is one consumer; a CLI or a notebook must be able to
 # be another without dragging a web stack in.
 
+# Kit panels. The host enumerates this GROUP, not this distribution — a library
+# shipping its own panel publishes the same group from its own pyproject and is
+# discovered without a line changing here. See pack_kit/panels.py.
+[project.entry-points."pack_kit.panels"]
+memory = "pack_kit.panels_aom"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

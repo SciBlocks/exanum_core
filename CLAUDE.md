@@ -52,9 +52,26 @@ README is the reference.
 | `config_admin.yaml` | maintainer | web, ingestion, purge — exploration |
 | `learn.sh` | maintainer | bulk ingestion, deterministic (symlink, never a copy) |
 | `python -m pack_kit.serve <pack>` | maintainer | inspect the graph, arbitrate merges, inject |
+| the **Packs** page | both | the panels each library declares, under the capabilities the role grants |
 
 `use_pack` loads **only `config.yaml`**. A user's conversation cannot reach the
-scraper — structurally, not by policy.
+scraper — structurally, not by policy, and now checked at the attach: a pack
+declaring `web`, `external`, `shell` or `shell_background` is refused unless its
+`pack:` block says `surface: privileged` in writing. Those four and no others —
+they are the ones that leave the sandbox; writing files does not, being confined
+by `_validate_path`.
+
+**The panels are discovered, never listed.** Each library publishes a provider on
+the `pack_kit.panels` entry-point group; the backend enumerates the group and the
+frontend renders tabs from the response. A kit with a new component grows a tab
+without a line of TSX changing — that is the whole point of the contract, and the
+one rule not to break when editing `components/Packs.tsx`.
+
+**A pack's container is declared once**, in its `container:` block. The backend
+carries the spec to docker-ctrl (`spec:` on `POST /sessions/{id}/sidecars`);
+`sidecars.yaml` keeps only the generic environments. A *specialist* container
+belongs to its pack, a *generic* one (alpine, python, jupyterlab) belongs to
+nobody and gets no pack — it would have no ontology, no memory, no prompt.
 
 **One file per pack.** The `pack:` block lives at the top of `config.yaml`;
 agent-slapsci ignores keys it does not know. There is no `pack.yaml`: the
@@ -111,6 +128,43 @@ wins; the catalogue function is dropped and reported in `tools_skipped`.
 unrelated work does not bleed together. It sees your task and nothing else, so
 every task must be self-contained.
 
+**A capability that only hides a button is decoration.** always-on-memory answers
+on `Access-Control-Allow-Origin: *` with no authentication, so a route that
+exists is callable by anyone reaching the port. `memory_agent/capabilities.py`
+gates at **route registration** — a read-only server has no `/clear` to call.
+And gate the background tasks with it: the watch folder ingests without going
+through `/ingest`, the consolidation loop rewrites without going through
+`/consolidate`. Both are now conditioned on the same words. Watch for
+`asyncio.gather()` on the resulting empty list — it returns at once and takes the
+`finally` straight to `runner.cleanup()`.
+
+**Gating a control by removing it makes every read of it optional.** The
+maintainer UI deletes `[data-capability]` elements the server did not grant.
+`graphUrl()` still read the ontology-override input, got `null`, threw, and
+`loadGraph()` died before assigning `src`: the graph never appeared, with no
+visible error. Removal stays the right call — a greyed-out "Clear All" invites a
+question whose answer is "that route does not exist in this process" — but every
+`getElementById` on a gated element must tolerate `null`.
+
+**pyvis fetches from the network unless told otherwise.** Its default
+`cdn_resources="local"` emits a relative `<script src="lib/bindings/utils.js">`
+beside a file `render_net` reads and then deletes, plus vis-network from cdnjs.
+Use `in_line`. On a closed network the failure is not an error but a hang: each
+request waits out its timeout, and a graph that takes twenty seconds reads as
+broken.
+
+**`position: absolute; inset: 0` anchors to the viewport when nothing else is
+positioned.** `.terminal-host` and `.web-pane-iframe` rely on `.terminal-hosts`
+being `position: relative`. Dropped into a new container without one, they
+covered the entire screen — which looks like a bug in the new component and is a
+missing line in it.
+
+**Tool `workdir` is a boundary for builtins, a `cwd` for the shell, and nothing
+at all for native tools.** `tools/_sandbox.py:_validate_path` resolves before
+comparing and is bound per agent, so a pack's compartment genuinely holds.
+`run_command` only sets `cwd`. Catalogue `native:` entries are ordinary Python in
+the process and pass through none of it.
+
 **slapsci records only the user input and the final text.** The `tool_result`
 blocks go with the turn — so a delegation's answer used to vanish, and the
 assistant appeared to forget mid-conversation. `make_delegate_tool(caller=…)`
@@ -134,6 +188,9 @@ packs/
   quantum_espresso/     code specialist — memory built from INPUT_PW.html
   hpc_infrastructure/   infrastructure specialist — memory inherited, already full
 pack-kit/               registry, learn pipeline, maintainer UI, LLM policy
+  panels.py             the panel contract + the capability vocabulary
+  panels_aom.py         the first provider; entry point `pack_kit.panels`
+  containers.py         a pack's container spec, read from its `container:` block
 ontologies/             core schemas, UNINSTANTIATED — a design spec, not yet wired
 platform-server/        backend (FastAPI) + frontend (React)
 agent-runner/           docker-ctrl + gateway-node, the BYOC side
@@ -148,7 +205,7 @@ Sibling repositories, all editable: `agent-slapsci`, `slapsci`,
 ## Testing
 
 ```bash
-uv run python -m pytest -q                              # 100 here
+uv run python -m pytest -q                              # 124 here
 (cd ../agent-slapsci && uv run python -m pytest -q)     # 404 there
 (cd platform-server/frontend && npx tsc --noEmit)
 uv run agent-slapsci --validate -c packs/<name>/config.yaml   # must exit 0
@@ -165,5 +222,15 @@ Not visible in a diff of this repo, and nothing is committed anywhere:
 | repository | change |
 |---|---|
 | `agent-slapsci` | `AgentPool.attach_agent()`, retained wiring, LLM overrides on pools, CLI overrides reaching pools, delegation memory, `alias` on delegate tools |
-| `always-on-memory-slapsci` | import-time config capture, `purge_source`, triplet dedup, `MEMORY_COREFERENCE`, `run_coreference` |
+| `always-on-memory-slapsci` | import-time config capture, `purge_source`, triplet dedup, `MEMORY_COREFERENCE`, `run_coreference`, **capabilities** (`memory_agent/capabilities.py`, `--capabilities`, `/capabilities`, gated background tasks), `MEMORY_`-prefixed env names accepted by the server, SPA derives its API base from its own URL |
 | `tools_for_agent` | `triplet_mode` passed through (it was silently dropped) |
+
+**A pack's container is declared once**, in the `container:` block of its own
+`config.yaml` — image, measured digest, code version. It used to be declared
+three times: there, in the backend's `tools_config.yaml` (`apptainer.qe`), and in
+the runner's `sidecars.yaml`, the last two carrying a mutable `latest` tag where
+the pack carries a digest. The backend now reads the pack and **carries the spec**
+to `POST /sessions/{id}/sidecars` (`spec:` field); `sidecars.yaml` keeps only the
+generic environments — a shell, a Python, a JupyterLab — which belong to nobody in
+particular. One consequence worth the trouble: the measured digest was read by no
+one and is now verified against the pulled `.sif`.

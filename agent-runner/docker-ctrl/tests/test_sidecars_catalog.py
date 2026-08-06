@@ -219,13 +219,51 @@ sidecars:
     assert s.command is None
 
 
-def test_shipped_catalog_has_qe_apptainer() -> None:
+def test_shipped_catalog_holds_only_generic_environments() -> None:
+    """No code specialist here — a specialist container belongs to its pack.
+
+    Quantum ESPRESSO used to be listed in this file, with a mutable `:latest`
+    tag, while `packs/quantum_espresso/config.yaml` declared the same image with
+    a measured digest. Two declarations of one container, and only one of them
+    an identity. The pack won; this catalog keeps the environments that belong
+    to nobody in particular — a shell, a Python, a JupyterLab.
+
+    The runner still knows how to run a specialist: the backend carries the spec
+    (see `SidecarManager.start`). What it no longer does is *declare* one.
+    """
     pkg_root = Path(__file__).resolve().parent.parent
     catalog = _load_catalog(pkg_root / "sidecars.yaml")
-    qe = next((s for s in catalog if s.name == "qe"), None)
-    assert qe is not None
-    assert qe.runtime == "apptainer"
-    assert qe.image.startswith("oras://")
-    assert "diamond" in qe.image.lower()
-    # Apptainer entries are terminal-only today.
-    assert qe.capabilities.as_list() == ["terminal"]
+    assert next((s for s in catalog if s.name == "qe"), None) is None
+    # Ce qui reste doit rester : retirer QE ne devait rien emporter d'autre.
+    names = {s.name for s in catalog}
+    assert {"alpine", "python", "jupyterlab"} <= names
+
+
+def test_a_pack_shaped_spec_still_parses(tmp_path: Path) -> None:
+    """Ce que le backend transporte doit rester une SidecarSpec valide.
+
+    Le champ `spec` de StartSidecarRequest est ce modèle : si la forme produite
+    par pack_kit.containers cessait de s'y couler, l'erreur apparaîtrait au
+    lancement et pas ici. Ce test la fait apparaître ici.
+    """
+    p = tmp_path / "c.yaml"
+    p.write_text(
+        """
+sidecars:
+  - name: pack-quantum_espresso
+    display_name: "quantum espresso"
+    runtime: apptainer
+    image: oras://example.invalid/qe.sif:latest
+    description: "Conteneur du pack quantum_espresso — 7.5"
+    user_mode: image
+    command: ["sleep", "infinity"]
+    sif_sha256: "f523a1bb"
+    capabilities:
+      terminal: {}
+"""
+    )
+    spec = _load_catalog(p)[0]
+    assert spec.name == "pack-quantum_espresso"
+    assert spec.runtime == "apptainer"
+    assert spec.sif_sha256 == "f523a1bb"
+    assert spec.capabilities.as_list() == ["terminal"]
