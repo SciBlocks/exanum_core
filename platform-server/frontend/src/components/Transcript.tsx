@@ -118,6 +118,41 @@ export default function Transcript({
     if (loaded) api()?.setTheme(theme);
   }, [loaded, theme]);
 
+  /* Le thème clair du transcript est un papier froid, « deliberately not cream »
+     — écrit pour la GUI de bureau, pas pour cette page. On le rechauffe depuis
+     l'hôte, sans toucher aux trois fichiers copiés : même origine, donc une
+     feuille de style ajoutée à leur document suffit, et `setTheme` reste la
+     seule chose que l'on pilote chez eux.
+     Si un jour amont renomme ses variables, cette surcharge ne s'applique plus
+     et le panneau retombe sur son papier froid — dégradé, jamais cassé. */
+  useEffect(() => {
+    if (!loaded || theme !== "light") return;
+    const doc = frameRef.current?.contentDocument;
+    if (!doc) return;
+    const style = doc.createElement("style");
+    style.dataset.host = "asterion-palette";
+    style.textContent = `:root[data-theme="light"] {
+      --bg: #f5ede0;
+      --surface: #ffffff;
+      --surface-2: #faf7f2;
+      --line: #e8ddd0;
+      --rail: #dccdba;
+      --text: #2c2420;
+      --prose: #2c2420;
+      --dim: #6e6157;
+      --faint: #94836f;
+      --you: #9c5942;
+      --consequence: #b4463a;
+      --consequence-soft: rgba(180, 70, 58, 0.09);
+      --ok: #5f7f55;
+      --warn: #9d6c33;
+      --add: #5f7f55;
+      --del: #b4463a;
+    }`;
+    doc.head.appendChild(style);
+    return () => style.remove();
+  }, [loaded, theme]);
+
   return (
     <iframe
       ref={frameRef}

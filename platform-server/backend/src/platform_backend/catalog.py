@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from platform_backend import apptainers as apptainers_mod
+from platform_backend import pack_catalog
 from platform_backend import audit, prefs, secrets
 from platform_backend.auth import AuthenticatedUser, require_user
 from platform_backend.config import Settings, get_settings
@@ -35,8 +36,15 @@ router = APIRouter(tags=["catalog"])
 def _catalog_for_user(user: AuthenticatedUser) -> Catalog:
     """Recharge à chaud + filtre par rôles. Reload à chaque requête : trivial
     en perf et garantit que les modifs admin du YAML sont vues immédiatement.
+
+    Les packs installés sont ajoutés ici, et pas seulement dans la réponse de
+    `GET /tools/catalog` : `validate_against_catalog` écarte silencieusement
+    toute préférence dont l'id n'est pas au catalogue, donc un pack absent d'ici
+    verrait son réglage effacé au premier rechargement.
     """
-    return load_catalog().filter_by_roles(user.roles)
+    cat = load_catalog().filter_by_roles(user.roles)
+    cat.entries.extend(pack_catalog.pack_entries(get_settings().packs_root))
+    return cat
 
 
 # ── GET /tools/catalog ───────────────────────────────────────────────────
@@ -101,9 +109,9 @@ async def update_my_tools(
     hors de son périmètre de rôles (defense in depth — le frontend ne
     devrait même pas montrer ces outils, mais on vérifie côté serveur).
     """
-    full_cat = load_catalog()
-    visible_cat = full_cat.filter_by_roles(user.roles)
-    visible_ids = {e.id for e in visible_cat.entries}
+    # _catalog_for_user et non load_catalog : les packs y sont ajoutés, et sans
+    # eux enregistrer « ce pack, non » repartirait en 403 « outil inconnu ».
+    visible_ids = {e.id for e in _catalog_for_user(user).entries}
 
     # Audit : on diffe avec l'état précédent pour ne logger que les vraies
     # transitions (enable/disable) plutôt qu'une "save" de l'état complet.

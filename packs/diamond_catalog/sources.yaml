@@ -1,0 +1,45 @@
+# Documentation this pack learns from.
+#
+# Declared here rather than buried in a command, so that a maintainer can see at
+# a glance what the memory was built from, add a source, or retire one. `learn.sh`
+# reads this file; nothing else does.
+#
+# Each entry states what it is FOR, not just where it is. The `learn:` text goes
+# into the scholar's task verbatim: it is the difference between "ingest this
+# page" and "ingest the things from this page that will be asked about later".
+#
+#   mode: page   fetch this URL only
+#   mode: site   crawl under this prefix
+#
+# A source with a vague `learn:` produces a vague memory. Say what will be asked
+# of it later, and say to keep numbers, commands and identifiers verbatim — a
+# paraphrased command is a broken command.
+
+content_limit: 20000
+
+sources:
+
+  - id: diamond-codes
+    url: "https://diamond-diadem.github.io/codes/home/"
+    mode: site
+    # The index sits one level BELOW the pages it lists, and crawl_site's default
+    # boundary is the start URL's directory. Measured: from /codes/home/ the
+    # default prefix keeps 1 link out of 107; /codes/ keeps 28 — every published
+    # code. /codes/ cannot be the start URL, it is a 404.
+    url_prefix: "https://diamond-diadem.github.io/codes/"
+    max_pages: 40
+    about: >-
+      The DIAMOND/DIADEM catalogue of published codes, one page per code: what
+      it is for, which image is published, and how it is obtained.
+    learn: |
+      For every code listed: its name, the exact name of its .sif file, its category, and the full pull command as written on the page. Keep registry URLs and commands VERBATIM, character for character — a paraphrased oras:// reference is an unusable one. Record what the page says each image contains and what it does NOT ship (pseudopotentials, example data, MPI flavour). Record any version or tag shown, and mark it as a tag rather than an identity. Ignore navigation, footers and project news.
+
+  - id: diamond-apptainer-usage
+    url: "https://diamond-diadem.github.io/documentation/use/apptainer-image/"
+    mode: page
+    about: >-
+      How a DIAMOND image is retrieved and run: the pull mechanism, the options
+      that matter, and the environment it expects.
+    learn: |
+      The mechanism, not the prose: the pull command form, its arguments, what apptainer options are required to bind data or reach a GPU, and which environment variables the image reads. Keep every command verbatim. Where the page states a prerequisite (apptainer version, network access, disk space), record it as a prerequisite and say what fails without it.
+

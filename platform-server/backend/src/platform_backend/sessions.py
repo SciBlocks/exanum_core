@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import logging
+
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from pack_kit import containers, registry
+from pack_kit import containers, registry, scaffold
 from platform_backend.auth import AuthenticatedUser, require_user
 from platform_backend.config import Settings, get_settings
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -197,7 +201,42 @@ async def list_sidecars(
         if r.status_code >= 400:
             raise HTTPException(r.status_code, r.text)
         raw = r.json()
+    _record_measured_digests(settings, raw)
     return [_sidecar_info(settings, session_id, entry) for entry in raw]
+
+
+def _record_measured_digests(settings: Settings, entries: list[dict]) -> None:
+    """Write into a pack the digest measured when its image was pulled.
+
+    Here rather than at the start call, because a pull is asynchronous: the
+    runner answers `pulling` immediately and the bytes — hence the only moment
+    they can be hashed — arrive later. This listing is what the frontend polls
+    while that happens, so it is where the measurement first becomes available.
+
+    A write in a GET is not something to do lightly. It is idempotent
+    (`record_measured_digest` refuses to touch a pack that already states a
+    digest), it never overwrites a declaration, and the alternative was to let
+    the client post a digest back — trusting the browser with the identity of an
+    image, which is exactly what a digest exists to avoid.
+    """
+    for entry in entries:
+        sha256 = entry.get("sif_sha256")
+        name = entry.get("sidecar_name") or ""
+        if not sha256 or entry.get("status") != "running":
+            continue
+        # Only a pack's own container: `pack-<name>` is the prefix containers.py
+        # gives a spec derived from a pack, and generic environments belong to
+        # nobody to write into.
+        if not name.startswith("pack-"):
+            continue
+        pack = registry.find_installed(name[len("pack-"):], settings.packs_root)
+        if pack is None:
+            continue
+        try:
+            if scaffold.record_measured_digest(pack.root, sha256, source=entry.get("image", "")):
+                log.info("measured digest written into pack '%s': %s", pack.name, sha256)
+        except OSError as exc:  # a read-only checkout is not a reason to 500
+            log.warning("could not write the digest into pack '%s': %s", pack.name, exc)
 
 
 @router.post("/{session_id}/sidecars", response_model=SidecarInfo)

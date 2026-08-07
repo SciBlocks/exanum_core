@@ -28,7 +28,12 @@ set -uo pipefail
 
 # Resolve through the symlink to find the pack, not pack-kit.
 PACK_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO_ROOT="$(cd "$PACK_DIR/../.." && pwd)"
+# And through the symlink's TARGET to find the code. `$PACK_DIR/../..` only ever
+# worked while every pack sat under the repository's own packs/ — a pack built
+# elsewhere, or published on its own, resolved to a directory with no project in
+# it and every `uv run` failed on a repository that was not there.
+LEARN_TARGET="$(readlink -f "$0" 2>/dev/null || echo "$0")"
+REPO_ROOT="$(cd "$(dirname "$LEARN_TARGET")/../../.." && pwd)"
 LOG="$PACK_DIR/memory/learned.log"
 
 # The database is wherever this pack's config says it is — never guessed.

@@ -324,11 +324,13 @@ export function PtyPane({ target, visible }: { target: PtyTarget; visible: boole
         fontSize: 13,
         fontFamily:
           "'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
+        // Mêmes teintes que --dark-bg / --dark-text / --accent : xterm peint son
+        // propre canevas, il ne voit pas les variables CSS.
         theme: {
-          background: "#0b0d12",
-          foreground: "#e6e6e6",
-          cursor: "#2563eb",
-          selectionBackground: "rgba(37,99,235,0.35)",
+          background: "#1a1715",
+          foreground: "#e8ddd0",
+          cursor: "#c4785a",
+          selectionBackground: "rgba(196,120,90,0.35)",
         },
         cursorBlink: true,
         scrollback: 5000,

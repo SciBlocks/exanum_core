@@ -11,6 +11,8 @@ from pydantic import BaseModel
 from slapsci import ConversationHistory
 
 from platform_backend import agent_session
+from platform_backend import pack_catalog
+from platform_backend import pack_install
 from platform_backend import prefs as user_prefs
 from platform_backend import secrets as user_secrets
 from platform_backend.auth import AuthenticatedUser, require_user
@@ -228,6 +230,11 @@ async def send_message_stream(
         workdir=user_root,
         config_dir=settings.preferences_root / user.user_id / "agent",
         packs_root=settings.packs_root,
+        disabled_packs=pack_catalog.disabled_packs(
+            user_prefs.load_user_prefs(settings.preferences_root, user.user_id),
+            settings.packs_root,
+        ),
+        may_build_packs=pack_install._may_install(user, settings),
     )
     controller = await agent_session.controller_for(key, generated)
 

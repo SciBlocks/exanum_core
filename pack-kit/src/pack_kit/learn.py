@@ -292,10 +292,18 @@ def _pages_from_source(source: dict, anchor: Path, here: Path) -> tuple[list[Pag
             return [], [f"{url} — {error}"]
         return [Page(url=final_url, content=text)], errors
 
+    # `url_prefix` is worth the extra key: crawl_site's default boundary is the
+    # start URL's DIRECTORY, and a documentation index is often one level below
+    # the pages it lists. Measured on the DIAMOND catalogue — starting from
+    # /codes/home/, the default prefix keeps 1 link out of 107; /codes/ keeps 28,
+    # which is every code published. And /codes/ cannot be the start URL: it is a
+    # 404. Without this, the only way to widen the crawl was to start somewhere
+    # that does not exist.
     index = crawl_site(
         url,
         max_pages=int(source.get("max_pages", 25)),
         max_depth=int(source.get("max_depth", 2)),
+        url_prefix=str(source.get("url_prefix", "") or ""),
     )
     if index.startswith("[CRAWL]") or index.startswith("[ERROR]"):
         return [], [f"{url} — {index.splitlines()[0]}"]

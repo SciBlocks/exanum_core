@@ -43,6 +43,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from pack_kit import containers
+from pack_kit import known_containers as known_containers_reader
 from pack_kit import panels as kit_panels
 from pack_kit import registry
 from platform_backend.agent_session import HEAD_PACK
@@ -273,6 +274,109 @@ async def list_packs(
             "panels": [s.to_dict() for s in kit_panels.panels_for(pack.root)],
         })
     return {"packs": out, "capabilities": sorted(capabilities_for(user))}
+
+
+@router.get("/available-containers")
+async def available_containers(
+    user: AuthenticatedUser = Depends(require_user),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """What could be installed, gathered from every catalogue this user has.
+
+    A pack whose memory holds published image references is a shelf, and the
+    shelves belong together: the question "what can I add?" is asked once, not
+    once per pack. Declared BEFORE `/{pack_name}/…` in this file so that the
+    literal path wins over the parameter — otherwise this reads as a pack named
+    "available-containers", and answers 404.
+
+    Deduplicated on the reference without its tag, because two catalogues
+    describing the same image describe one installable thing. The pack that named
+    it is kept as provenance: it is what the built pack's description will cite.
+    """
+    declared = _declared_images(settings)
+
+    merged: dict[str, dict[str, Any]] = {}
+    for pack in registry.list_installed(settings.packs_root):
+        for item in known_containers_reader.known_containers(pack.root):
+            key = known_containers_reader.image_key(item.image)
+            entry = merged.setdefault(
+                key,
+                {
+                    "image": item.image,
+                    "slug": item.slug,
+                    "label": item.label,
+                    "tag": item.tag,
+                    "mentions": 0,
+                    "from_packs": [],
+                    "installed_as": declared.get(key),
+                },
+            )
+            entry["mentions"] += item.mentions
+            if pack.name not in entry["from_packs"]:
+                entry["from_packs"].append(pack.name)
+            # A catalogue that names it wins over one that only cites its file.
+            if item.label and not entry["label"]:
+                entry["label"] = item.label
+
+    containers_out = sorted(
+        merged.values(),
+        # Installable first: the list exists to be acted on, and what is already
+        # here is context rather than an offer.
+        key=lambda c: (c["installed_as"] is not None, c["label"].lower() or c["slug"]),
+    )
+    return {"count": len(containers_out), "containers": containers_out}
+
+
+def _declared_images(settings: Settings) -> dict[str, str]:
+    """Image -> the pack that already wraps it."""
+    out: dict[str, str] = {}
+    for pack in registry.list_installed(settings.packs_root):
+        spec = containers.container_for(pack)
+        if spec:
+            out[known_containers_reader.image_key(spec.image)] = pack.name
+    return out
+
+
+@router.get("/{pack_name}/known-containers")
+async def known_containers(
+    pack_name: str,
+    user: AuthenticatedUser = Depends(require_user),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """The images this pack's memory knows about — read from its graph.
+
+    A catalogue pack does not wrap one container, it describes a shelf of them.
+    Read structurally rather than through `query_memory`: the value of these rows
+    is that each URL is exact, and a semantic search returns a paraphrase served
+    by a process that spends tens of seconds loading models.
+
+    Nothing here is DIAMOND-specific. Any pack whose memory holds `oras://`
+    references answers this route, which is why it is a property of a pack rather
+    than a tab drawn for one.
+    """
+    pack_dir = _pack_dir(settings, pack_name)
+
+    # A pack already declaring an image is already installed for it: showing it
+    # as installable would offer to build a second pack around the same code.
+    declared = _declared_images(settings)
+
+    found = known_containers_reader.known_containers(pack_dir)
+    return {
+        "pack": pack_name,
+        "containers": [
+            {
+                "image": item.image,
+                "slug": item.slug,
+                "label": item.label,
+                "tag": item.tag,
+                "mentions": item.mentions,
+                # Named rather than boolean: "installed" alone would leave the
+                # user hunting for which pack already has it.
+                "installed_as": declared.get(known_containers_reader.image_key(item.image)),
+            }
+            for item in found
+        ],
+    }
 
 
 @router.get("/{pack_name}/panels")

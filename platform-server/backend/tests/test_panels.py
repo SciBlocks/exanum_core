@@ -71,7 +71,10 @@ def test_head_pack_is_not_listed():
         client.get("/packs", headers={"Authorization": f"Bearer {token}"}).json()["packs"]
     }
     assert "conversation" not in names
-    assert names == {"hpc_infrastructure", "quantum_espresso"}
+    # Inclusion et non égalité : depuis qu'un pack s'installe depuis l'interface,
+    # le contenu de packs/ varie d'une copie de travail à l'autre. Ce qui est
+    # testé ici est l'exclusion du pack de dialogue, pas l'inventaire.
+    assert {"hpc_infrastructure", "quantum_espresso"} <= names
 
 
 def test_panel_listing_intersects_user_and_panel_capabilities():

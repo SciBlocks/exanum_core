@@ -285,3 +285,102 @@ def test_the_shipped_qe_pack_is_readable():
     assert "pw.x" in pack.description
     # This publisher supplies no LLM, so the user's choice is what will serve it.
     assert pack.provides_llm == {}
+
+
+# ── Packs switched off for this user ─────────────────────────────────────
+#
+# Installed for the deployment, ruled out for a conversation. Hiding a pack from
+# list_packs is not enough on its own: a model that saw it earlier in the
+# conversation would attach it by name, so use_pack refuses it too.
+
+
+def test_a_switched_off_pack_is_not_listed(packs_root, monkeypatch):
+    monkeypatch.setenv("PACK_KIT_DISABLED_PACKS", "quantum_espresso")
+
+    listed = json.loads(list_packs())
+    assert [p["name"] for p in listed["packs"]] == []
+    assert listed["count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_use_pack_refuses_a_switched_off_pack(head_config, packs_root, monkeypatch):
+    monkeypatch.setenv("PACK_KIT_DISABLED_PACKS", "quantum_espresso")
+
+    with patch("agent_slapsci.agent.get_llm_provider", return_value=_mock_provider()):
+        pool = await _head(head_config)
+        with pool_context(pool):
+            result = json.loads(await use_pack("quantum_espresso"))
+
+        assert result["status"] == "disabled"
+        assert "switched off" in result["message"]
+        assert "delegate_to_quantum_espresso" not in _tools(pool.entry_agent)
+    pool.close()
+
+
+@pytest.mark.asyncio
+async def test_an_alias_does_not_get_round_a_switched_off_pack(head_config, packs_root, monkeypatch):
+    """The check is on the RESOLVED pack, not on the name asked for: a pack
+    switched off under its own name would otherwise come back as "qe"."""
+    monkeypatch.setenv("PACK_KIT_DISABLED_PACKS", "quantum_espresso")
+
+    with patch("agent_slapsci.agent.get_llm_provider", return_value=_mock_provider()):
+        pool = await _head(head_config)
+        with pool_context(pool):
+            result = json.loads(await use_pack("qe"))
+
+        assert result["status"] == "disabled"
+    pool.close()
+
+
+def test_leaving_the_switch_alone_changes_nothing(packs_root, monkeypatch):
+    monkeypatch.delenv("PACK_KIT_DISABLED_PACKS", raising=False)
+
+    listed = json.loads(list_packs())
+    assert [p["name"] for p in listed["packs"]] == ["quantum_espresso"]
+
+
+# ── Building a pack around a container, from the conversation ────────────
+#
+# The same gesture the `+` button performs, offered to the head agent. The rule
+# on who may is decided by the HOST and injected: a tool that writes into a
+# shared packs directory must not be governed from inside the conversation that
+# calls it.
+
+def test_building_a_pack_is_refused_unless_the_host_allowed_it(packs_root, monkeypatch):
+    from pack_kit.tools import add_pack_for_container
+
+    monkeypatch.delenv("PACK_KIT_MAY_BUILD_PACKS", raising=False)
+
+    result = json.loads(add_pack_for_container("oras://reg.org/p/lammps.sif:latest"))
+    assert result["status"] == "not_allowed"
+    assert not (packs_root / "lammps").exists()
+
+
+def test_a_pack_is_built_around_an_image(packs_root, monkeypatch):
+    from pack_kit.tools import add_pack_for_container
+
+    monkeypatch.setenv("PACK_KIT_MAY_BUILD_PACKS", "true")
+
+    result = json.loads(
+        add_pack_for_container("oras://reg.org/p/lammps.sif:latest", label="LAMMPS")
+    )
+    assert result["status"] == "created"
+    assert result["pack"] == "lammps"
+    # What it can and cannot do is part of the answer, not a detail to discover.
+    assert "memory is empty" in result["next"]
+    assert (packs_root / "lammps" / "config.yaml").exists()
+
+
+def test_it_refuses_to_wrap_an_image_a_pack_already_wraps(packs_root, monkeypatch):
+    """The fixture's pack declares no registry, so wrap one first and retry."""
+    from pack_kit.tools import add_pack_for_container
+
+    monkeypatch.setenv("PACK_KIT_MAY_BUILD_PACKS", "true")
+    json.loads(add_pack_for_container("oras://reg.org/p/xtb.sif:latest"))
+
+    again = json.loads(
+        add_pack_for_container("oras://reg.org/p/xtb.sif:latest", name="xtb_again")
+    )
+    assert again["status"] == "already_wrapped"
+    assert again["pack"] == "xtb"
+    assert not (packs_root / "xtb_again").exists()

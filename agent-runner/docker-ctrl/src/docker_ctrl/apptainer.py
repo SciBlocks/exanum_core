@@ -15,6 +15,7 @@ import hashlib
 import logging
 import os
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -25,6 +26,22 @@ from docker_ctrl.sidecars import SidecarSpec
 log = logging.getLogger(__name__)
 
 _PULL_TIMEOUT_S = 1800  # 30 min — .sif images can be several GB over ORAS
+
+
+@dataclass(frozen=True)
+class PulledImage:
+    """A local .sif, and the digest of the bytes that were actually received."""
+
+    path: Path
+    #: Always measured — this is the point. Before, the hash was computed only to
+    #: VERIFY a digest the caller already knew, so an image pulled without one
+    #: went unmeasured and the pack built around it carried "digest: to be
+    #: written one day". The pull is the only moment the bytes are in hand.
+    sha256: str
+    #: True when the caller declared a digest and it matched. False means "here
+    #: is what arrived", which is a fact, not a guarantee — nobody vouched for
+    #: this image before it was pulled.
+    verified: bool
 
 
 def _sha256_of(path: Path) -> str:
@@ -50,7 +67,7 @@ def _run_apptainer_pull(target: Path, image_url: str) -> None:
 
 def ensure_image(
     spec: SidecarSpec, user_id: str, settings: RunnerSettings
-) -> Path:
+) -> PulledImage:
     """Return a local .sif path for `spec`, pulling it lazily if needed.
 
     The cache lives at `<apptainer_images_root>/<user_id>/<spec.name>.sif`.
@@ -66,10 +83,11 @@ def ensure_image(
     target = cache_dir / f"{spec.name}.sif"
 
     if target.exists():
+        cached = _sha256_of(target)
         if spec.sif_sha256 is None:
-            return target
-        if _sha256_of(target) == spec.sif_sha256:
-            return target
+            return PulledImage(target, cached, verified=False)
+        if cached == spec.sif_sha256:
+            return PulledImage(target, cached, verified=True)
         log.warning(
             "sif %s has unexpected sha256 — re-pulling from %s",
             target, spec.image,
@@ -78,19 +96,18 @@ def ensure_image(
     tmp = cache_dir / f"{spec.name}.sif.tmp.{os.getpid()}"
     try:
         _run_apptainer_pull(tmp, spec.image)
-        if spec.sif_sha256 is not None:
-            got = _sha256_of(tmp)
-            if got != spec.sif_sha256:
-                raise HTTPException(
-                    502,
-                    f"sha256 mismatch after pull: expected {spec.sif_sha256}, "
-                    f"got {got}",
-                )
+        got = _sha256_of(tmp)
+        if spec.sif_sha256 is not None and got != spec.sif_sha256:
+            raise HTTPException(
+                502,
+                f"sha256 mismatch after pull: expected {spec.sif_sha256}, "
+                f"got {got}",
+            )
         os.replace(tmp, target)
     finally:
         tmp.unlink(missing_ok=True)
 
-    return target
+    return PulledImage(target, got, verified=spec.sif_sha256 is not None)
 
 
 def run_job_apptainer(
@@ -109,7 +126,7 @@ def run_job_apptainer(
     if spec.runtime != "apptainer":
         raise ValueError(f"run_job_apptainer called for runtime={spec.runtime!r}")
 
-    sif = ensure_image(spec, user_id, settings)
+    sif = ensure_image(spec, user_id, settings).path
 
     workspace_dir = settings.workspace_root / user_id
     workspace_dir.mkdir(parents=True, exist_ok=True)

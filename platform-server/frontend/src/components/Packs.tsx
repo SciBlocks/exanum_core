@@ -13,7 +13,7 @@
 // et ils sont désactivés tant que la fonctionnalité derrière n'est pas tranchée.
 
 import { useCallback, useEffect, useState } from "react";
-import { apiFetch } from "../auth";
+import { apiFetch, forgetBackendReady } from "../auth";
 import { useSession } from "../session";
 
 // ── Types alignés sur platform_backend/panels.py ───────────────────────
@@ -65,23 +65,48 @@ export function Packs({ onLaunched }: { onLaunched: (sidecarName: string) => voi
   const [packs, setPacks] = useState<PackSummary[] | null>(null);
   const [capabilities, setCapabilities] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
+  // Installing is a page and not a dialog: it can fail in ways worth reading,
+  // and what it reports afterwards — an empty memory, a refused surface — is
+  // not something to dismiss with a close button.
+  const [installing, setInstalling] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const r = await apiFetch("/packs");
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const body = await r.json();
-        setPacks(body.packs);
-        setCapabilities(body.capabilities || []);
-      } catch (e) {
-        setErr(String(e));
-      }
-    })();
+  // `apiFetch` attend déjà que le backend écoute (voir auth.ts), ce qui suffit
+  // au démarrage de la pile. Le bouton couvre le reste : un backend relancé,
+  // ou parti plus lentement que le délai d'attente.
+  const load = useCallback(async () => {
+    setErr(null);
+    try {
+      const r = await apiFetch("/packs");
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const body = await r.json();
+      setPacks(body.packs);
+      setCapabilities(body.capabilities || []);
+    } catch (e) {
+      setErr(String(e));
+    }
   }, []);
 
-  if (err) return <div className="packs-empty">Impossible de lire les packs : {err}</div>;
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (err)
+    return (
+      <div className="packs-empty">
+        <p>Impossible de lire les packs : {err}</p>
+        <button
+          className="pack-back"
+          style={{ marginTop: 12 }}
+          onClick={() => {
+            forgetBackendReady();
+            void load();
+          }}
+        >
+          réessayer
+        </button>
+      </div>
+    );
   if (!packs) return <div className="packs-empty">chargement…</div>;
   if (packs.length === 0)
     return (
@@ -90,6 +115,18 @@ export function Packs({ onLaunched }: { onLaunched: (sidecarName: string) => voi
         voir <code>packs/_template/</code>.
       </div>
     );
+
+  if (installing) {
+    return (
+      <InstallPack
+        onBack={() => setInstalling(false)}
+        onInstalled={(name) => {
+          setInstalling(false);
+          void load().then(() => setSelected(name));
+        }}
+      />
+    );
+  }
 
   const current = packs.find((p) => p.name === selected);
 
@@ -143,7 +180,127 @@ export function Packs({ onLaunched }: { onLaunched: (sidecarName: string) => voi
             </div>
           </button>
         ))}
+
+        {/* Installing brings in a pack somebody else published; it is not the
+            constructor, which writes one from templates and lives with the
+            maintainer's other commands (python -m pack_kit.scaffold). */}
+        <button className="pack-card pack-card-add" onClick={() => setInstalling(true)}>
+          <span className="pack-add-mark">+</span>
+          <span className="pack-add-title">Install a pack</span>
+          <span className="pack-add-hint">from a local path, an oras:// reference or an archive URL</span>
+        </button>
       </div>
+
+      <AvailableContainers onBuilt={load} />
+    </div>
+  );
+}
+
+// ── Installer un pack ──────────────────────────────────────────────────
+//
+// One field, three kinds of source, because a pack is a directory of text files
+// and there is no single place such things live. What comes back matters as much
+// as whether it worked: a pack installed without a memory answers "not in
+// memory" to everything, and one declaring a sandbox-leaving group is installed
+// but refused at attach time. Both are said here rather than discovered later.
+
+function InstallPack({
+  onBack,
+  onInstalled,
+}: {
+  onBack: () => void;
+  onInstalled: (name: string) => void;
+}) {
+  const [source, setSource] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState<{ name: string; path: string; notes: string[] } | null>(null);
+
+  async function submit() {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await apiFetch("/packs/install", {
+        method: "POST",
+        body: JSON.stringify({ source: source.trim() }),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(body.detail || `HTTP ${r.status}`);
+      setDone({ name: body.name, path: body.path, notes: body.notes || [] });
+    } catch (e) {
+      setErr(String(e).replace(/^Error:\s*/, ""));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="packs-page pack-detail">
+      <div className="pack-detail-head">
+        <button className="pack-back" onClick={onBack}>
+          ← Packs
+        </button>
+        <h2>Install a pack</h2>
+      </div>
+
+      <p className="pack-detail-desc">
+        A pack is machinery — prompts, an ontology, a memory — published by
+        somebody who maintains it. Installing puts it where this deployment looks
+        for packs; it does not run anything and does not ingest anything.
+      </p>
+
+      <div className="install-form">
+        <label htmlFor="pack-source">Source</label>
+        <input
+          id="pack-source"
+          value={source}
+          autoFocus
+          spellCheck={false}
+          placeholder="/path/to/diamond_catalog"
+          onChange={(e) => setSource(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && source.trim() && !busy) void submit();
+          }}
+        />
+        <ul className="install-forms">
+          <li>
+            <code>/path/to/pack</code> a directory already on this machine
+          </li>
+          <li>
+            <code>oras://registry/…/pack</code> an ORAS artifact — beside the image it
+            describes, when the pack wraps one
+          </li>
+          <li>
+            <code>https://…/pack.tar.gz</code> an archive on any HTTP server
+          </li>
+        </ul>
+        <button
+          className="btn btn-primary"
+          onClick={() => void submit()}
+          disabled={!source.trim() || busy}
+        >
+          {busy ? "Installing…" : "Install"}
+        </button>
+      </div>
+
+      {err && <div className="packs-empty install-failed">Nothing was installed: {err}</div>}
+
+      {done && (
+        <div className="install-done">
+          <h3>{done.name} is installed</h3>
+          <p className="install-path">{done.path}</p>
+          {done.notes.length > 0 && (
+            <ul className="install-notes">
+              {done.notes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          )}
+          <button className="btn btn-primary" onClick={() => onInstalled(done.name)}>
+            Open it
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -277,6 +434,117 @@ function PackDetail({
         />
       ))}
     </div>
+  );
+}
+
+// ── Les conteneurs qu'un pack connaît ──────────────────────────────────
+//
+// Not a tab: the tabs are rendered from what the backend discovers through the
+// `pack_kit.panels` entry point, and writing one here by hand would be the one
+// rule this file exists to keep. This is a property of the pack, like the
+// container it wraps — read from its graph by a plain SELECT, so the list costs
+// no LLM call and every URL in it is exact rather than paraphrased.
+//
+// Empty for most packs, and silent when empty: a pack that knows no containers
+// and a pack whose memory has not been filled yet look the same from here.
+
+interface KnownContainer {
+  image: string;
+  slug: string;
+  label: string;
+  tag: string;
+  mentions: number;
+  installed_as: string | null;
+}
+
+function AvailableContainers({ onBuilt }: { onBuilt: () => void }) {
+  const [items, setItems] = useState<KnownContainer[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await apiFetch("/packs/available-containers");
+        if (!r.ok || cancelled) return;
+        const body = await r.json();
+        if (!cancelled) setItems(body.containers || []);
+      } catch {
+        /* the list is an offer, not a promise: its absence is not an error */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function build(item: KnownContainer) {
+    setBusy(item.image);
+    setErr(null);
+    try {
+      const r = await apiFetch("/packs/from-container", {
+        method: "POST",
+        body: JSON.stringify({
+          image: item.image,
+          label: item.label || item.slug,
+          from_pack: item.from_packs[0] || "",
+        }),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(body.detail || `HTTP ${r.status}`);
+      // Refresh both lists: the new pack belongs in the grid, and this row must
+      // stop offering to build what now exists.
+      setItems((rows) =>
+        (rows || []).map((row) =>
+          row.image === item.image ? { ...row, installed_as: body.name } : row,
+        ),
+      );
+      onBuilt();
+    } catch (e) {
+      setErr(String(e).replace(/^Error:\s*/, ""));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (!items || items.length === 0) return null;
+
+  return (
+    <section className="known-containers">
+      <h3>
+        Containers this pack knows about
+        <span className="known-count">{items.length}</span>
+      </h3>
+      <p className="known-note">
+        Read from this pack's own memory, exactly as ingested — no model was asked.
+        Each reference is the one its documentation publishes.
+      </p>
+      {err && <div className="packs-empty install-failed">{err}</div>}
+      <ul>
+        {items.map((item) => (
+          <li key={item.image} className={item.installed_as ? "known-row installed" : "known-row"}>
+            <span className="known-name">{item.label || item.slug}</span>
+            <code className="known-image" title={item.image}>
+              {item.slug}
+              {item.tag && <span className="known-tag">:{item.tag}</span>}
+            </code>
+            {item.installed_as ? (
+              <span className="known-state">installed as {item.installed_as}</span>
+            ) : (
+              <button
+                className="chip-btn start"
+                onClick={() => void build(item)}
+                disabled={busy !== null}
+                title="Build a pack around this image: container, generic agent, empty memory"
+              >
+                {busy === item.image ? "building…" : "build a pack"}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

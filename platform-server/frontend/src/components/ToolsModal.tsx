@@ -14,7 +14,7 @@ import { getToken } from "../auth";
 
 // ── Types alignés sur le backend (catalog.py) ──────────────────────────
 
-type ToolKind = "chat_tool" | "memory" | "apptainer";
+type ToolKind = "chat_tool" | "memory" | "apptainer" | "pack";
 
 interface FunctionEntry {
   name: string;
@@ -50,10 +50,22 @@ interface UserToolPrefs {
   options: Record<string, unknown>;
 }
 
-interface MyToolsResponse {
+export interface MyToolsResponse {
   prefs: { enabled: Record<string, UserToolPrefs> };
   api_keys_status: Record<string, Record<string, boolean>>;
   warnings: string[];
+}
+
+/** Le nombre affiché sur le badge « + Outils ».
+ *
+ *  Ici et pas dans Chat.tsx : la règle a deux pièges, et les deux se sont
+ *  produits quand le badge la relisait de son côté. Les préférences sont sous
+ *  `prefs.enabled` et non à la racine — d'où un compte qui valait 0 tant que
+ *  personne n'avait ouvert la fenêtre. Et une entrée présente n'est pas une
+ *  entrée active : `module: false` reste inscrite pour garder ses fonctions et
+ *  ses options en réserve. */
+export function countActiveTools(prefs: MyToolsResponse): number {
+  return Object.values(prefs.prefs.enabled).filter((p) => p.module).length;
 }
 
 interface CatalogResponse {
@@ -78,6 +90,7 @@ async function authedFetch(url: string, init: RequestInit = {}): Promise<Respons
 // Catégorie d'affichage : on garde l'ordre déterministe, peu importe l'ordre
 // dans lequel le backend liste les entries.
 const CATEGORY_ORDER: { id: string; label: string }[] = [
+  { id: "packs", label: "Packs" },
   { id: "materials", label: "Matériaux" },
   { id: "ecosystem", label: "Mémoires écosystème" },
   { id: "compute", label: "Apptainers (calcul)" },
@@ -127,9 +140,7 @@ export function ToolsModal({ open, onClose, onActiveCountChange }: ToolsModalPro
       const prefs: MyToolsResponse = await prefsResp.json();
       setCatalog(cat);
       setMyTools(prefs);
-      onActiveCountChange?.(
-        Object.values(prefs.prefs.enabled).filter((p) => p.module).length,
-      );
+      onActiveCountChange?.(countActiveTools(prefs));
     } catch (e) {
       setError(String(e));
     } finally {
@@ -145,9 +156,16 @@ export function ToolsModal({ open, onClose, onActiveCountChange }: ToolsModalPro
   const toggleModule = async (entry: CatalogEntry) => {
     if (!myTools) return;
     const current = myTools.prefs.enabled[entry.id];
-    const enabled = !(current?.module ?? false);
+    const isPack = entry.kind === "pack";
+    const enabled = isPack
+      ? !(current?.module ?? entry.default_enabled)
+      : !(current?.module ?? false);
     const newPrefs: Record<string, UserToolPrefs> = { ...myTools.prefs.enabled };
-    if (enabled) {
+    if (isPack) {
+      // Toujours écrit, jamais supprimé : pour un pack, l'absence de préférence
+      // signifie « disponible ». Retirer l'entrée rallumerait ce qu'on éteint.
+      newPrefs[entry.id] = { module: enabled, functions: null, options: {} };
+    } else if (enabled) {
       // Activation : on prend les fonctions par défaut du catalogue.
       newPrefs[entry.id] = { module: true, functions: null, options: {} };
     } else {
@@ -164,9 +182,7 @@ export function ToolsModal({ open, onClose, onActiveCountChange }: ToolsModalPro
     }
     const updated: MyToolsResponse = await resp.json();
     setMyTools(updated);
-    onActiveCountChange?.(
-      Object.values(updated.prefs.enabled).filter((p) => p.module).length,
-    );
+    onActiveCountChange?.(countActiveTools(updated));
   };
 
   if (!open) return null;
@@ -225,6 +241,18 @@ interface ToolsCatalogProps {
   onOpenSettings: (id: string) => void;
 }
 
+/** Whether an entry counts as on, with no stored preference to go by.
+ *
+ *  A tool defaults to off and the tick adds it; a pack defaults to ON and the
+ *  tick takes it away — installed means available. Reading the stored value
+ *  alone would show every freshly installed pack as switched off, which is the
+ *  opposite of what happened. */
+function isActive(entry: CatalogEntry, myTools: MyToolsResponse): boolean {
+  const stored = myTools.prefs.enabled[entry.id];
+  if (stored === undefined) return entry.kind === "pack" && entry.default_enabled;
+  return !!stored.module;
+}
+
 function ToolsCatalog({ catalog, myTools, onToggle, onOpenSettings }: ToolsCatalogProps) {
   const grouped = groupByCategory(catalog.entries);
 
@@ -234,12 +262,20 @@ function ToolsCatalog({ catalog, myTools, onToggle, onOpenSettings }: ToolsCatal
         ({ id, label }) => (
           <section key={id} className="tools-category">
             <h3 className="tools-category-title">{label}</h3>
+            {id === "packs" && (
+              <p className="tools-category-note">
+                Installed packs are available to the assistant, which connects one
+                when the conversation needs it. Untick a pack to keep it out of
+                reach — it stays installed, and the assistant is told it was
+                switched off rather than left to guess.
+              </p>
+            )}
             <ul className="tools-list">
               {(grouped.get(id) ?? []).map((entry) => (
                 <ToolRow
                   key={entry.id}
                   entry={entry}
-                  active={!!myTools.prefs.enabled[entry.id]?.module}
+                  active={isActive(entry, myTools)}
                   onToggle={() => onToggle(entry)}
                   onSettings={() => onOpenSettings(entry.id)}
                 />
@@ -335,9 +371,11 @@ function ToolRow({ entry, active, onToggle, onSettings }: ToolRowProps) {
           )}
         </span>
       </label>
-      <button className="tool-settings-btn" onClick={onSettings} title="Paramètres">
-        ⚙
-      </button>
+      {entry.kind !== "pack" && (
+        <button className="tool-settings-btn" onClick={onSettings} title="Paramètres">
+          ⚙
+        </button>
+      )}
     </li>
   );
 }

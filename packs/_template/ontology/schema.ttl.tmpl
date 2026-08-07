@@ -1,0 +1,224 @@
+# =============================================================
+#  schema.ttl — {{display_name}} PACK
+#  Domain ontology. UNINSTANTIATED.
+#
+#  This is the TUTORIAL BASE: the shape a pack starts from when
+#  its memory is built by scraping documentation. It is meant to
+#  be cut down and grown into, not kept as delivered.
+#
+#  Consumed by always-on-memory (--ontology) and by
+#  nary_extractor, which DERIVES ITS FRAMES FROM rdfs:domain:
+#    - a class that is the domain of at least one property
+#      becomes a PIVOT the LLM may emit as an n-ary situation;
+#    - a class that is never a domain is a LEAF it merely
+#      names, and whose canonical IRI is the join point.
+#  The shape of this schema therefore decides what can be
+#  extracted at all. Adding one rdfs:domain turns a leaf into a
+#  frame the model will try to fill.
+#
+#  ---------------------------------------------------------
+#  FOUR DESIGN RULES, carried over from the packs that work
+#
+#  R1. ONE VOCABULARY, TWO USES.
+#      A tutorial PRESCRIBES ("this case requires that value");
+#      a run DESCRIBES ("this run had that value"). Same terms,
+#      two families of pivots. Without the split you can no
+#      longer tell what should be done from what was done.
+#
+#  R2. THE THINGS OF THE DOMAIN ARE DATA, NOT PROPERTIES.
+#      Each parameter, option or code name is an INSTANCE of a
+#      class below. Adding one never edits this file.
+#
+#  R3. CATEGORICAL -> NODE; NUMERIC -> LITERAL.
+#      A category must be a node: one wants "everything that is
+#      of that category". A number must not: one node per value
+#      blows the graph up, and a SPARQL FILTER does the job.
+#
+#  R4. THE UNIT LIVES ON THE THING, NOT ON THE VALUE.
+#      Carried once by the Parameter or Quantity instance.
+#      Reifying it at every value triples the graph; leaving it
+#      implicit is how a factor-of-two error gets in.
+#
+#  ---------------------------------------------------------
+#  TRIPLET MODE. This schema is pivot-shaped, which is what
+#  `nary` extraction needs and what `binary` cannot produce: in
+#  binary mode a Prescription collapses into a bare edge and its
+#  context is lost. If this pack's facts are naturally pairwise
+#  (this code -> that image, this machine -> that CPU), set
+#  MEMORY_TRIPLET_MODE: binary in both configs AND delete §2
+#  below — an unreachable pivot is not neutral, it is a frame
+#  the extractor keeps offering the model.
+#
+#  ALMOST NO INSTANCES. Only the enumerations the machinery
+#  depends on are declared. Everything else is LEARNED.
+# =============================================================
+
+@prefix {{slug}}: <https://example.org/onto/pack/{{slug}}#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+<https://example.org/onto/pack/{{slug}}> a owl:Ontology ;
+  owl:versionInfo "0.1" ;
+  rdfs:label "{{display_name}} pack — domain schema" ;
+  rdfs:comment """Deliberately axiom-poor: no disjointness, no cardinality. A
+  strict reasoner would conflict with concepts created at runtime. Alignment with
+  the ag: core happens in the memory layer, never here: mixing the strata would
+  make this schema unusable by the extractor."""@en .
+
+
+# =============================================================
+# §1  LEAVES — named by the LLM, shared, deduplicated.
+#     These are the join points of the graph.
+#     NONE is instantiated here: scraping fills them.
+#
+#     RENAME THESE to the nouns of your domain. They are the
+#     first thing to edit, and the generic names below will
+#     produce a generic memory.
+# =============================================================
+
+{{slug}}:Tool a owl:Class ;
+  rdfs:label "Tool" ;
+  rdfs:comment """The thing that is run: a code, an executable, a service.
+  Joins a container pack through its digest — never its tag."""@en .
+
+{{slug}}:Parameter a owl:Class ;
+  rdfs:label "Parameter" ;
+  rdfs:comment "Type-as-data (R2): a new parameter does not edit this file."@en .
+
+{{slug}}:ParameterValue a owl:Class ;
+  rdfs:label "Categorical parameter value" ;
+  rdfs:comment "A node because it is a join point (R3). Numbers stay literals."@en .
+
+{{slug}}:Quantity a owl:Class ;
+  rdfs:label "Quantity" ;
+  rdfs:comment "What one asks the tool for. This is the term through which a request finds this pack."@en .
+
+{{slug}}:Unit a owl:Class ;
+  rdfs:label "Unit" ;
+  rdfs:comment "Never implicit (R4)."@en .
+
+{{slug}}:Context a owl:Class ;
+  rdfs:label "Kind of case" ;
+  rdfs:comment """The primary discriminant of prescriptions: what holds in one
+  kind of case does not hold in another, and that is exactly where a rule applied
+  out of context produces a plausible wrong answer."""@en .
+
+{{slug}}:Symptom a owl:Class ;
+  rdfs:label "Observable symptom" ;
+  rdfs:comment "A shared node, so one can ask: what else causes this?"@en .
+
+
+# --- Literal artifacts: POINTERS to non-compressible content.
+#     Immutable. Never consolidated, never edited. Upstream content that
+#     changes yields a NEW artifact superseding the old one.
+{{slug}}:Artifact a owl:Class ;
+  rdfs:label "Literal artifact" ;
+  rdfs:comment "Excluded from consolidation BY CONSTRUCTION."@en .
+
+{{slug}}:Command a owl:Class ; rdfs:subClassOf {{slug}}:Artifact ;
+  rdfs:comment "A command line, verbatim. A paraphrased command is a broken command."@en .
+{{slug}}:Example a owl:Class ; rdfs:subClassOf {{slug}}:Artifact ;
+  rdfs:comment "A complete input or snippet taken from a tutorial."@en .
+{{slug}}:ExactValue a owl:Class ; rdfs:subClassOf {{slug}}:Artifact ;
+  rdfs:comment "A published reference value, kept verbatim for use as a fixture."@en .
+
+
+# =============================================================
+# §2  PRESCRIPTIVE PIVOTS — what SHOULD be done (R1)
+#     Filled by scraping tutorials. Delete this section if the
+#     pack runs in binary mode (see the header).
+# =============================================================
+
+{{slug}}:Recipe a owl:Class ;
+  rdfs:label "Recipe" ;
+  rdfs:comment "How to obtain a quantity, in a given kind of case. The transferable unit of expertise."@en .
+
+{{slug}}:achieves       a owl:ObjectProperty ; rdfs:domain {{slug}}:Recipe ; rdfs:range {{slug}}:Quantity .
+{{slug}}:inContext      a owl:ObjectProperty ; rdfs:domain {{slug}}:Recipe ; rdfs:range {{slug}}:Context .
+{{slug}}:requiresTool   a owl:ObjectProperty ; rdfs:domain {{slug}}:Recipe ; rdfs:range {{slug}}:Tool .
+{{slug}}:prescribes     a owl:ObjectProperty ; rdfs:domain {{slug}}:Recipe ; rdfs:range {{slug}}:Prescription .
+{{slug}}:composedOfStep a owl:ObjectProperty ; rdfs:domain {{slug}}:Recipe ; rdfs:range {{slug}}:Recipe ;
+  rdfs:comment "A composite recipe: what makes a task decomposable without anything being hard-coded."@en .
+{{slug}}:documentedIn   a owl:ObjectProperty ; rdfs:domain {{slug}}:Recipe ; rdfs:range {{slug}}:Artifact .
+
+
+{{slug}}:Prescription a owl:Class ;
+  rdfs:label "Prescription" ;
+  rdfs:comment """"In this context, that parameter must take this value." A pivot
+  rather than an edge: a prescription has a context, a justification and a source,
+  and two prescriptions can contradict each other — they must be comparable."""@en .
+
+{{slug}}:onParameter     a owl:ObjectProperty ; rdfs:domain {{slug}}:Prescription ; rdfs:range {{slug}}:Parameter .
+{{slug}}:prescribesValue a owl:ObjectProperty ; rdfs:domain {{slug}}:Prescription ; rdfs:range {{slug}}:ParameterValue .
+{{slug}}:prescribesNumeric a owl:DatatypeProperty ; rdfs:domain {{slug}}:Prescription .
+{{slug}}:appliesInContext a owl:ObjectProperty ; rdfs:domain {{slug}}:Prescription ; rdfs:range {{slug}}:Context .
+
+# --- RELATIVE prescription: the value depends on another parameter.
+{{slug}}:derivedFromParameter a owl:ObjectProperty ; rdfs:domain {{slug}}:Prescription ; rdfs:range {{slug}}:Parameter .
+{{slug}}:multiplierMin a owl:DatatypeProperty ; rdfs:domain {{slug}}:Prescription .
+{{slug}}:multiplierMax a owl:DatatypeProperty ; rdfs:domain {{slug}}:Prescription .
+
+{{slug}}:isMandatory a owl:DatatypeProperty ; rdfs:domain {{slug}}:Prescription ; rdfs:range xsd:boolean ;
+  rdfs:comment """true = its absence makes the result WRONG. false = a comfort
+  recommendation. Keeping the two apart is what lets an assertion layer stay small
+  and defensible."""@en .
+
+{{slug}}:justification a owl:DatatypeProperty ; rdfs:domain {{slug}}:Prescription ; rdfs:range xsd:string ;
+  rdfs:comment """The WHY, in plain words. A rule without its reason does not
+  transpose to the neighbouring case — and transposition is what one expects from
+  an expert."""@en .
+
+
+{{slug}}:Pitfall a owl:Class ;
+  rdfs:label "Pitfall" ;
+  rdfs:comment "Symptom -> cause -> remedy. Fed by tutorials, then by observed failures."@en .
+
+{{slug}}:hasSymptom     a owl:ObjectProperty ; rdfs:domain {{slug}}:Pitfall ; rdfs:range {{slug}}:Symptom .
+{{slug}}:affectsParameter a owl:ObjectProperty ; rdfs:domain {{slug}}:Pitfall ; rdfs:range {{slug}}:Parameter .
+{{slug}}:corruptsQuantity a owl:ObjectProperty ; rdfs:domain {{slug}}:Pitfall ; rdfs:range {{slug}}:Quantity .
+{{slug}}:hasRemedy      a owl:ObjectProperty ; rdfs:domain {{slug}}:Pitfall ; rdfs:range {{slug}}:Prescription ;
+  rdfs:comment "The remedy IS a prescription: one object, directly reusable."@en .
+{{slug}}:hasFailureMode a owl:ObjectProperty ; rdfs:domain {{slug}}:Pitfall ; rdfs:range {{slug}}:FailureMode .
+
+
+# =============================================================
+# §3  UNITS — R4: carried by the parameter or the quantity,
+#     once, never by the value.
+# =============================================================
+
+{{slug}}:expressedIn a owl:ObjectProperty ; rdfs:range {{slug}}:Unit ;
+  rdfs:comment """Domain deliberately left open: applies to Parameter and to
+  Quantity. That a given parameter is expressed in a given unit is a LEARNED fact,
+  hence correctable by a human — not a constant baked into code."""@en .
+
+{{slug}}:UnitConversion a owl:Class ;
+  rdfs:label "Unit conversion" ;
+  rdfs:comment """A genuine three-role fact (from, to, factor), so a pivot. Kept
+  separate so that Unit stays a LEAF: were Unit itself the domain of these
+  properties, the extractor would offer the LLM a "Unit frame" to fill instead of
+  simply naming the unit."""@en .
+
+{{slug}}:convertsFrom     a owl:ObjectProperty ; rdfs:domain {{slug}}:UnitConversion ; rdfs:range {{slug}}:Unit .
+{{slug}}:convertsTo       a owl:ObjectProperty ; rdfs:domain {{slug}}:UnitConversion ; rdfs:range {{slug}}:Unit .
+{{slug}}:conversionFactor a owl:DatatypeProperty ; rdfs:domain {{slug}}:UnitConversion .
+
+
+# =============================================================
+# §4  THE ONLY INSTANCES IN THIS FILE
+#     Enumerations the machinery depends on. All the rest is
+#     learned.
+# =============================================================
+
+{{slug}}:FailureMode a owl:Class .
+
+{{slug}}:SilentFailure a {{slug}}:FailureMode ;
+  skos:prefLabel "silent failure"@en ;
+  rdfs:comment """It completes, reports nothing, and the answer is wrong. The
+  dangerous failure mode: "which pitfalls are silent and mandatory?" is the
+  question worth being able to ask."""@en .
+
+{{slug}}:LoudFailure a {{slug}}:FailureMode ;
+  skos:prefLabel "loud failure"@en ;
+  rdfs:comment "Crashes or refuses. Annoying, never dangerous: it shows."@en .

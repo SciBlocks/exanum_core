@@ -14,8 +14,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getToken } from "../auth";
-import { ToolsModal } from "./ToolsModal";
+import { apiFetch, getToken } from "../auth";
+import { ToolsModal, countActiveTools } from "./ToolsModal";
 import Transcript, { type TranscriptHandle } from "./Transcript";
 
 function autosize(el: HTMLTextAreaElement) {
@@ -50,13 +50,13 @@ export function Chat() {
     let cancelled = false;
     (async () => {
       try {
-        const t = await getToken();
-        const resp = await fetch("/api/me/tools", {
-          headers: { Authorization: `Bearer ${t}` },
-        });
+        // `apiFetch` et non un `fetch` nu : il attend que le backend écoute.
+        // Au démarrage de la pile cet appel partait avant lui, échouait, et le
+        // compteur restait vide alors que des outils étaient bien actifs — le
+        // badge ne se remplissait qu'en ouvrant la fenêtre des outils.
+        const resp = await apiFetch("/me/tools");
         if (!resp.ok || cancelled) return;
-        const data = await resp.json();
-        setActiveToolsCount(Object.keys(data.enabled ?? {}).length);
+        setActiveToolsCount(countActiveTools(await resp.json()));
       } catch {
         /* the badge is decoration; its absence is not an error */
       }
@@ -160,6 +160,7 @@ export function Chat() {
           <Transcript
             token={token}
             sessionId={sessionId ?? undefined}
+            theme="light"
             onReady={onTranscriptReady}
           />
         )}

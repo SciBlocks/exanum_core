@@ -56,6 +56,10 @@ class SidecarResponse(BaseModel):
     runtime: str = "docker"
     ip_address: str | None = None
     web_port: int | None = None
+    # Apptainer-only, and only once the pull has finished: the digest measured
+    # on the received bytes. The caller writes it into the pack it builds around
+    # this image — a pack whose identity is a mutable tag has no identity.
+    sif_sha256: str | None = None
 
 
 class SidecarCatalogEntry(BaseModel):

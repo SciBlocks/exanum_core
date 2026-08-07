@@ -61,10 +61,14 @@ def test_ensure_image_pulls_when_missing(tmp_path: Path, monkeypatch) -> None:
     spec = _spec()
     monkeypatch.setattr(subprocess, "run", _fake_pull_factory(b"SIF-CONTENT"))
 
-    path = apptainer.ensure_image(spec, "alice", settings)
+    pulled = apptainer.ensure_image(spec, "alice", settings)
 
-    assert path == settings.apptainer_images_root / "alice" / "qe.sif"
-    assert path.read_bytes() == b"SIF-CONTENT"
+    assert pulled.path == settings.apptainer_images_root / "alice" / "qe.sif"
+    assert pulled.path.read_bytes() == b"SIF-CONTENT"
+    # Measured even though the spec declared no digest: this is what lets a pack
+    # built around this image carry a real identity instead of a mutable tag.
+    assert pulled.sha256 == hashlib.sha256(b"SIF-CONTENT").hexdigest()
+    assert pulled.verified is False
 
 
 def test_ensure_image_skips_when_cached(tmp_path: Path, monkeypatch) -> None:
@@ -82,9 +86,12 @@ def test_ensure_image_skips_when_cached(tmp_path: Path, monkeypatch) -> None:
 
     monkeypatch.setattr(subprocess, "run", never_called)
 
-    path = apptainer.ensure_image(spec, "alice", settings)
-    assert path.read_bytes() == b"CACHED"
+    pulled = apptainer.ensure_image(spec, "alice", settings)
+    assert pulled.path.read_bytes() == b"CACHED"
     assert calls == []
+    # A cache hit is measured too — otherwise the digest would depend on whether
+    # the image happened to be pulled by this process.
+    assert pulled.sha256 == hashlib.sha256(b"CACHED").hexdigest()
 
 
 def test_ensure_image_verifies_and_repulls_on_checksum_mismatch(
@@ -102,8 +109,10 @@ def test_ensure_image_verifies_and_repulls_on_checksum_mismatch(
 
     monkeypatch.setattr(subprocess, "run", _fake_pull_factory(good))
 
-    path = apptainer.ensure_image(spec, "alice", settings)
-    assert path.read_bytes() == good
+    pulled = apptainer.ensure_image(spec, "alice", settings)
+    assert pulled.path.read_bytes() == good
+    assert pulled.sha256 == good_sha
+    assert pulled.verified is True      # the caller's digest was checked, and held
 
 
 def test_ensure_image_raises_on_checksum_mismatch_after_pull(
@@ -265,11 +274,12 @@ def _force_sync_pull(monkeypatch) -> None:
     def sync_pull(self, handle, spec, user_id):
         from docker_ctrl.apptainer import ensure_image
         try:
-            sif = ensure_image(spec, user_id, self._settings)
+            pulled = ensure_image(spec, user_id, self._settings)
         except Exception:
             handle.status = "failed"
             return
-        handle.sif_path = str(sif)
+        handle.sif_path = str(pulled.path)
+        handle.sif_sha256 = pulled.sha256
         handle.status = "running"
 
     monkeypatch.setattr(sidecars_mod.SidecarManager, "_launch_pull_thread", sync_pull)
@@ -553,3 +563,35 @@ sidecars:
         "cmd": ["pw.x"],
         "timeout": 42,
     }
+
+
+def test_a_pull_with_no_expected_digest_is_still_measured(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """The gap this closes: before, the hash was computed only to VERIFY a digest
+    the caller already had. An image pulled without one went unmeasured, and the
+    pack built around it carried a tag for an identity — which is mutable, so two
+    pulls six months apart are not comparable and nothing says so."""
+    settings = _settings(tmp_path)
+    spec = _spec()                       # no sif_sha256
+    monkeypatch.setattr(subprocess, "run", _fake_pull_factory(b"FRESH"))
+
+    pulled = apptainer.ensure_image(spec, "alice", settings)
+
+    assert pulled.sha256 == hashlib.sha256(b"FRESH").hexdigest()
+    assert pulled.verified is False       # measured is not the same as vouched for
+
+
+def test_the_measured_digest_reaches_the_handle(tmp_path: Path, monkeypatch) -> None:
+    """What the caller reads over HTTP, and writes into the pack it is building."""
+    from docker_ctrl import sidecars as sidecars_mod
+
+    settings = _apptainer_catalog_settings(tmp_path)
+    _stub_docker_client(monkeypatch)
+    _force_sync_pull(monkeypatch)
+    monkeypatch.setattr(subprocess, "run", _fake_pull_factory(b"IMAGE-BYTES"))
+
+    handle = sidecars_mod.SidecarManager(settings).start("alice", "sess1", "qe")
+
+    assert handle.status == "running"
+    assert handle.sif_sha256 == hashlib.sha256(b"IMAGE-BYTES").hexdigest()

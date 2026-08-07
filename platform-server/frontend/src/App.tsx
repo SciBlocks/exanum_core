@@ -63,9 +63,9 @@ function Shell() {
     <div className="app">
       <header className="header">
         <div className="logo">
-          <div className="logo-icon">BD</div>
+          <div className="logo-icon">Eu</div>
           <div className="logo-text">
-            BigDFT<span>Platform</span>
+            Exa<span>Num</span>
           </div>
         </div>
         <div className="status-badge">

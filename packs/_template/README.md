@@ -1,12 +1,31 @@
 # Pack template
 
-Copy this directory, rename it, and change five things. The leading underscore
-keeps it out of `pack_kit.registry.list_installed()`, so it is never offered to a
-head agent.
+The `.tmpl` files here are what `pack_kit.scaffold` copies and substitutes. They
+are the source of a generated pack — including its comments, which are half of
+what a maintainer receives. Do not delete them: the constructor refuses to run
+rather than fall back on strings baked into Python.
 
-    cp -r packs/_template packs/my_code
-    cd packs/my_code
-    ln -sr ../../pack-kit/src/pack_kit/learn.sh learn.sh
+The leading underscore keeps this directory out of
+`pack_kit.registry.list_installed()`, so it is never offered to a head agent.
+
+    # the form — same theme as the platform, on the loopback only
+    uv run python -m pack_kit.scaffold --web
+
+    # or in one line
+    uv run python -m pack_kit.scaffold --name my_code \
+        --description "What it knows, and when to call it." \
+        --container oras://…/my_code.sif --digest sha256:… \
+        --source url=https://…,mode=site
+
+Either writes the eight files below, links `learn.sh` (never copies it) and
+creates `memory/` and `sandbox/`. What comes out **runs**; what it **knows** is
+still to be written — the constructor says so, and lists what is left.
+
+    config.yaml  config_admin.yaml  sources.yaml  .gitignore  learn.sh
+    ontology/schema.ttl  prompts/lead.md  prompts/curator.md
+
+Fabricating is not installing. This makes a pack; bringing in a pack that already
+exists elsewhere is a different gesture, and it belongs to the platform.
 
 ---
 
@@ -40,19 +59,28 @@ scraper, whatever the model asks for — that is structural, not a policy.
 
 ---
 
-## The five things to change
+## What the constructor cannot write for you
 
-1. **`config.yaml` and `config_admin.yaml`** — the `pack:` block (name is the
-   directory, plus `version`, `aliases`, and `container:` if there is one), and
-   `MEMORY_DB` in both.
-2. **`ontology/schema.ttl`** — the domain vocabulary. See below.
-3. **`prompts/lead.md`** — its **first paragraph** becomes the agent's
+The form fills in the name, the container, the mode and the sources. These are
+what remain, and a pack that skips them answers in generalities:
+
+1. **`ontology/schema.ttl`** — rename the classes to the nouns of your domain.
+   The template ships `Tool`, `Parameter`, `Context`, `Recipe`, `Prescription`,
+   `Pitfall`: a shape, not a vocabulary. A generic schema yields a generic
+   memory. See below.
+2. **`prompts/lead.md`** — its **first paragraph** becomes the agent's
    description, which is what a head agent reads to decide whether to delegate
-   here. Write it as *when to call this*, not as *what this is*.
-4. **`sources.yaml`** — where the knowledge comes from, and what to take from it.
-5. **`extraction_guide.md`** — canonical spellings, units, what to ignore.
+   here. Write it as *when to call this*, not as *what this is*. Then replace the
+   generic advice with the traps of your domain: name the mistake, the symptom,
+   and what it silently corrupts.
+3. **`sources.yaml`** — the `learn:` text of each source, which the constructor
+   only stubs. Vague there, vague in memory.
+4. **`extraction_guide.md`** — optional, and not generated: canonical spellings,
+   units, what to ignore. The QE pack has one; add it when the same disagreement
+   keeps coming back.
 
-Then: `uv run agent-slapsci --validate -c config.yaml` must exit 0.
+Then: `uv run agent-slapsci --validate -c config.yaml` must exit 0, and the
+memory is still empty until `./learn.sh` has run.
 
 ---
 

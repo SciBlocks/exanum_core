@@ -98,6 +98,11 @@ class SidecarHandle:
     # Apptainer-only: resolved local .sif path, used to build the pty argv.
     # Not exposed to the frontend response.
     sif_path: str | None = None
+    # Apptainer-only: the digest of the bytes that were actually received,
+    # measured at pull. Exposed, unlike sif_path: it is what lets the caller
+    # write a real identity into a pack built around this image, and what tells
+    # a second caller that the cached .sif is the same one.
+    sif_sha256: str | None = None
 
 
 @dataclass
@@ -552,7 +557,7 @@ class SidecarManager:
         def worker() -> None:
             try:
                 from docker_ctrl.apptainer import ensure_image
-                sif = ensure_image(spec, user_id, self._settings)
+                pulled = ensure_image(spec, user_id, self._settings)
             except Exception as exc:  # noqa: BLE001 - we want to log every failure
                 log.error(
                     "apptainer pull failed for %s/%s: %s",
@@ -560,7 +565,11 @@ class SidecarManager:
                 )
                 handle.status = "failed"
                 return
-            handle.sif_path = str(sif)
+            handle.sif_path = str(pulled.path)
+            # Carried back so the caller can write a MEASURED digest into the
+            # pack it is building around this image. A pack whose digest was
+            # never measured has a tag for an identity, and a tag is mutable.
+            handle.sif_sha256 = pulled.sha256
             handle.status = "running"
 
         threading.Thread(

@@ -41,7 +41,7 @@ agents:
       builtin: [files, search, code]
       native:
         - module: "pack_kit.tools"
-          functions: [list_packs, use_pack]
+          functions: [list_packs, use_pack, list_known_containers, add_pack_for_container]
           # PACK_KIT_PACKS_ROOT and PACK_KIT_WORKSPACE are injected per session:
           # the workspace is per user, and the packs root is a deployment path.
       options:

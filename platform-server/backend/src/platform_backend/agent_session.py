@@ -115,6 +115,8 @@ def build_agent_config(
     workdir: Path,
     config_dir: Path,
     packs_root: Path | None = None,
+    disabled_packs: list[str] | None = None,
+    may_build_packs: bool = False,
 ) -> GeneratedConfig:
     """Compose this session's head agent from the pack, the catalogue and the host.
 
@@ -240,6 +242,15 @@ def build_agent_config(
             item.setdefault("env", {}).update({
                 "PACK_KIT_PACKS_ROOT": str(packs_root),
                 "PACK_KIT_WORKSPACE": str(workdir),
+                # Packs this user switched off under Tools. A pack is installed
+                # for the deployment, ruled out per user: pack_kit.tools hides
+                # them from list_packs AND refuses them in use_pack, because
+                # hiding alone leaves a model free to attach one by name.
+                "PACK_KIT_DISABLED_PACKS": ",".join(disabled_packs or []),
+                # Same rule as the `+` button, decided by the host: a tool that
+                # writes into a shared packs directory must not be governed from
+                # inside the conversation that calls it.
+                "PACK_KIT_MAY_BUILD_PACKS": "true" if may_build_packs else "false",
             })
             enabled += [f for f in item.get("functions", []) if f not in enabled]
 
