@@ -7,6 +7,7 @@ requires-python = ">=3.11"
 [tool.uv.workspace]
 members = [
     "provenance",
+    "methods",
     "platform-server/backend",
     "agent-runner/docker-ctrl",
     "pack-kit",
@@ -14,6 +15,7 @@ members = [
 
 [tool.uv.sources]
 provenance = { workspace = true }
+methods = { workspace = true }
 pack-kit = { workspace = true }
 agent-slapsci = { path = "../agent-slapsci", editable = true }
 slapsci = { path = "../slapsci", editable = true }
@@ -23,14 +25,16 @@ tools-for-agent = { path = "../tools_for_agent", editable = true }
 # tools_for_agent, always-on-memory and triplet_extractor, and install published
 # snapshots instead of the trees being worked on here.
 always-on-memory-agent    = { path = "../always-on-memory-slapsci", editable = true }
-# The execution backend of packs/remote_execution. Editable like the rest: the
-# hpc_remote tools live in its tree (tools_for_agent/), not in a release.
+# The execution backend of packs/remote_execution — the library the hpc_remote
+# tools are built on. The TOOLS themselves are no longer taken from here: they
+# ship inside the pack (`packs/remote_execution/tools/hpc_remote/`), which is
+# where a pack's machinery belongs, and both consumers load them from there —
+# the pack by `file:`, the backend by path in `platform_backend.execution`.
+# They used to be installed as `tools-for-agent-hpc` from this checkout's
+# untracked `tools_for_agent/`, purely because the backend needed to import
+# them; that reason is gone with the code in this repository, and so is the
+# risk of a `git clean` over there taking them with it.
 remotemanager             = { path = "../remotemanager", editable = true }
-# The tools themselves, as a package rather than a path. The pack could load
-# them by `file:`, but the BACKEND has to import them too — it is what writes
-# machines.yaml when a container is mounted — and a backend reaching into a
-# sibling checkout by relative path is a different kind of coupling.
-tools-for-agent-hpc       = { path = "../remotemanager/tools_for_agent", editable = true }
 triplet-extractor-slapsci = { path = "../Triplet_extractor_slapsci", editable = true }
 nary-extractor-slapsci    = { path = "../Nary_extractor_slapsci", editable = true }
 

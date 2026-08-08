@@ -220,6 +220,11 @@ function and the tools work — but the flag lives on `hpc_remote.hpc_remote`, s
 the loader sees `False`, binds no `_root`, resolves the sandbox from
 process-global state and drops the agent out of concurrent execution. Nothing
 fails; `--validate` prints one warning line, and that is the entire signal.
+Now moot for this entry, structurally: `packs/remote_execution` loads
+`file: {here}/tools/hpc_remote/hpc_remote.py`, which names the module file and
+cannot name the re-exporting package by accident. The warning `--validate` still
+prints on that pack comes from `memory_tools.py`, which declares no flag — the QE
+pack prints it identically, and that is how you tell which module is meant.
 
 **The list of run targets is written by the host, at mount time.**
 `platform_backend.execution` declares a machine when a sidecar starts and
@@ -280,6 +285,81 @@ will cheerfully do it twice. `SessionController._mark_interrupted` closes the
 turn with one assistant line saying so. Cancelling still never clears the
 context: `clear` is a different command.
 
+**A hash is not a record, and a tool's prose is not an API.** `ProvenanceRecord`
+named bytes — `prompt_hash`, `arguments_hash`, `script_hash` — that nothing kept,
+and `remote_executions` was written by nobody at all: the record said a job had
+been submitted without saying which script went where. `provenance/store.py` now
+holds the bytes, on the exact digest format `chat.py` was already writing
+(`"sha256:" + sha256(text.encode())`) so older records still index it. And what a
+turn executed is read from `hpc_remote`'s own `jobs.json`, never from
+`hpc_submit`'s return — that string is a clipped message for a model, the
+`fetch_url` trap one layer down. Two rules that fall out and are easy to lose:
+which jobs belong to a turn is a **set difference over handles taken before the
+turn**, so moving the snapshot into the completion callback records nothing and
+looks identical; and `stdout_hash` stays **absent** rather than hashing what
+`hpc_output` clipped, because a missing measurement is honest and a wrong one is
+not.
+
+**`pack_kit.panels` is for a LIBRARY'S OWN interface, not for platform pages.**
+The contract exists so always-on-memory's graph UI and agent-slapsci's transcript
+are composed rather than rewritten. A page the platform itself serves — Methods,
+over its own `/methods` and `/capsules` routes — has no provider to write and no
+process to proxy: routing it through the entry point would add an indirection and
+nothing else. The rule "never hand-write a tab" is about a **kit's panels** in
+`Packs.tsx`; a sidebar page beside Workspace and Terminal is a different object.
+
+**`apiFetch` already prefixes `/api`, and TypeScript will never tell you.**
+`auth.ts:buildRequest` does `fetch(`/api${path}`)`, so `apiFetch("/api/methods")`
+requests `/api/api/methods` — it typechecks, it builds, and it 404s at runtime
+only. Every call goes `apiFetch("/methods/…")`. The bare `fetch` in `Chat.tsx`
+for the SSE stream is the exception and writes the prefix itself.
+
+**A relative root becomes cwd-dependent the moment you stop importing.**
+`Settings.packs_root` defaults to `./packs`, which was harmless while
+`hpc_remote` was an installed distribution — an import does not care where the
+process stands. Loading it *by path* from the pack made the loader silently
+return `None` after any `chdir`: no machine declared, no run recorded, one
+`log.info`. It is resolved absolutely now and cached on first success, and the
+miss logs a **warning** naming the resolved path and the cwd, because the
+symptom ("no default set") points nowhere near the cause. Every other root in
+`Settings` is relative too.
+
+**The capsule's honesty rules, each of which is a decision and not a detail.**
+`job.sh` is evidence and `run.sh` is a reconstruction — the jobscript carries an
+absolute `cd <rundir>` that exists nowhere else, so exactly one `sed` stands
+between them and it is written in the open rather than baked into a file
+claiming to be the original. What counts as an input is **declared, never
+inferred**: the run directory is split by name, and what the wrapper wrote
+(`stdout.log`, `exit_code`, `pid`…) is a result — copy it into `inputs/` and a
+replay starts from its own answer. `replayable` is a **conclusion**, false while
+anything is unaccounted for: a capsule may be incomplete, it may not look
+complete. And `external_references` over-reports on purpose; it is what surfaces
+the `.UPF` a QE deck names and the capsule lacks, with nothing having been taught
+what a pseudopotential is. One measured calibration there: the extension must
+start with a letter, or `H 1.008 H.pbe-….UPF` reports the atomic mass as a
+missing file and the list stops being read.
+
+**A replay that keeps the author's `$HOME` proves the author's machine still
+works.** Apptainer auto-mounts it, which is how the QE pseudopotentials reach a
+container that ships none — so `provenance/replay.py` rebuilds the environment
+from an allowlist (only `PATH` survives), empties `$HOME`, and stages the capsule
+away from its own tree. Two rules earned there. **Compare the results, never the
+exit code**: measured, a job reaching into `$HOME` for a file the capsule never
+carried replays with **returncode 0**, because the wrapper runs the command in a
+subshell and records its status in `exit_code` — only re-hashing `energy.out`
+against the manifest catches it. And **carrying the file does not fix it**:
+`run.sh` rewrites the run directory, not `$HOME`, so the capsule flags `$HOME`
+and `~` in a jobscript at build time and says the method must name a path a
+capsule can carry.
+
+**An input is what the run was GIVEN, and only the tool that staged it knows.**
+Splitting a fetched run directory by "everything not on this list of wrapper
+files is an input" files a code's own output — `pw.out`, an `.xml` — under
+`inputs/`; the replay then copies the answer in before recomputing it and the
+comparison proves nothing. `hpc_submit` records its `upload:` names in
+`jobs.json` and the capsule splits on those. No list of output names could work:
+nothing on the host knows what files a code invents.
+
 **The token counts existed all along and reached nobody.** Every provider
 attaches them to its `LLM_END` step, `AgentTrace` sums them — and `from_step`
 dropped `LLM_END` whole, so no client could ever see what a conversation had
@@ -300,14 +380,42 @@ actually computed.
 ## Where things are
 
 ```
+methods/               the method format — its own package, like provenance/.
+                       A method is a first-class object here, not a pack detail:
+                       three kinds of slot (given/derived/fixed) as a
+                       DISCRIMINATED UNION, so a `derived` slot without an owner
+                       and a rule fails to PARSE. Unknown keys forbidden on every
+                       model — pydantic ignores them by default, and a `value:`
+                       silently dropped from a `given` slot is the worst outcome
+                       a hand-edited format has. `template.md` is the reference;
+                       `python -m methods <file> --packs-root packs` checks one.
 packs/
   _template/            copy this to start a pack; its README is the reference
   conversation/         the head agent
   quantum_espresso/     code specialist — memory built from INPUT_PW.html
   hpc_infrastructure/   infrastructure specialist — memory inherited, already full
-  remote_execution/     runs the calculation, local container or HPC, on
-                        remotemanager's hpc_remote tools. Read its README before
-                        touching config.yaml: what is NOT wired is the design
+  methods/              the method LIBRARY's index. Its ontology is where two
+                        rules stop being remembered: `mth:Pitfall` is
+                        `owl:disjointWith mth:Method`, so a query for a method
+                        CANNOT return a failure; and `mth:decidedBy`/`mth:rule`
+                        have `mth:DerivedSlot` as domain, not `mth:Slot`, so a
+                        fixed slot cannot claim an owner. Its read tools are
+                        wired into packs/conversation TOO — the lookup is the
+                        head agent's obligation, not a delegation it must think
+                        of, and a delegate's answer would be a paraphrase. The
+                        graph is empty: no ingestion until methods exist
+  remote_execution/     runs the calculation, local container or HPC. Read its
+                        README before touching config.yaml: what is NOT wired is
+                        the design
+    tools/hpc_remote/   the tools themselves, SHIPPED WITH THE PACK. They used to
+                        be installed as `tools-for-agent-hpc` from an untracked
+                        directory in the remotemanager checkout — one `git clean`
+                        from gone — and were packaged only because the backend
+                        imports them too. Both consumers now load them from here:
+                        the pack by `file:`, `platform_backend.execution` by path.
+                        `tests/check_*.py`, not `test_*.py`: they run their work
+                        at import and print a transcript for a human, so pytest
+                        collecting them would execute the whole thing
 pack-kit/               registry, learn pipeline, maintainer UI, LLM policy
   panels.py             the panel contract + the capability vocabulary
   panels_aom.py         the first provider; entry point `pack_kit.panels`
@@ -326,10 +434,13 @@ Sibling repositories, all editable: `agent-slapsci`, `slapsci`,
 ## Testing
 
 ```bash
-uv run python -m pytest -q                              # 124 here
+uv run python -m pytest -q                              # 359 here
 (cd ../agent-slapsci && uv run python -m pytest -q)     # 404 there
 (cd platform-server/frontend && npx tsc --noEmit)
 uv run agent-slapsci --validate -c packs/<name>/config.yaml   # must exit 0
+uv run python -m methods methods/                             # method files
+#   add --packs-root packs on real methods; the template names placeholders
+uv run python -m provenance.replay <capsule>                  # empty $HOME
 ```
 
 Tests mock **the controller**, not the LLM (`tests/_fake_agent.py`): what is

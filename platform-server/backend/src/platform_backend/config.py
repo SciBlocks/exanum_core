@@ -31,6 +31,22 @@ class Settings(BaseSettings):
 
     # ── Stores per-user (un sous-dossier par user_id sous chacun) ─────────
     provenance_root: Path = Path("./provenance_store")
+    # The bytes the provenance hashes stand for. A record names prompts, tool
+    # arguments, results and scripts by digest; without this store those names
+    # refer to nothing and no run can be read back or replayed. Per user, like
+    # provenance itself: content addressing would happily deduplicate across
+    # users, which is exactly what a compartment is there to prevent.
+    object_root: Path = Path("./object_store")
+    # One directory per frozen run: manifest, the jobscript, the inputs, the
+    # results, CITATION.cff. Unlike the stores above it is meant to be opened by
+    # a human and handed to someone else — a capsule is what makes a result
+    # citable, and later what makes a method verifiable by re-running it.
+    capsule_root: Path = Path("./capsule_store")
+    # The method library. NOT per user: a method is meant to be shared, and the
+    # namespaced id (`owner/name`) is what keeps two people's apart rather than
+    # a directory. It is also the shape that will need revisiting the day methods
+    # become personal before they become communal — see packs/methods/README.md.
+    methods_root: Path = Path("./methods")
     # Préférences utilisateur : quels outils sont activés, quelles fonctions, options non-secrètes.
     preferences_root: Path = Path("./preferences_store")
     # Secrets (clés API). Séparé des prefs : mode 0600, jamais re-servi en clair au frontend.

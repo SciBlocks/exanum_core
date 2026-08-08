@@ -30,7 +30,7 @@ agents:
     provider: anthropic
     model: claude-sonnet-5
     prompt_file: "{here}/prompts/head.md"
-    max_history_messages: 30
+    max_history_messages: 50
     model_params:
       temperature: 0.3
     tools:
@@ -44,9 +44,38 @@ agents:
           functions: [list_packs, use_pack, list_known_containers, add_pack_for_container]
           # PACK_KIT_PACKS_ROOT and PACK_KIT_WORKSPACE are injected per session:
           # the workspace is per user, and the packs root is a deployment path.
+
+        # ── The method library, HERE and not behind a delegation ─────────
+        #
+        # `packs/methods` owns this machinery — the ontology, the memory, the
+        # maintainer surface. These three tools are wired into the HEAD agent
+        # anyway, for two reasons that both matter.
+        #
+        # DISCOVERY. The obligatory move is "before planning a calculation, look
+        # for a method" (see prompts/head.md). A pack reachable only by
+        # delegation is reached only when the head agent already suspects a
+        # method exists — and the user's question ("compute the atomisation
+        # energy of N2") contains no word that says "method". Semantic routing
+        # would not find it either; §10 still owes that, and it would not help
+        # here.
+        #
+        # PARAPHRASE. Delegating the LOOKUP is fine; delegating the RESTITUTION
+        # is not. A delegate's answer is written by its model, so the procedure
+        # would come back reworded — the rule `packs/remote_execution` already
+        # paid for. `read_method` returns the file byte for byte, into the
+        # context of the agent that will act on it.
+        #
+        # `packs/methods` stays worth attaching for exploration and curation:
+        # "what do we have on QE", "why did this fail before". That is a
+        # conversation, and a paraphrase is acceptable in it.
+        - file: "{here}/../methods/tools/method_tools.py"
+          functions: [find_method, read_method, list_methods]
+          env:
+            METHODS_ROOT: "{here}/../../methods"
+            METHODS_PACKS_ROOT: "{here}/.."
       options:
         show_tool_calls: true
-        max_tool_iterations: 30
+        max_tool_iterations: 50
         workdir: "{here}/sandbox"     # replaced per session by the user's workspace
 
 

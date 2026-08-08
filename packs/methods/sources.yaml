@@ -1,0 +1,35 @@
+# This pack has NO WEB SOURCES, and that is not an omission.
+#
+# Every other pack learns from documentation written by people who know the code:
+# INPUT_PW.html for quantum_espresso, a centre's pages for hpc_infrastructure.
+# This one learns from `methods/` — the method files this platform's own users
+# wrote and validated. Its source is local, and it is the only pack whose memory
+# is fed by what the system itself produced.
+#
+# Two consequences a maintainer should hold on to.
+#
+# IT IS A SELF-REFERENTIAL LOOP, and its only guard is the human validation step.
+# A method reaches this graph after somebody corrected it on the review screen —
+# not when an agent decided a run had gone well. Skip that step and the memory
+# degrades into "what the agent did once", which is exactly what an authority of
+# 100 is supposed to prevent. There is deliberately no ingestion tool in
+# config.yaml, and `learn.sh` is a maintainer command.
+#
+# INGESTION MUST BE DIFFERENTIAL, more so here than anywhere else. A method is
+# edited: a version supersedes another, a slot moves from derived to fixed, a
+# witness is corrected. Re-reading without `purge_source` first leaves the old
+# and the new statement asserted side by side with nothing flagging the
+# contradiction — and "how is the cutoff decided" then has two answers and no way
+# to choose. One source id per method file, purged before it is re-read.
+#
+# WHAT GOES IN THE GRAPH is what is SAID ABOUT a method: the quantity, the code,
+# the class of systems, the slots and their owners, the reference capsule, the
+# validation. Never the procedure itself — the file is the truth, `mth:fileAt`
+# points at it, and `read_method` returns it byte for byte. See
+# `ontology/schema.ttl`, rule R1.
+
+content_limit: 20000
+
+# Method files, not URLs. There is no crawl, no fetch and no network anywhere in
+# this pack's learning path. `learn.sh` reads METHODS_ROOT.
+sources: []

@@ -24,11 +24,12 @@ dependencies = [
     # and typing_extensions — no git URL, so it cannot drag a published slapsci
     # in and displace the local editable one, which is the whole reason the
     # others are held out of `uv sync`.
+    # What the hpc_remote tools are built on. The tools themselves are NOT a
+    # dependency: they ship in `packs/remote_execution/tools/hpc_remote/` and
+    # `platform_backend.execution` loads them from there — it declares a machine
+    # when a container is mounted, and hpc_add_machine is the only writer of
+    # machines.yaml.
     "remotemanager",
-    # The tools, imported here and not only by the pack: `platform_backend.execution`
-    # declares a machine when a container is mounted, and hpc_add_machine is the
-    # only writer of machines.yaml.
-    "tools-for-agent-hpc[hpc_remote]",
 ]
 
 [project.scripts]

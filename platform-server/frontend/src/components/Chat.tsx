@@ -15,6 +15,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch, getToken } from "../auth";
+import MethodReview from "./MethodReview";
 import { ToolsModal, countActiveTools } from "./ToolsModal";
 import Transcript, { type TranscriptHandle } from "./Transcript";
 
@@ -45,6 +46,7 @@ export function Chat() {
 
   const [toolsModalOpen, setToolsModalOpen] = useState(false);
   const [activeToolsCount, setActiveToolsCount] = useState<number | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -105,13 +107,44 @@ export function Chat() {
     }
   }
 
-  async function send() {
-    const text = input.trim();
+  /* "Capitaliser" — the promotion gesture's first move, and only the first.
+   *
+   * It sends a distillation instruction into the ordinary conversation and
+   * opens the review. Nothing is written to the library here: the agent writes
+   * a DRAFT into its own workspace with the write_file it already has, and the
+   * platform is what promotes it once a person has corrected it. That is why
+   * this button adds no capability to the model — it adds a message.
+   *
+   * The prompt comes from the server rather than living here: it is a prompt,
+   * it will be corrected as we learn what a good draft looks like, and it goes
+   * through the transcript so the user sees what the agent was asked. */
+  async function capitalise() {
+    if (busy) return;
+    try {
+      const resp = await apiFetch("/methods/promotion/prompt");
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const { prompt } = (await resp.json()) as { prompt: string };
+      await send(prompt);
+      setReviewOpen(true);
+    } catch (err) {
+      transcriptRef.current?.push({
+        type: "error",
+        error: `Impossible de lancer la capitalisation (${String(err)}).`,
+      });
+    }
+  }
+
+  async function send(override?: string) {
+    const text = (override ?? input).trim();
     if (!text || busy) return;
 
     setBusy(true);
-    setInput("");
-    if (textareaRef.current) textareaRef.current.style.height = "auto";
+    // Only what the user typed is cleared. A platform-supplied message must not
+    // wipe a half-written one out from under them.
+    if (override === undefined) {
+      setInput("");
+      if (textareaRef.current) textareaRef.current.style.height = "auto";
+    }
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -239,6 +272,17 @@ export function Chat() {
               <span className="composer-tools-count">{activeToolsCount}</span>
             )}
           </button>
+          {/* Capitalising is a gesture ON THIS SESSION, which is why it lives
+              beside the composer and not in the Packs page. Browsing the
+              library is a different act, and it belongs to a panel. */}
+          <button
+            className="btn btn-ghost composer-tools-btn"
+            onClick={() => void capitalise()}
+            disabled={busy || !sessionId}
+            title="Distiller cette session en méthode réutilisable. L'agent écrit un brouillon ; vous le corrigez et le validez avant qu'il entre dans la bibliothèque."
+          >
+            ★ Capitaliser
+          </button>
         </div>
         <div className="composer-box">
           <textarea
@@ -295,6 +339,8 @@ export function Chat() {
         onClose={() => setToolsModalOpen(false)}
         onActiveCountChange={setActiveToolsCount}
       />
+
+      <MethodReview open={reviewOpen} onClose={() => setReviewOpen(false)} />
     </section>
   );
 }

@@ -31,10 +31,18 @@ platform-server/backend/server_config.yaml
 /preferences_store/
 /secrets_store/
 /audit_store/
+# The bytes the provenance hashes name. Content-addressed, so it grows and is
+# never rewritten; it is state, not source.
+/object_store/
+# Frozen runs. Meant to be opened and shared, but produced by running the
+# platform, not written by hand.
+/capsule_store/
 platform-server/backend/provenance_store/
 platform-server/backend/preferences_store/
 platform-server/backend/secrets_store/
 platform-server/backend/audit_store/
+platform-server/backend/object_store/
+platform-server/backend/capsule_store/
 
 # Dropped beside the current directory by libraries we call, not by us: pyvis
 # vendors vis.js and tom-select when the maintainer UI draws a graph, and

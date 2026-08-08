@@ -508,7 +508,760 @@ quietly generalise them to the next image.
 
 ---
 
-## 8. The human in the loop
+## 8. Methods and capsules
+
+The loop is closed: a physical question, a code written by a specialist agent, a
+container, a run, a result. What the loop does not do is **survive**. The next
+person asking the same question for another molecule pays the whole search again,
+and the platform has learnt nothing it can hand over.
+
+This section is the missing corner. The graph says **what is true**; provenance
+says **what happened**; neither says **how one goes about it**. And §9 already
+promised this object without giving it a form: *"a researcher looks once at the
+input template an agent proposes, corrects it, validates it; it becomes an
+`asserted` method"*. That method has, to this day, no file.
+
+**A word on the word.** §1 counts DIAMOND's *workflows* — AiiDA graphs, CWL,
+executable pipelines. This section is not about those; we produce them, we do not
+compete with them. What is described here is a **method**: a human-readable
+procedure, generalised from one success, that a reader can correct. The word is
+taken from §9, and from `mem:Method` in §5's table of warrants.
+
+### Two objects, and confusing them is the mistake
+
+| | **the method** | **the capsule** |
+|---|---|---|
+| nature | a *class* — how one does it | an *instance* — one run |
+| mutability | editable, versioned, forkable | immutable, hashed, dated |
+| audience | the colleague who wants N2 | the referee, the general memory |
+| legibility | **human first** | machine manifest + a frozen copy of the method |
+| answers | "how do I do this for my system?" | "what produced figure 3?" |
+
+The capsule **names** the method and its version; the method **points at** its
+reference capsule. Fuse them and you get one of two useless things: a method
+frozen on H2, or a capsule with free parameters, which is not citable.
+
+**The unit of deposit is the pair** — into the local memory today, into a
+community library later. A method alone is a claim; with its reference capsule it
+is a reproducible claim, and that capsule then does three jobs at once: **the
+citation, the non-regression test, and the trust mechanism**. A recipient does not
+have to believe the author. They re-run. That third job is what makes sharing
+possible later; the first two already earn the capsule locally.
+
+### A method is a procedure with named decision points
+
+Not a parameterised script. The naive form fails on its first re-use, and fails
+*quietly*, which is the mode this whole architecture exists to kill.
+
+Take the obvious example — atomisation energy of H2, re-used for N2. "Change the
+atoms" is physically wrong on four counts:
+
+- `ecutwfc` follows **nitrogen's** pseudopotential, not hydrogen's — the very
+  prescription the QE pack holds as an n-ary pivot (*"8 to 12× **for a PAW**,
+  because…"*);
+- the isolated N atom carries three unpaired 2p electrons: `nspin=2`,
+  a `starting_magnetization`, and a degenerate shell whose occupations need care.
+  Isolated H is a trivial doublet. §5's own normative example is this fact;
+- the cell must hold the N≡N bond **and** its vacuum;
+- GGA overbinds N2 by about an eV, so even the plausibility window moves.
+
+Every one of those produces a number. None of them crashes.
+
+So a method carries **three kinds of slot**:
+
+| kind | who decides | when |
+|---|---|---|
+| **`given`** | the user | at instantiation — the system, the chemistry |
+| **`derived`** | the owning pack, re-queried | at instantiation — cutoffs, cell, spin, k-points |
+| **`fixed`** | verified once, frozen | never: changing one is a **new version** |
+
+A `derived` slot records **the rule and its owner**, not the number. The value
+from the originating run stays beside it as a **witness**, so a human reader sees
+both *"`ecutwfc = 60 Ry` (H, ONCV)"* and *"8–12× the UPF's suggested cutoff — ask
+the QE pack"*.
+
+> **A script freezes the numbers. A method freezes the decisions and their
+> owners.**
+
+This is §6's fourth invariant given a body. *"The shape of a contract is itself a
+method — the second molecule renegotiates nothing."* A contract is the **forward**
+object, agreed before the work; a method is the **backward** object, distilled
+after it. The method is what lets the contract be proposed rather than
+negotiated.
+
+### The format is Markdown with front-matter, and that is a decision
+
+The executor is an agent, not a DAG engine. What is needed is not CWL, it is an
+excellent procedure document — one that a physicist will actually correct,
+because it reads like the rest of this repository. §1 drew the line already: we
+*produce* what AiiDA and CWL run. A method may **emit** a remotemanager Dataset
+or a CWL as its final step; it is not written in one.
+
+The shape, illustrative and not a record — nothing here has been measured:
+
+```yaml
+---
+id: yopla/atomisation-energy-qe        # namespaced from the first local file
+version: 1.2.0
+requires: [quantum_espresso, remote_execution]
+uses: [yopla/converged-total-energy-qe@1.1]     # composition, not copy
+container: qe/8.6@sha256:…                      # fixed, digest, never a tag
+inputs:
+  system:  {kind: given, type: structure}
+  ecutwfc:
+    kind: derived
+    owner: quantum_espresso
+    rule: "8-12x the UPF suggested cutoff; PAW and NC differ"
+    witness: {value: 60, unit: Ry, for: "H, ONCV"}
+  nspin:
+    kind: derived
+    owner: quantum_espresso
+    rule: "an isolated atom is spin-polarised; the molecule usually is not"
+    witness: {molecule: 1, atom: 2, for: H2}
+checks:
+  pre:  ["a UPF exists for every species", "the cell holds the bond + vacuum"]
+  gate: ["SCF converged", "the atomic run is a spin-polarised minimum"]
+  post: ["E > 0", "0.5 eV < E < 12 eV per bond"]
+reference: {case: H2, capsule: capsule-7f3a…}
+validated_by: …
+validated_on: …
+---
+## Steps
+## What did not work
+```
+
+`reference:` is not decoration: **the method ships its own test**. Re-running its
+reference case is the cheapest honest answer to "will this still work", and the
+only mechanical way to notice that a new container digest changed something —
+which is exactly the moment §9 wants the human back in the circuit, and it is
+better to bring them back holding a number than holding a question.
+
+`## What did not work` is §11 at the scale of one method. A script cannot carry
+it, which is most of why a script is not enough.
+
+### The capsule, and the rule that governs it
+
+> **The agent is never in the replay path.**
+
+A capsule that needs an LLM to be replayed is not replayable: non-determinism,
+deprecated models, cost. So a capsule has two watertight zones — `replay/`, which
+contains no trace of a model and re-runs in ten years with `apptainer` and a
+human; and `provenance/`, which holds the model's fingerprint **for audit, never
+for execution**. The agent produced the capsule; the agent is not required to
+read it back.
+
+```
+capsule-<hash>/
+  manifest.yaml        the ProvenanceRecord, extended, + the method fingerprint
+  method.md            a FROZEN copy of the method@version that was run
+  replay/
+    run.sh             the exact command
+    container.txt      qe/8.6@sha256:…  AND the archive address
+    inputs/            pw.in, the structure, …
+    env/pseudo/        the .UPF files, in the flesh
+  results/
+    result.yaml        the extracted scalars
+    outputs.index      hash + size + where the large files live
+  CITATION.cff
+```
+
+**`env/pseudo/` is the whole point of doing this carefully.** §7 records the
+measured fact: *the image ships no pseudopotentials* — the `.UPF` files visible
+from inside come from the host's `$HOME`, auto-mounted by Apptainer. A capsule
+carrying only a digest **is not replayable and does not say so**. It runs for the
+author, runs for the colleague with the same `$HOME`, and fails — or worse,
+returns something else — for the referee. Reproducibility is *digest **plus** the
+closure of what came from the host*, and the acceptance test is therefore
+`replay` **on a clean machine with an empty `$HOME`**. Nothing weaker finds this.
+
+`container.txt` carries the archive address as well as the digest: a digest
+proves the bytes *were* those, it does not promise you can still obtain them.
+DIAMOND archives its `.sif`, which closes that question for our images and for no
+one else's.
+
+**Inputs are complete, outputs are referential.** The inputs determine the result,
+they are small, they are mandatory. A 40 GB trajectory is not embedded — its hash
+is. If you hold the inputs and the digest you regenerate the outputs; that is the
+definition of the thing.
+
+### The method fingerprint
+
+The failure mode of a world-scale result store is not wrong entries. It is
+**incomparable** ones: the same molecule at another functional, another cutoff,
+another code version, all deposited as "the atomisation energy of N2". An average
+over that is a rumour.
+
+The `given`/`derived`/`fixed` structure pays for itself here:
+
+> **fingerprint** = hash( `id@version`, the resolved values of every `derived`
+> and `fixed` slot, the container digest )
+
+Two results are comparable **iff** their fingerprints agree — and when they
+disagree, the difference *is* the diff of the resolved slots, which is readable
+and explicable. The key of the general memory is
+`(system, quantity, fingerprint)`, never `(system, quantity)`.
+
+A deposited result stays **`derived`** in §5's sense: warranted by the parser,
+scoped to that run, carrying `run_id → capsule`. It never becomes normative on
+its own. That traceability to bytes is what would make a world-scale memory
+*correctable* rather than merely accumulated.
+
+### Hybrid replay, and what a deviation is
+
+- **`fixed`** — literal. Changing one is not a run variant, it is a new version.
+- **`derived`** — re-resolved by the owning pack, and the agent presents **the
+  diff against the witnesses, with justifications**. The human approves a bounded,
+  readable diff. That is §9's intended frequency, not eighty relaxations.
+- **steps** — replayed in order. The agent may **insert** a remedial step when a
+  gate fails; it may never reorder or drop one in silence.
+
+A run is therefore **conformant**, or **deviating with a recorded diff**. The
+general memory can filter on it. And a deviation that recurs is the signal to
+update the method — the learning loop, explicit instead of living in someone's
+head.
+
+### `packs/methods`
+
+The library is a pack, like everything else: an ontological memory, a panel
+through `pack_kit.panels`, the maintainer UI for free. Three conditions decide
+whether it is any good.
+
+**The graph indexes; the file is the truth.** Never store the body of a method as
+triplets — human legibility is the first constraint and a graph does not have it,
+and a second source of truth is the thing this project refuses everywhere else.
+The graph holds *what is said about* a method: quantity, code, system class,
+fingerprint, status, reference capsule, path. The graph is for **finding**; the
+file is for **doing**. This is also the right answer to fine-grained re-use: what
+decomposes is the **index**, while the capsule stays whole (one campaign, one
+capsule). Reusable granularity comes from capture proposing **sub-methods as
+separate files**, joined by `uses:`.
+
+**Search by delegation, content by file.** `packs/remote_execution` already paid
+for this, and its README states the rule: *a command line that came through a
+model is a paraphrase, and a paraphrased command does not run* — which is why it
+reads DIAMOND's graph rather than delegating to DIAMOND's expert agent. A
+method recited by an LLM is a paraphrased method. So the pack returns
+**identifiers and paths**; the file is read verbatim. Fuzzy semantic search is a
+good job for a model; restitution is not.
+
+**The write is not a tool.** This pack inverts the four-surface invariant: every
+other memory is read-only on the user surface and learns from documentation
+written by people who know the code. This one would learn from its own successes
+— a self-referential loop whose only guard is the human validation gesture. If
+that gesture is weak, the methods memory degrades into "what the agent did once",
+which is precisely what authority 100 exists to prevent. There is therefore **no
+`store_method` in the model's hands**: the agent proposes, the human validates,
+and the *platform* ingests. `config.yaml` stays read-only, with no exception to
+write anywhere.
+
+Two mechanical notes.
+
+*No `query_memory` collision.* The clash bites when **one agent** holds two
+`native:` entries of the same name — `remote_execution`'s case, written out in
+its `config.yaml`. A pack attached through `use_pack` is a separate agent in the
+pool with namespaced internals, so `packs/methods` is free of it. What would be
+blocked is wiring the methods memory **directly onto the head agent**, which is
+not needed.
+
+*`triplet_mode: nary`.* A method fact is the canonical n-ary case: *this* method
+computes *this* quantity, with *this* code at *this* digest, for *this* class of
+systems, at *this* functional, validated by *this* person. In binary mode the
+"for PBE" would detach — and that is the very term that decides comparability.
+
+### A failure is a class, not a flag
+
+Negative knowledge is worth keeping — a store of successes only is publication
+bias rebuilt at world scale. But the head agent must never see a failed thing
+without knowing it failed, and a default filter is bypassed by accident.
+
+So the same move as the four surfaces: **structurally, not by policy**. A failed
+run does not become a `Method` with `outcome: failed`; it becomes a **`Pitfall`**
+— a distinct class, distinct predicates, whose domain forbids it from being
+returned where a method was asked for. The vocabulary already exists: the n-ary
+extraction on QE produced `Prescription` 118, `Assignment` 60, **`Pitfall` 20**.
+
+`query_methods` therefore *cannot* return a failure. Reaching one takes an
+explicit `query_pitfalls`, called when something resists and never during nominal
+planning. §5's rule, one level up: **the outcome is part of the class, never of
+the prose around it.**
+
+### Promoting a run into a method
+
+The capture gesture is a **button in the conversation**, not a tool. It moves the
+write out of the model without granting the model anything.
+
+1. **click** → the head agent distils the session into a **draft**, written into
+   its own workspace through ordinary `write_file` under `_validate_path`. No new
+   capability, no access to the library;
+2. **review screen** → the human sees the `given`/`derived`/`fixed` slots,
+   corrects the justifications, and strikes out whatever the agent laundered into
+   a rule that was in fact an accident;
+3. **validation writes** — the backend moves the file and ingests it.
+
+All the value is in step 2. An agent distilling its own trace will promote an
+accident into a prescription with enthusiasm; the format is the defence, since it
+must classify every slot and *justify* the `fixed` ones. What it cannot justify
+goes to "done this way, unexplained" rather than into a rule.
+
+**The button binds to a capsule, not to a session.** "Save this method" only means
+anything if something ran and succeeded, so what is promoted is a successful run.
+Three consequences: no method captured from a session that executed nothing; a
+session with three attempts promotes the good one and offers *"two attempts
+failed — keep what we learnt?"*, which is where `Pitfall` records are born, while
+the human still holds the context; and a method is never created without its
+reference capsule, i.e. never without its test.
+
+**The risk the button introduces.** Making capture pleasant manufactures a pile —
+forty near-identical methods in six months, one of them wrong, which is §11's
+duplication trap at library scale. The defence belongs in the review screen:
+show the **near neighbours from the graph first**, and order the outcomes
+
+1. **add a reference case to an existing method** ← proposed by default
+2. publish a new version (a `fixed` slot moved)
+3. create a distinct variant
+
+The most frequent correct outcome of "save this method" is **not creating a
+method**. The library then grows in depth rather than in width, which is the only
+way it stays usable at the scale being aimed at.
+
+**Design the screen as a diff editor, not a creation form.** The fourth entry
+point — *"this deviation has happened twice, fold it in?"* — will outweigh
+creation within months, and it is the same screen only if it was a diff from the
+start.
+
+### Sharing is deferred; four of its costs are not
+
+**Scope decision: everything lands in the local methods memory.** No submission
+endpoint, no registry, no signature, no web. People capitalise on their own
+machine, and pushing outward comes later — when there is something worth pushing,
+which is not yet the case.
+
+That deferral is safe for exactly four things, which are cheap today and
+expensive once a library exists. They are not built *for* sharing; they are built
+because retrofitting them is the part that hurts.
+
+- **Namespaced names from the first local file** (`yopla/atomisation-energy-qe`).
+  Renaming two hundred methods later is the expensive part.
+- **A method has its own provenance**: who wrote it, from which capsule, who
+  validated it, who forked it. This is `authorityRank` / `supersedes` from §5 —
+  the shared library is the use case that makes them necessary rather than
+  elegant.
+- **A method is untrusted content that a model reads**, and this one is due
+  *now*, not on the day of sharing. It says "attach these packs, run this
+  command", and it is a file living beside a workspace the same agent can write
+  into — §11's reasoning about `use_pack` verbatim, where the threat is not the
+  user. The attach-time refusal must cover a method's `requires:` exactly as it
+  covers `use_pack`, and a method must never widen the capabilities already
+  granted.
+- **Do not invent the publication format**, on the day it matters. RO-Crate
+  (WorkflowHub), CITATION.cff, a DOI through Zenodo — that is the path journals
+  recognise. The working format stays the Markdown above and RO-Crate is a
+  **projection at submission time**, which is precisely why the projection can
+  wait and the front-matter cannot.
+
+### Status: the store and the run record are built, the rest designed
+
+Build order, and it inverts the intuition — **the capsule before the method**:
+
+1. ~~**the content-addressed store** behind the hashes that already exist~~ —
+   **built**, `provenance/store.py`. See below;
+2. ~~**the capsule format, `run.sh`, and the acceptance**~~ — **built**: the
+   execution path reports what it ran (`platform_backend/runs.py`), a run
+   freezes into a capsule (`provenance/capsule.py`,
+   `platform_backend/capsules.py`), and the capsule is replayed with an empty
+   `$HOME` and a rebuilt environment (`provenance/replay.py`). See below;
+3. ~~**the method format, `packs/methods` and the promotion gesture**~~ —
+   **built**: the three kinds of slot, the validator, the library, the refusal,
+   the pack's ontology and read-only tools, the head agent's obligatory lookup,
+   and the button/route/review screen. What is **not** built is the ingestion of
+   method files into the graph. See below;
+4. **the fingerprint** and the diff review at instantiation;
+5. **RO-Crate / CFF** on the day submission becomes real.
+
+The inversion has a reason: the capsule is both the ground truth of a method and
+its test. A method without a reference capsule is unverifiable, therefore
+unshareable — so step 3 is meaningless before step 2.
+
+#### The object store, and the one constraint that fixed its design
+
+`ProvenanceRecord` named bytes — `prompt_hash`, `arguments_hash`, `result_hash`,
+`script_hash` — that nothing kept. `provenance/store.py` keeps them:
+`put`/`put_text`/`put_file` → digest, `get`/`open` → bytes, `verify`/`verify_all`
+→ integrity. `platform_backend.chat` writes through it on both routes, so a
+record's hashes now resolve, and two tests assert exactly that through the real
+endpoints rather than through a helper.
+
+**The digest format was not a choice.** `chat.py` had been writing
+`"sha256:" + sha256(text.encode("utf-8"))` into records since the beginning. The
+store had to speak that string, or every hash already on disk would have been
+orphaned by the thing built to give it a referent. It is pinned by a test that
+recomputes the old expression by hand.
+
+Four decisions worth keeping in view:
+
+- **the filesystem is the index** — `objects/<2 hex>/<62 hex>`, no manifest and no
+  sidecar database. A second listing of what the directory already states is a
+  second source of truth, and it is the one that drifts;
+- **writes are atomic**, through a temporary under the same root and `os.replace`.
+  A half-written file under a name that claims a digest is corruption that
+  survives, which is worse than a missing object;
+- **a digest is validated before it touches the filesystem.** It arrives from a
+  record, therefore potentially from data; `sha256:../../etc/passwd` must fail as
+  a bad digest rather than resolve to somewhere interesting. Same reasoning as
+  `_validate_path`, and tested with the same cases;
+- **objects are `0o444`.** Immutability is inherent — the name *is* the hash — so
+  it costs one `chmod` to make it a filesystem fact rather than a convention.
+
+`get` deliberately does **not** re-hash: the name was verified at install, and
+paying a full re-read per access is how you teach callers to avoid the store.
+Corruption after the fact is a filesystem event, and `verify_all` is how you go
+looking for it on purpose. It returns the digests that no longer match — and an
+empty list means something only next to `len(store)`, which is the
+`dead_letters = 0` lesson one directory over.
+
+A store write that fails **does not fail the turn**: the digest is still recorded
+and the error logged. A record naming bytes it does not hold is a gap `has()` can
+find; no record at all is a gap nothing can.
+
+**Per user**, under `object_root`, like provenance itself. Content addressing
+would happily deduplicate across users — which is precisely what a compartment
+exists to prevent, and it would also turn `has()` into an oracle on someone
+else's inputs.
+
+#### The run record: provenance stopped at the conversation
+
+`remote_executions` was in the schema from the first day and **written by
+nobody**. A record could state that a turn had submitted a job without stating
+which script went to which machine — provenance of the conversation, none of the
+calculation. `platform_backend/runs.py` fills it, and three decisions carry it.
+
+**Read the registry, not the tool's answer.** `hpc_submit` returns prose for a
+model: a handle, a run directory, a clipped message. Parsing that would be the
+`fetch_url` mistake one layer down. `hpc_remote` writes its own `jobs.json` at
+submit time, and that is what is read — through the module's own `_load_jobs`,
+so there is no second reader of the same path. It also settles the machine
+honestly: an unnamed call resolved to the default, and the registry holds which
+one that was **at submit time**, not which one is default now.
+
+**Which jobs belong to a turn is a set difference.** The handles known before the
+turn, subtracted from the handles known after. No timestamps, no matching on
+tool names, nothing to drift — a job enters the registry exactly when it is
+submitted. The snapshot is taken in the route before the turn starts, and moving
+it anywhere else silently records nothing; a test submits from inside the turn
+and fails if the snapshot moves.
+
+**The script is kept, not the command.** `command` is what the caller asked for;
+the jobscript is what ran — header, scheduler directives, modules, the
+redirections that make `hpc_output` uniform. It was written to `{rundir}/job.sh`
+on the remote and nowhere on the host, so a record could not state what had been
+executed once the run directory was gone. `hpc_submit` now records it in
+`jobs.json`, and the backend puts it in the object store: `script_hash` resolves
+to the bytes that ran. A job with no script gets **no hash** rather than a digest
+over `command` — substituting one for the other would let a replay reconstruct
+something that was never submitted, with nothing saying so.
+
+`stdout_hash` and `stderr_hash` stay empty **on purpose**. The output is reachable
+through `hpc_output`, which clips it for a model to read, and a hash over a
+clipped stream is a wrong measurement where a missing one is an honest gap. They
+belong to the fetch of the whole run directory, which is the capsule's job.
+
+**Where the tools live changed with this.** `hpc_remote` used to sit untracked in
+a sibling checkout of `remotemanager` and be installed as a distribution, purely
+because the backend has to import it too. It now ships **inside the pack whose
+machinery it is** — `packs/remote_execution/tools/hpc_remote/` — loaded by the
+pack through `file:` and by the backend through a path. Two consequences worth
+keeping: a `file:` at the module itself makes `SUPPORTS_EXPLICIT_ROOT` structural
+rather than a rule to remember (§11 has the trap), and the two loaders get
+separate module objects, which is harmless here because hpc_remote keeps nothing
+in the module — `machines.yaml` and `jobs.json` are read from disk per call.
+
+#### The capsule, and the check that finds the pseudopotentials
+
+`provenance/capsule.py` writes the format and knows nothing else;
+`platform_backend/capsules.py` knows where the pieces are — the job registry,
+the pack that owns the container, the run directory `hpc_fetch` brought back.
+Measured end to end: a job submitted on a localhost machine, fetched, frozen,
+and **replayed in a directory that never existed when it was submitted**,
+producing the same result.
+
+**`job.sh` is evidence; `run.sh` is a reconstruction.** The jobscript that ran
+carries an absolute `cd <rundir>` into a directory that exists nowhere else, so
+replaying it verbatim fails on its first line. `job.sh` is therefore kept
+untouched and `run.sh` rewrites that one path with a visible `sed` — the
+transformation is auditable instead of being baked into a file that claims to be
+the original. Confusing the two would be the whole problem: one is what a
+referee checks, the other is a convenience.
+
+**What counts as an input is declared, never inferred.** The run directory is
+split by name — what the wrapper writes (`stdout.log`, `exit_code`, `pid`…) is a
+result, and copying it into `inputs/` would let a replay start from its own
+answer. Everything else a job read is passed in by the caller. Nothing guesses,
+because a closure inferred wrongly is precisely the failure a capsule exists to
+prevent: it would look complete.
+
+**And the gap is not silent.** `external_references` lists names that appear in
+the inputs, look like files, and are not in the capsule. On a QE deck it reports
+the `.UPF` — the measured fact of §7, *the image ships no pseudopotentials, they
+come from the host's `$HOME`* — **with nothing here having been taught what a
+pseudopotential is**. `replayable` is then `false`, and it is a conclusion, never
+an input: it flips only when the script, the run directory, the container and
+every reference are all accounted for. A capsule is allowed to be incomplete; it
+is not allowed to look complete.
+
+The check over-reports on purpose — an executable satisfied by the container
+lands in the list too, which is not a false positive but an external dependency
+worth confirming. One measured calibration: the extension must start with a
+letter, or a QE deck reports its atomic mass (`H 1.008 H.pbe-….UPF`) as a missing
+file, and so does every version number in every input. A list that cries wolf is
+read once and then ignored.
+
+Two more things the capsule states rather than resolves: an **archive address**
+beside the digest, because a digest proves the bytes were those and does not
+promise you can still obtain them — `UNKNOWN` in writing when nobody says where;
+and a **disagreement between the two jobscripts** it receives, ours from the
+registry and the machine's from the fetch. If something rewrote the script
+between submission and execution, that is the most important sentence a capsule
+could contain, so both copies are kept and the difference is noted.
+
+#### The acceptance: replayed where nothing of the author remains
+
+`provenance/replay.py`, and `python -m provenance.replay <capsule>`. Three things
+are taken away: **the environment**, rebuilt from an allowlist rather than
+filtered — what leaks is by definition what nobody thought of, and only `PATH`
+survives because a clean machine has one; **`$HOME`**, pointed at an empty
+directory, which is the one that finds pseudopotentials since apptainer
+auto-mounts it; and **the neighbourhood**, the capsule being copied somewhere
+fresh so a relative path cannot walk back into the tree it came from.
+
+**And it compares results rather than trusting the exit code.** Measured on two
+real jobs, one reaching through `$HOME` for a file the capsule never carried:
+
+| | at build | clean replay | reproduced |
+|---|---|---|---|
+| reaches into `$HOME` | flagged, `replayable: false` | **exit 0**, `differ: energy.out`, `differ: exit_code` | **no** |
+| self-contained | — | exit 0, everything `match` | **yes** |
+
+The trapped run **exits 0**. The wrapper runs the command in a subshell and
+records its status in `exit_code`, so the script succeeds while the calculation
+failed — §11's rule arriving exactly where it was predicted. Nothing but
+re-hashing the recorded results tells the two rows apart.
+
+Results that cannot match are named `volatile` rather than counted as failures:
+a pid, a start time, an end time — and `job.sh`, which the replay rewrote itself,
+since comparing the rewritten copy against the original would report the
+transformation we asked for as a regression. And `reproduced` is false when
+**nothing** was compared, the `dead_letters = 0` rule once more.
+
+Two things this found, both real:
+
+- **Carrying the file does not fix a script that reads `$HOME`.** `run.sh`
+  rewrites the run directory, not the home directory. So the capsule now detects
+  `$HOME`/`~` in the jobscript **at build time** and says the method has to name
+  a path a capsule can carry — better found there than by whoever is trying to
+  reproduce the result;
+- **the input/output split was wrong.** It filed anything not on a fixed list of
+  wrapper files as an input, so a code's own output (`pw.out`, an `.xml`) landed
+  in `inputs/` — the replay copied the answer in before recomputing it, and the
+  comparison proved nothing. `hpc_submit` now records what it **staged in**, and
+  a fetched file is an input only if it was given to the run. No list of output
+  names could have worked: nothing here knows what files a code invents.
+
+What is still **not** done: **no capsule has been replayed inside a container.**
+Everything above runs the jobscript directly, so the container reference is
+recorded and never exercised — which is the half where a mutable tag or a missing
+archive would show up. `code_artifact_hash` is also still written by nobody.
+
+#### The promotion gesture
+
+`platform_backend/promotion.py`, four routes under `/methods`, and
+`MethodReview.tsx` behind a **Capitaliser** button beside the composer.
+
+**The button adds a message, not a capability.** It fetches a server-held
+distillation prompt and sends it into the ordinary conversation; the agent writes
+`method_draft.md` into its own workspace with the `write_file` it already has.
+No new tool, no access to the library, and the user sees in the transcript what
+the agent was asked — which they should, since they are about to judge the
+result. The prompt lives server-side because it is a prompt: it will be corrected
+as we learn what a good draft looks like, and one living in TSX is one nobody
+versions.
+
+**All the value is in the review, and the screen is built as a diff editor.**
+Updating a method — *this deviation happened twice, fold it in* — will outweigh
+creating one within months, and the two are the same screen only if it was a diff
+from the start. When the draft's id already exists, the previous version is
+fetched and shown line by line against it (an LCS in thirty lines; a dependency
+for this would be a dependency to keep).
+
+**The neighbours are shown above the editor**, deliberately. Making capture
+pleasant manufactures a pile, so what already covers the ground has to appear
+before a blank file does: the most frequent correct outcome of *save this method*
+is noticing that one exists and enriching it.
+
+**Errors refuse, warnings do not.** A draft has no capsule and no validator by
+definition, and failing on that would make the gesture impossible to complete. An
+error is different — a `derived` slot naming a pack that will not be attached is
+a number nobody will re-decide. A method naming a pack nobody installed is
+refused too, because saying so now is cheaper than three steps into a run.
+
+Two smaller decisions that are not details. **The validator is stamped from the
+authenticated session**, never read from the draft — a file that named its own
+validator would be signing for somebody. And **a version is never replaced
+silently**: promoting over an existing one takes an explicit *Remplacer*, because
+a method that changed under a version somebody cited is the failure versions
+exist to prevent.
+
+#### The capsule's trigger, and the binding
+
+`platform_backend/capsules_api.py`: `POST /capsules` freezes a job, `GET
+/capsules/jobs` lists what could be, `POST /capsules/{id}/replay` runs the
+acceptance. Until it existed a capsule was built by calling a function, so
+nobody built one and the promotion gesture had nothing to bind to.
+
+**The server does the fetch.** It could have waited for the agent to have
+fetched a run directory somewhere, but "somewhere" is not a closure anybody can
+build on, and finding out where would mean parsing the tool's prose.
+`hpc_fetch` takes an explicit `_root`, so the backend writes into the user's
+workspace and nowhere else — the confinement the agent gets, applied to the
+server.
+
+**A handle is named, never guessed.** Freezing "the last job" picks the wrong
+one the moment two ran, so the review screen lists what has been submitted and
+somebody chooses. Freezing is idempotent per job rather than per click: two
+capsules of one run are two citations of one thing, and the day someone compares
+them the difference will be a timestamp.
+
+**And the binding closes.** The review offers the frozen runs and chooses none —
+attaching the wrong one would make the method's own test pass against something
+it does not describe. `reference.capsule` is stamped by the platform at
+promotion, like the validator and for the same reason: it is what turns a claim
+into a reproducible one, and it must come from what this session knows was
+frozen rather than from a line an agent wrote.
+
+Verified end to end through the routes, on jobs submitted to a localhost
+machine — including the one that matters: a job reaching into `$HOME` for a file
+the capsule never carried is flagged at freeze time **and** replays with
+**returncode 0**, caught only by `differ: energy.out`.
+
+#### The Methods page, and why it is not a pack panel
+
+`components/Methods.tsx`, in the sidebar after Packs. **It does not go through
+`pack_kit.panels`**, and that was a wrong call corrected: the entry-point
+contract exists to embed a *library's own* interface without rewriting it —
+always-on-memory's graph UI, agent-slapsci's transcript. The method library ships
+no interface; it is served by this platform's own routes. Routing it through a
+provider would add an indirection and nothing else. §3's rule — *never
+hand-write a tab in `Packs.tsx`* — is about a kit's panels, which this is not,
+and `Packs.tsx` is untouched.
+
+Two halves. **Bibliothèque** lists what exists with its slots colour-coded by
+kind, and says in the row itself what decides whether a method can be trusted:
+*sans capsule — une affirmation*, *non validée*. Opening one returns the file
+**verbatim**. Files that are in the library and are not methods are shown rather
+than dropped, as are dependencies nobody can satisfy.
+
+**Runs gelés** is the half that earns the page. Each capsule states what it
+admits to — incomplete, and what it is missing — and carries a **Rejouer**
+button that runs the acceptance and prints the per-result comparison. It is
+where *a reader verifies by re-running instead of trusting* stops being a
+sentence in this document. The verdict shown is `reproduced`, never the exit
+code, with the reason written on screen.
+
+**Browsing is a consultation; capitalising is an action on a session.** The
+first lives here, the second beside the composer. A *create a method* button on
+this page would be a second path to the same object, and only one of them goes
+through the review.
+
+#### The method format, and what it refuses to call a method
+
+`methods/`, its own package beside `provenance/`, because a method is a
+first-class object of this architecture and not a detail of pack-kit.
+`methods/template.md` is the reference — copy it, do not edit it.
+
+**The three kinds of slot are a discriminated union, not one model with optional
+fields.** A `derived` slot with no `owner` and no `rule` is therefore a *parse*
+error rather than a lint, which is the difference between a rule that holds and
+a rule that is remembered — and a derived slot recording only a number is
+precisely what a frozen value wearing the word "derived" looks like. Unknown keys
+are refused on every model too: pydantic ignores them by default, so a `value:`
+written on a `given` slot vanished and the author believed it took. In a format
+humans hand-edit, a silently dropped key is the worst outcome available.
+
+**Two levels, and the line between them is the point.** An **error** means the
+file is not a method and would mislead — a `derived` slot naming a pack outside
+`requires:` (nothing will ever re-decide it), an unpinned `uses:` (the method
+means something else next month with nothing in the file to show for it), a
+required pack given as a path. A **warning** means it is a method and a weak one:
+no reference capsule, so it is a claim rather than a reproducible one; no
+validator, so it has not been through §9's one structural step. Warnings do not
+fail, because the capture gesture writes drafts and a method has to exist before
+a human corrects it. `--strict` is what a shared library would gate on.
+
+**Refusal is separate from validation and stronger.** Every `requires:` goes
+through the same `Pack.refusal()` that `use_pack` performs — §11's reasoning,
+where the threat is not the user — so a method cannot pull in a pack declaring
+`web` and widen an agent's reach with nobody deciding anything. What it does not
+yet do is bound a method to the packs a *session* already granted; that half is
+owed.
+
+**The library is the directory**, no index file and no database. A malformed file
+is **reported, never skipped**: skipping answers "no such method" for a method
+that exists and is broken, and sends someone to write it a second time. And
+`neighbours()` exists for one moment — the review screen, right after someone
+clicks *save this method*. Making capture pleasant manufactures a pile, so what
+already covers the ground has to appear **before** a blank file is offered. It
+ranks on what makes two methods the same job (the packs, the slots, the
+container) and puts the title last, because two people naming one thing
+differently is the normal case and is exactly what the human is there to judge.
+
+#### `packs/methods`, and where the obligatory lookup lives
+
+The pack owns the machinery — the ontology, the memory, the maintainer surface —
+and its ontology is where two rules become structural rather than remembered.
+
+**A failure is a class, not a flag.** `mth:Pitfall` is `owl:disjointWith
+mth:Method` and carries its own predicates (`whileAttempting`, `symptom`,
+`cause`, `avoidedBy`, `observedIn`). A query for a method **cannot** return a
+pitfall — the way the four surfaces work, and not by a filter somebody remembers
+to apply. Negative knowledge is kept, and it enters a context only when asked for
+by name. That was the condition: the head agent must never see a failed thing
+without knowing it failed.
+
+**A slot's kind is its class.** `given`/`derived`/`fixed` are three classes, and
+`mth:decidedBy` and `mth:rule` have `mth:DerivedSlot` as their domain — not
+`mth:Slot`. A fixed slot therefore cannot claim an owner, which is what a frozen
+number with a story attached would look like. It is the same move as the
+discriminated union in the format, made again in the graph, because the extractor
+derives its pivots from `rdfs:domain` and the schema is what decides what can be
+said at all.
+
+**The obligatory lookup belongs to the head agent, not to a delegation.**
+`find_method`, `read_method` and `list_methods` are wired into
+`packs/conversation` as well, and its prompt makes the check mandatory: *before
+planning a calculation, call `find_method`*. Two reasons, both load-bearing. A
+pack reachable only by delegation is reached only when the head agent already
+suspects a method exists — and "compute the atomisation energy of N2" contains no
+word that says "method", which no amount of semantic routing would fix.
+And delegating the *lookup* is fine while delegating the *restitution* is not: a
+delegate's answer is written by its own model, so the procedure would come back
+reworded. `read_method` returns the file byte for byte, into the context of the
+agent that will act on it. The pack's lead stays worth attaching for exploration
+and curation, where a reworded answer is acceptable.
+
+**Nothing has been ingested; the graph is empty**, and that is deliberate rather
+than forgotten. The renderer that turns a method file into what the extractor
+reads is not written, because there are no methods yet — the promotion gesture
+does not exist, the library holds one template, and building an ingestion against
+zero input means guessing at extraction quality with nothing to measure it
+against. `find_method` reads the directory directly, so the tools work and
+`query_memory` answers nothing, which is the honest state. When it is written,
+one rule carries over: **one source id per method file, purged before it is
+re-read** — a method is edited, and a re-ingest without `purge_source` leaves the
+old and the new statement asserted side by side with nothing flagging the
+contradiction.
+
+---
+
+## 9. The human in the loop
 
 Not a confirmation button. Three points, one of which matters:
 
@@ -538,7 +1291,7 @@ before the frontend answers it would hang every write.
 
 ---
 
-## 9. Status
+## 10. Status
 
 ### Built and verified
 
@@ -561,12 +1314,35 @@ before the frontend answers it would hang every write.
 | the attach-time invariant | `use_pack` refuses a pack declaring `web`/`external`/`shell`/`shell_background`, with a written `surface: privileged` exception |
 | **Stop** | `POST /chat/cancel` → `controller.cancel()`, the button taking Send's place while a turn runs. It is the server call that stops the turn — aborting the stream only stops watching it. An interrupted turn is closed in the model's history, so the roles keep alternating and the agent knows tools already ran |
 | **the token counter** | `EventType.USAGE` per model round trip, input and output kept apart, attributed to the model that produced it; session totals ride on the event, and every call lands in provenance as its own `LLMCall` — the granularity an energy figure needs. Absent, not zero, when a provider reports nothing |
-| tests | 411 in agent-slapsci, **227** here, frontend typecheck clean |
+| **the object store** | `provenance/store.py` — the bytes the provenance hashes had always named and nobody kept. Content-addressed on the digest format `chat.py` was already writing, so records that predate it resolve unchanged; atomic writes, digests validated before they reach the filesystem, objects read-only on disk, `verify_all` for integrity. Both chat routes write through it, and the tests resolve a prompt, a reply, a tool's arguments and its result **back to their bytes through the real endpoints** — §8 |
+| **the run record** | `remote_executions` was in the schema and written by nobody: provenance covered the conversation and none of the calculation. `platform_backend/runs.py` reads `hpc_remote`'s own `jobs.json` — never the tool's prose — and a set difference over job handles says which jobs a turn started. `hpc_submit` now keeps the **jobscript** it built, so `script_hash` resolves to what ran rather than to what was asked for. `stdout`/`stderr` stay absent on purpose: `hpc_output` clips. Verified end to end through `/chat/stream`, and the timing assertion is mutation-checked — §8 |
+| **hpc_remote, repatriated** | the tools ship inside `packs/remote_execution/tools/hpc_remote/` instead of being installed from an untracked directory in a sibling `remotemanager` checkout. Loaded by the pack through `file:` and by the backend through a path; `tools-for-agent-hpc` is gone from both pyprojects. Naming the module file rather than the re-exporting package makes `SUPPORTS_EXPLICIT_ROOT` structural |
+| **the capsule** | `provenance/capsule.py` writes the format, `platform_backend/capsules.py` assembles it from the registry, the pack's container and the fetched run directory. `job.sh` kept verbatim as evidence, `run.sh` generated with one visible `sed` over the absolute rundir. Measured: a job submitted, fetched, frozen and **replayed in a directory that never existed**, same result. `external_references` reports the `.UPF` a deck names and the capsule lacks — the pseudopotential trap caught with no QE knowledge anywhere — and `replayable` is a conclusion that stays `false` while anything is unaccounted for. **Not** yet replayed on a clean machine with an empty `$HOME`: that is the acceptance, and it is owed — §8 |
+| **the acceptance** | `provenance/replay.py` — a capsule re-executed with an empty `$HOME`, an environment rebuilt from an allowlist, and the whole thing staged away from its own tree. Results are **re-hashed against the manifest**, not judged by the exit code: measured on two real jobs, the one reaching into `$HOME` for a file the capsule never carried **exits 0** and is caught only by `differ: energy.out`. `volatile` names what cannot match by construction. CLI: `python -m provenance.replay <capsule>`. **Not** yet run inside a container — §8 |
+| **the method format** | `methods/` — the three kinds of slot as a discriminated union, so a `derived` slot without an owner and a rule fails to parse rather than to lint; unknown keys refused everywhere, because a `value:` silently dropped from a `given` slot is the worst outcome a hand-edited format has. Errors ("this is not a method") kept apart from warnings ("it is, and weak"), `refusal()` on `requires:` through the same `Pack.refusal()` as `use_pack`, a library that reports malformed files instead of skipping them, and `neighbours()` for the review screen. `python -m methods <file> --packs-root packs`. Consumed by nobody yet — §8 |
+| **`packs/methods`** | the library's index: an ontology where `mth:Pitfall` is `owl:disjointWith mth:Method` — so a query for a method **cannot** return a failure, structurally — and where `mth:decidedBy` has `mth:DerivedSlot` as its domain, not `mth:Slot`. Read-only tools over the files, and `find_method`/`read_method`/`list_methods` wired into **`packs/conversation`** so the lookup is the head agent's obligation rather than a delegation it has to think of. Every pack and admin config validates. The graph itself is **empty**: no ingestion, deliberately, until there are methods — §8 |
+| **the promotion gesture** | a **Capitaliser** button that adds a message and no capability: the agent distils a draft into its own workspace, the platform promotes it. The review screen is a **diff editor** — the previous version fetched and shown line by line when the id exists — with the neighbours *above* the editor, because the most frequent correct outcome is enriching a method rather than creating one. Errors refuse and warnings do not; the validator is stamped from the session, never read from the draft; a version is never replaced without an explicit act. **Not** bound to a capsule yet, since nothing builds one — §8 |
+| **the capsule's trigger** | `POST /capsules` fetches a job's run directory **server-side** and freezes it; `/capsules/jobs` lists what could be; `/capsules/{id}/replay` runs the acceptance. Idempotent per job, and the handle is named rather than guessed. The review screen offers the frozen runs and chooses none, and `reference.capsule` is stamped by the platform at promotion — so a method stops being a claim. Verified through the routes on real localhost jobs, the trapped one included — §8 |
+| **the Methods page** | the library and the frozen runs, in the sidebar after Packs. **Not** a `pack_kit.panels` panel — that contract embeds a library's own UI, and this one has none — so `Packs.tsx` is untouched. Rows say *sans capsule — une affirmation* and *non validée* where those hold; opening a method returns the file verbatim; each capsule carries a **Rejouer** button running the acceptance and showing the per-result comparison rather than the exit code — §8 |
+| tests | 411 in agent-slapsci, **359** here, frontend typecheck clean |
 
 ### Designed, owed
 
 - **`derived`/`asserted`, `authorityRank`, `supersedes`** — §5. The largest gap.
 - **the contract** — §6. Nothing implemented.
+- **methods and capsules** — §8. Steps 1, 2, the method format and
+  `packs/methods` landed. What is owed, in order:
+  **ingesting method files into the graph** — the renderer is not written, so
+  `query_memory` on that pack answers nothing; deliberate until methods exist,
+  and it needs one source id per file with `purge_source` before each re-read.
+  **Replay inside a container** — every replay runs the jobscript directly, so
+  the recorded image is never exercised and a mutable tag or a missing archive
+  would not show. `REPLAY_TIMEOUT` also says where this stops: a real
+  calculation exceeds it, and the acceptance then belongs in a job rather than
+  in a request.
+  **A session bound to what it granted** — `refusal()` says whether a method's
+  packs are attachable at all, not whether *this* conversation may attach them.
+  **`code_artifact_hash`**, still written by nobody. Then the **fingerprint**.
 - **`ontologies/container.ttl`**, which `observations.ttl` already writes against
   under `cnt:` with no schema defining it. It was owed together with
   `packs/local_execution`; that pack landed as `packs/remote_execution` and the
@@ -599,7 +1375,7 @@ before the frontend answers it would hang every write.
   `~/.ssh` and their containers; the four verbs are the seam that lets it move
   without anything above it changing.
 - **`purge_source` for differential re-learning** — present, not yet used.
-- **approvals on** — §8.
+- **approvals on** — §9.
 - **one memory wrapper, not two.** Patched in both directions; the next feature
   added to one side re-opens the gap.
 - **semantic routing.** Each pack holds node embeddings; routing on similarity
@@ -619,7 +1395,7 @@ before the frontend answers it would hang every write.
 
 ---
 
-## 10. What we learned the hard way
+## 11. What we learned the hard way
 
 Each of these cost real time, and each is a rule now.
 

@@ -1,6 +1,8 @@
 """The list of places a calculation can run, kept in step with what is mounted.
 
-`packs/remote_execution` submits jobs through `hpc_remote`, which addresses a
+`packs/remote_execution` submits jobs through `hpc_remote` — which ships inside
+that pack, `tools/hpc_remote/`, and is loaded from there by both the pack and
+this module. It addresses a
 target by **name** and resolves an unnamed call to `default:` in `machines.yaml`.
 That file has exactly one writer, `hpc_add_machine` — and that tool is
 deliberately NOT among the eight the pack exposes, because declaring a target and
@@ -34,10 +36,75 @@ falling back to `<_root>/.hpc_remote/` upstream, and it moves both sides at once
 """
 from __future__ import annotations
 
+import importlib.util
 import logging
+import sys
 from pathlib import Path
+from types import ModuleType
+
+from platform_backend.config import get_settings
 
 log = logging.getLogger(__name__)
+
+#: Where the tools live: inside the pack whose machinery they are.
+_HPC_RELPATH = Path("remote_execution") / "tools" / "hpc_remote" / "hpc_remote.py"
+
+#: Loaded once. The pack's own `native:` entry gets a *different* module object,
+#: which is harmless here and would not be for the memory wrapper: hpc_remote
+#: keeps nothing in the module — machines.yaml and jobs.json are read from disk
+#: at call time — so two objects agree on one state.
+_hpc: ModuleType | None = None
+
+
+def hpc_remote_module() -> ModuleType | None:
+    """The pack's `hpc_remote`, or None with a reason logged.
+
+    Loaded by path rather than imported by name. These tools used to be
+    installed as a distribution purely because this module needs them too, while
+    their source sat untracked in a sibling checkout of remotemanager. They now
+    ship with the pack — one copy, versioned with the config that declares them —
+    and the only consumer that has to reach for them is this one.
+
+    Never raises. A deployment without remotemanager, or with the pack removed,
+    must degrade to "no target declared" — a state the agent already reports
+    clearly — rather than turn a container that started into an HTTP error.
+    """
+    global _hpc
+    if _hpc is not None:
+        return _hpc
+    # Resolved, and the result cached above: `packs_root` defaults to a RELATIVE
+    # path, so it is read against the process's current directory. As an
+    # installed distribution these tools were immune to that; loaded by path
+    # they are not, and a later `chdir` would otherwise turn a working loader
+    # into a silent None — no machine declared, no run recorded, one log line.
+    path = (get_settings().packs_root / _HPC_RELPATH).resolve()
+    if not path.is_file():
+        # Warning, not info: nothing downstream works without this module, and
+        # the symptom — "no default set" — points nowhere near the cause.
+        log.warning(
+            "hpc_remote not found at %s (packs_root is relative and resolved "
+            "against %s) — no machine will be declared and no run recorded",
+            path,
+            Path.cwd(),
+        )
+        return None
+    # A private name: the pack's loader may register its own object, and this one
+    # must not shadow it or be shadowed by it.
+    name = "platform_backend._hpc_remote"
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        log.warning("hpc_remote at %s could not be loaded", path)
+        return None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    except ImportError as exc:  # remotemanager not installed in this deployment
+        sys.modules.pop(name, None)
+        log.info("hpc_remote unavailable (%s) — no machine will be declared", exc)
+        return None
+    _hpc = module
+    return module
 
 #: How a container is addressed, per runtime. The wrapper takes the command as
 #: its last argument — `hpc_remote` appends it in quotes — and the payload it
@@ -91,9 +158,8 @@ def register(entry: dict, workspace: Path) -> None:
     name = machine_name(entry.get("sidecar_name") or "")
     if not name:
         return
-    try:
-        from hpc_remote import hpc_add_machine
-    except ImportError:  # remotemanager not installed in this deployment
+    hpc = hpc_remote_module()
+    if hpc is None:
         log.info("hpc_remote unavailable — '%s' not declared as a machine", name)
         return
 
@@ -108,7 +174,7 @@ def register(entry: dict, workspace: Path) -> None:
     # container: `workspace_root` defaults to a RELATIVE path (`./.dev/workspace`)
     # and would resolve there against whatever directory the container starts in.
     try:
-        result = hpc_add_machine(
+        result = hpc.hpc_add_machine(
             name,
             exec_prefix=prefix,
             workdir=str(Path(workspace).resolve()),
@@ -136,12 +202,11 @@ def unregister(sidecar_name: str) -> None:
     its runtime had no exec prefix, must not fail the stop.
     """
     name = machine_name(sidecar_name)
-    try:
-        from hpc_remote import hpc_remove_machine
-    except ImportError:
+    hpc = hpc_remote_module()
+    if hpc is None:
         return
     try:
-        result = hpc_remove_machine(name)
+        result = hpc.hpc_remove_machine(name)
     except OSError as exc:
         log.warning("could not remove machine '%s': %s", name, exc)
         return

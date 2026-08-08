@@ -1,0 +1,43 @@
+"""HPC remote-control tools for LLM agents, built on remotemanager."""
+
+from .hpc_remote import (  # noqa: F401
+    hpc_add_machine,
+    hpc_cancel,
+    hpc_check_machine,
+    hpc_download,
+    hpc_fetch,
+    hpc_forget_job,
+    hpc_list_files,
+    hpc_list_machines,
+    hpc_output,
+    hpc_read_file,
+    hpc_remove_machine,
+    hpc_run,
+    hpc_run_python,
+    hpc_status,
+    hpc_submit,
+    hpc_upload,
+    hpc_wait,
+    hpc_write_file,
+)
+
+__all__ = [
+    "hpc_add_machine",
+    "hpc_list_machines",
+    "hpc_remove_machine",
+    "hpc_check_machine",
+    "hpc_run",
+    "hpc_upload",
+    "hpc_download",
+    "hpc_list_files",
+    "hpc_read_file",
+    "hpc_write_file",
+    "hpc_submit",
+    "hpc_run_python",
+    "hpc_status",
+    "hpc_output",
+    "hpc_wait",
+    "hpc_cancel",
+    "hpc_fetch",
+    "hpc_forget_job",
+]

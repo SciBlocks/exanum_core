@@ -3,11 +3,12 @@ import { Chat } from "./components/Chat";
 import { Terminal } from "./components/Terminal";
 import { Workspace } from "./components/Workspace";
 import { Packs } from "./components/Packs";
+import { Methods } from "./components/Methods";
 import { DockedContainer } from "./components/DockedContainer";
 import { apiFetch } from "./auth";
 import { SessionProvider } from "./session";
 
-type TabId = "chat" | "packs" | "terminal" | "workspace";
+type TabId = "chat" | "packs" | "methods" | "terminal" | "workspace";
 type Health = "unknown" | "online" | "offline";
 
 type Me = { user_id: string; name: string | null; email: string | null };
@@ -110,6 +111,16 @@ function Shell() {
             <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
             <line x1="12" y1="22.08" x2="12" y2="12" />
           </NavBtn>
+          {/* After Packs, and before the tools: a method is a specialist's
+              procedure, so it reads next to the specialists rather than next to
+              the shell. Browsing lives here; CAPITALISING lives beside the chat
+              composer, because it is an action on a session. */}
+          <NavBtn id="methods" tab={tab} setTab={setTab} label="Méthodes">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+            <line x1="9" y1="7" x2="16" y2="7" />
+            <line x1="9" y1="11" x2="16" y2="11" />
+          </NavBtn>
           <NavBtn id="terminal" tab={tab} setTab={setTab} label="Terminal">
             <polyline points="4 17 10 11 4 5" />
             <line x1="12" y1="19" x2="20" y2="19" />
@@ -173,6 +184,9 @@ function Shell() {
                 setTab("chat");
               }}
             />
+          </div>
+          <div style={{ display: tab === "methods" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
+            <Methods />
           </div>
           <div style={{ display: tab === "terminal" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
             <Terminal />

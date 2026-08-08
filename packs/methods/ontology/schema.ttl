@@ -1,0 +1,337 @@
+# =============================================================
+#  schema.ttl — METHODS PACK
+#  Domain ontology. UNINSTANTIATED.
+#
+#  Consumed by always-on-memory (--ontology) and by
+#  nary_extractor, which DERIVES ITS FRAMES FROM rdfs:domain:
+#    - a class that is the domain of at least one property
+#      becomes a PIVOT the LLM may emit as an n-ary situation;
+#    - a class that is never a domain is a LEAF it merely
+#      names, and whose canonical IRI is the join point.
+#  The shape of this schema therefore decides what can be
+#  extracted at all — and, here, what can be RETURNED.
+#
+#  ---------------------------------------------------------
+#  FIVE DESIGN RULES
+#
+#  R1. THE GRAPH INDEXES; THE FILE IS THE TRUTH.
+#      A method is a Markdown file a human corrects. This
+#      graph holds what is SAID ABOUT one — which quantity,
+#      which code, which class of systems, which capsule —
+#      and mth:fileAt points back. Storing the procedure here
+#      would create a second source of truth, and the graph
+#      is not the copy anybody would edit.
+#
+#  R2. A FAILURE IS A CLASS, NOT A FLAG.
+#      mth:Pitfall is not a Method with outcome="failed". It
+#      is a disjoint class carrying its own predicates, so a
+#      query for a method CANNOT return one — structurally,
+#      the way the four surfaces work, and not by a filter
+#      somebody remembers to apply. Negative knowledge is
+#      kept (a library of successes only is publication bias
+#      at the scale of a laboratory) and it enters a context
+#      only when asked for by name.
+#
+#  R3. A SLOT IS A DECISION, AND ITS KIND IS THE SUBJECT.
+#      given / derived / fixed are three classes, not a
+#      literal on one. A derived slot is the only one that
+#      names an owner and a rule, and making that structural
+#      is what stops a frozen number wearing the word.
+#
+#  R4. A METHOD WITHOUT A CAPSULE IS A CLAIM.
+#      mth:establishedBy is what turns it into a reproducible
+#      one: the reader verifies by re-running, not by
+#      trusting. It is therefore a first-class predicate and
+#      not an annotation.
+#
+#  R5. VERSION AND VALIDATION TRAVEL WITH THE FACT.
+#      A method is validated at a version, by a person, on a
+#      date. Dropping any of the three turns "validated" into
+#      folklore — the same reason §5 puts scope inside the
+#      fact rather than in the prose around it.
+#
+#  ---------------------------------------------------------
+#  THIS FILE CONTAINS ALMOST NO INSTANCES.
+#  Only the slot kinds, which the machinery reads. Quantities,
+#  codes, system classes and people are LEARNED — from the
+#  method files themselves, which is this pack's only source.
+# =============================================================
+
+@prefix mth:  <https://example.org/onto/pack/methods#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+<https://example.org/onto/pack/methods> a owl:Ontology ;
+  owl:versionInfo "0.1" ;
+  rdfs:label "Methods pack — domain schema" ;
+  rdfs:comment "What is said about a method. The method itself is a file." .
+
+
+# =============================================================
+#  PIVOTS — classes the extractor may emit as n-ary situations
+# =============================================================
+
+mth:Method a owl:Class ;
+  rdfs:label "Method" ;
+  rdfs:comment """A reusable procedure, generalised from one successful run.
+    The class, of which a capsule is an instance. Identified by
+    mth:methodId and mth:atVersion together: two versions of one id
+    are two nodes, because a fixed slot moving is what increments a
+    version and comparing across one is exactly what a reader must
+    not do silently.""" .
+
+mth:Pitfall a owl:Class ;
+  rdfs:label "Pitfall" ;
+  rdfs:comment """Something that was attempted and did not work, with why.
+    DISJOINT FROM mth:Method on purpose (R2): the head agent must never
+    see a failed thing without knowing it failed, and a default filter
+    is bypassed by accident where a class cannot be. Reached only by
+    asking for pitfalls, never while planning nominally.""" ;
+  owl:disjointWith mth:Method .
+
+mth:Slot a owl:Class ;
+  rdfs:label "Slot" ;
+  rdfs:comment """A named decision point of a method. Abstract: every slot
+    is one of the three kinds below, and which one it is decides who
+    supplies its value and when.""" .
+
+mth:GivenSlot a owl:Class ;
+  rdfs:subClassOf mth:Slot ;
+  rdfs:label "Given slot" ;
+  rdfs:comment "Supplied by the user at instantiation. Carries no value." .
+
+mth:DerivedSlot a owl:Class ;
+  rdfs:subClassOf mth:Slot ;
+  rdfs:label "Derived slot" ;
+  rdfs:comment """Re-decided at instantiation by the pack that owns the
+    question. The only kind that names an owner and a rule, and the
+    reason a method survives a change of system: the value follows the
+    species, the geometry or the functional rather than the file.""" .
+
+mth:FixedSlot a owl:Class ;
+  rdfs:subClassOf mth:Slot ;
+  rdfs:label "Fixed slot" ;
+  rdfs:comment """Verified once and frozen. Changing one is a new version
+    of the method, not a variant of a run.""" .
+
+mth:Validation a owl:Class ;
+  rdfs:label "Validation" ;
+  rdfs:comment """Who put their name to which version of which method, when.
+    A pivot rather than three properties on the method, because §9's
+    human step is the one structural gate and it must stay attributable
+    after the method moves on.""" .
+
+
+# =============================================================
+#  LEAVES — named, never a domain. Join points.
+# =============================================================
+
+mth:Quantity a owl:Class ;
+  rdfs:label "Quantity" ;
+  rdfs:comment "What a method computes: an atomisation energy, a band gap." .
+
+mth:Code a owl:Class ;
+  rdfs:label "Code" ;
+  rdfs:comment "The simulation code a method drives." .
+
+mth:SystemClass a owl:Class ;
+  rdfs:label "System class" ;
+  rdfs:comment """What a method is for: small molecules, periodic solids,
+    surfaces. The term that decides whether a method transfers, and the
+    one most often left in the prose where nothing can query it.""" .
+
+mth:Pack a owl:Class ;
+  rdfs:label "Pack" ;
+  rdfs:comment "A specialist agent a method needs attached." .
+
+mth:Capsule a owl:Class ;
+  rdfs:label "Capsule" ;
+  rdfs:comment """One frozen run. Named here by its id; its bytes live in the
+    capsule store, and the graph addresses rather than stores.""" .
+
+mth:Person a owl:Class ;
+  rdfs:label "Person" ;
+  rdfs:comment "Who validated, corrected or authored." .
+
+
+# =============================================================
+#  WHAT IS SAID ABOUT A METHOD
+# =============================================================
+
+mth:methodId a owl:DatatypeProperty ;
+  rdfs:domain mth:Method ; rdfs:range xsd:string ;
+  rdfs:label "method id" ;
+  rdfs:comment "Namespaced, 'owner/name'. The join key with the file." .
+
+mth:atVersion a owl:DatatypeProperty ;
+  rdfs:domain mth:Method ; rdfs:range xsd:string ;
+  rdfs:label "at version" .
+
+mth:fileAt a owl:DatatypeProperty ;
+  rdfs:domain mth:Method ; rdfs:range xsd:string ;
+  rdfs:label "file at" ;
+  rdfs:comment """Where the method itself lives (R1). What a caller does with
+    this is READ THE FILE — an answer assembled by a model is a
+    paraphrase, and a paraphrased procedure does not run.""" .
+
+mth:title a owl:DatatypeProperty ;
+  rdfs:domain mth:Method ; rdfs:range xsd:string ;
+  rdfs:label "title" .
+
+mth:computes a owl:ObjectProperty ;
+  rdfs:domain mth:Method ; rdfs:range mth:Quantity ;
+  rdfs:label "computes" .
+
+mth:usesCode a owl:ObjectProperty ;
+  rdfs:domain mth:Method ; rdfs:range mth:Code ;
+  rdfs:label "uses code" .
+
+mth:appliesToSystemClass a owl:ObjectProperty ;
+  rdfs:domain mth:Method ; rdfs:range mth:SystemClass ;
+  rdfs:label "applies to system class" ;
+  rdfs:comment """The scope of the method, inside the fact. A method that
+    holds for small molecules and is applied to a metal returns a
+    number and does not crash.""" .
+
+mth:requiresPack a owl:ObjectProperty ;
+  rdfs:domain mth:Method ; rdfs:range mth:Pack ;
+  rdfs:label "requires pack" .
+
+mth:composes a owl:ObjectProperty ;
+  rdfs:domain mth:Method ; rdfs:range mth:Method ;
+  rdfs:label "composes" ;
+  rdfs:comment """This method calls that one, at a pinned version. What makes
+    a library grow in depth rather than in width — forty near-identical
+    files, one of them wrong, is the alternative.""" .
+
+mth:hasSlot a owl:ObjectProperty ;
+  rdfs:domain mth:Method ; rdfs:range mth:Slot ;
+  rdfs:label "has slot" .
+
+mth:establishedBy a owl:ObjectProperty ;
+  rdfs:domain mth:Method ; rdfs:range mth:Capsule ;
+  rdfs:label "established by" ;
+  rdfs:comment """The reference capsule (R4). Its absence is what separates a
+    claim from a reproducible one, and it is also the method's own
+    non-regression test.""" .
+
+mth:supersedes a owl:ObjectProperty ;
+  rdfs:domain mth:Method ; rdfs:range mth:Method ;
+  rdfs:label "supersedes" ;
+  rdfs:comment """A later version replacing an earlier one. Stated rather
+    than inferred from version order: a version can be published and
+    withdrawn, and the graph must be able to say so.""" .
+
+
+# =============================================================
+#  WHAT IS SAID ABOUT A SLOT
+# =============================================================
+
+mth:slotName a owl:DatatypeProperty ;
+  rdfs:domain mth:Slot ; rdfs:range xsd:string ;
+  rdfs:label "slot name" .
+
+mth:decidedBy a owl:ObjectProperty ;
+  rdfs:domain mth:DerivedSlot ; rdfs:range mth:Pack ;
+  rdfs:label "decided by" ;
+  rdfs:comment """Domain is DerivedSlot and not Slot (R3): only a derived
+    slot has an owner, and letting a fixed slot claim one would be a
+    frozen number with a story attached.""" .
+
+mth:rule a owl:DatatypeProperty ;
+  rdfs:domain mth:DerivedSlot ; rdfs:range xsd:string ;
+  rdfs:label "rule" ;
+  rdfs:comment "How it is decided, in words the owner can act on." .
+
+mth:witnessedAs a owl:DatatypeProperty ;
+  rdfs:domain mth:DerivedSlot ; rdfs:range xsd:string ;
+  rdfs:label "witnessed as" ;
+  rdfs:comment """What the originating run used, and for what case. A record,
+    never a default: reusing it for another system is exactly the
+    mistake the derived kind exists to prevent.""" .
+
+mth:frozenValue a owl:DatatypeProperty ;
+  rdfs:domain mth:FixedSlot ; rdfs:range xsd:string ;
+  rdfs:label "frozen value" .
+
+mth:verifiedBy a owl:DatatypeProperty ;
+  rdfs:domain mth:FixedSlot ; rdfs:range xsd:string ;
+  rdfs:label "verified by" ;
+  rdfs:comment "What established it, and what would invalidate it." .
+
+
+# =============================================================
+#  WHAT IS SAID ABOUT A PITFALL
+#  Its own predicates. Nothing here has mth:Method as a domain,
+#  which is what makes R2 structural rather than a convention.
+# =============================================================
+
+mth:whileAttempting a owl:ObjectProperty ;
+  rdfs:domain mth:Pitfall ; rdfs:range mth:Quantity ;
+  rdfs:label "while attempting" .
+
+mth:onCode a owl:ObjectProperty ;
+  rdfs:domain mth:Pitfall ; rdfs:range mth:Code ;
+  rdfs:label "on code" .
+
+mth:forSystemClass a owl:ObjectProperty ;
+  rdfs:domain mth:Pitfall ; rdfs:range mth:SystemClass ;
+  rdfs:label "for system class" .
+
+mth:symptom a owl:DatatypeProperty ;
+  rdfs:domain mth:Pitfall ; rdfs:range xsd:string ;
+  rdfs:label "symptom" ;
+  rdfs:comment """What was observed. Often "nothing" — the dangerous case is
+    a plausible number, not a crash.""" .
+
+mth:cause a owl:DatatypeProperty ;
+  rdfs:domain mth:Pitfall ; rdfs:range xsd:string ;
+  rdfs:label "cause" .
+
+mth:avoidedBy a owl:DatatypeProperty ;
+  rdfs:domain mth:Pitfall ; rdfs:range xsd:string ;
+  rdfs:label "avoided by" .
+
+mth:observedIn a owl:ObjectProperty ;
+  rdfs:domain mth:Pitfall ; rdfs:range mth:Capsule ;
+  rdfs:label "observed in" ;
+  rdfs:comment """The capsule of the run that failed. A failed run produces
+    one too: negative knowledge with its evidence attached is worth
+    keeping, and without it a pitfall is hearsay.""" .
+
+
+# =============================================================
+#  WHAT IS SAID ABOUT A VALIDATION
+# =============================================================
+
+mth:validates a owl:ObjectProperty ;
+  rdfs:domain mth:Validation ; rdfs:range mth:Method ;
+  rdfs:label "validates" .
+
+mth:validator a owl:ObjectProperty ;
+  rdfs:domain mth:Validation ; rdfs:range mth:Person ;
+  rdfs:label "validator" .
+
+mth:validatedOn a owl:DatatypeProperty ;
+  rdfs:domain mth:Validation ; rdfs:range xsd:date ;
+  rdfs:label "validated on" .
+
+mth:againstCapsule a owl:ObjectProperty ;
+  rdfs:domain mth:Validation ; rdfs:range mth:Capsule ;
+  rdfs:label "against capsule" ;
+  rdfs:comment """What was re-run to validate. A validation with no capsule
+    is somebody's opinion, which may be worth having and is not the
+    same thing.""" .
+
+
+# =============================================================
+#  THE SLOT KINDS, as instances the machinery reads.
+#  Everything else is learned.
+# =============================================================
+
+mth:given a mth:GivenSlot ; skos:prefLabel "given" .
+mth:derived a mth:DerivedSlot ; skos:prefLabel "derived" .
+mth:fixed a mth:FixedSlot ; skos:prefLabel "fixed" .

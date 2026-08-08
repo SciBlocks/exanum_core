@@ -95,13 +95,28 @@ agents:
         #                                   it when the HPC side is exercised.
         #   hpc_forget_job                  registry housekeeping, not work.
         #
-        # `hpc_remote.hpc_remote` and NOT `hpc_remote`, though the package
-        # re-exports every function: the loader reads SUPPORTS_EXPLICIT_ROOT off
-        # the module object it imported, and that flag lives on the submodule.
-        # Naming the package would silently lose it — no `_root` bound, the
-        # sandbox resolved from process-global state, and the agent excluded
-        # from concurrent execution. `--validate` says so in one line, which is
-        # the only warning you get.
+        # `file:` INTO THIS PACK, not `module:` into a dependency. The tools are
+        # part of this pack's machinery, so they ship with it: they used to live
+        # untracked in a sibling checkout of remotemanager, one `git clean` from
+        # gone, and installed as a distribution only because the backend has to
+        # import them too. The backend now loads them from here as well
+        # (`platform_backend.execution`), which is the coupling that objection
+        # was about, so the reason to package them separately is gone.
+        #
+        # Pointing at `hpc_remote/hpc_remote.py` and not at the package's
+        # `__init__.py`: the loader reads SUPPORTS_EXPLICIT_ROOT off the module
+        # object it loaded, and that flag lives on the submodule. Naming the
+        # re-exporting package would silently lose it — no `_root` bound, the
+        # sandbox resolved from process-global state, and the agent excluded from
+        # concurrent execution, with one `--validate` warning as the only signal.
+        # A `file:` at the module itself makes that structural rather than a rule
+        # to remember.
+        #
+        # Loaded here and imported by the backend, the two get separate module
+        # objects. That is harmless for these tools and would not be for the
+        # memory wrapper: hpc_remote keeps nothing in the module — machines.yaml
+        # and jobs.json are read from disk at call time — so two objects see one
+        # state.
         #
         # NOT SET HERE: HPC_REMOTE_HOME. It would place machines.yaml and
         # jobs.json for every user of the deployment in one directory, because a
@@ -111,7 +126,7 @@ agents:
         # per agent by the loader); making `_state_dir()` fall back to
         # `<_root>/.hpc_remote/` is what makes this pack safe for a second user.
         # Until then the state is this deployment's, not this user's.
-        - module: "hpc_remote.hpc_remote"
+        - file: "{here}/tools/hpc_remote/hpc_remote.py"
           functions:
             - hpc_check_machine   # where does work run right now — the only read
             - hpc_submit          # start it; returns a handle

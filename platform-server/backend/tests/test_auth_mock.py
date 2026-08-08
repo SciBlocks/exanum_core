@@ -75,6 +75,7 @@ def _env(tmp_path: Path, monkeypatch):
     )
     monkeypatch.setenv("PLATFORM_SERVER_CONFIG_PATH", str(cfg_path))
     monkeypatch.setenv("PLATFORM_PROVENANCE_ROOT", str(tmp_path / "provenance"))
+    monkeypatch.setenv("PLATFORM_OBJECT_ROOT", str(tmp_path / "objects"))
     load_server_config.cache_clear()
     get_chat_client.cache_clear()
     if hasattr(get_settings, "cache_clear"):
@@ -104,6 +105,13 @@ def test_me_requires_token() -> None:
 
 
 def test_chat_non_streaming_writes_provenance(tmp_path) -> None:
+    """The route writes a record, and the record's hashes lead back to bytes.
+
+    Through the real endpoint, not a helper: the store is only useful if the
+    path that writes provenance in production is the path that fills it.
+    """
+    from provenance import ObjectStore, load_yaml
+
     client = _client()
     token = client.get("/auth/dev-token").json()["token"]
     resp = client.post(
@@ -119,6 +127,13 @@ def test_chat_non_streaming_writes_provenance(tmp_path) -> None:
     provenance_root = Path(str(tmp_path / "provenance"))
     yamls = list((provenance_root / "devuser").glob("*.yaml"))
     assert len(yamls) == 1
+
+    record = load_yaml(yamls[0])
+    store = ObjectStore(tmp_path / "objects" / "devuser")
+    call = record.llm_calls[0]
+    assert store.get_text(call.prompt_hash) == "bonjour"
+    assert store.get_text(call.response_hash) == body["reply"]
+    assert store.verify_all() == [] and len(store) == 2
 
 
 def test_chat_streaming_yields_chunks_and_writes_provenance(tmp_path, monkeypatch) -> None:
@@ -171,6 +186,20 @@ def test_chat_streaming_yields_chunks_and_writes_provenance(tmp_path, monkeypatc
     record = yaml.safe_load(yamls[0].read_text())
     billed = [(c["input_tokens"], c["output_tokens"]) for c in record["llm_calls"]]
     assert billed == [(1200, 40), (1400, 60)]
+
+    # A tool call's arguments and answer are kept, not merely named. Without the
+    # bytes, `arguments_hash` says a tool was called with something and a replay
+    # has nothing to call it with.
+    from provenance import ObjectStore
+
+    store = ObjectStore(tmp_path / "objects" / "devuser")
+    call = record["tool_calls"][0]
+    assert json.loads(store.get_text(call["arguments_hash"])) == {
+        "formula": "BaTiO3",
+        "limit": 2,
+    }
+    assert store.get_text(call["result_hash"]) == '{"hits": ["fake-0"]}'
+    assert store.verify_all() == []
 
 
 # ---------------------------------------------------------------------------
@@ -238,14 +267,17 @@ def test_stop_requires_a_token() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_provenance_records_one_llm_call_per_round_trip() -> None:
+def test_provenance_records_one_llm_call_per_round_trip(tmp_path) -> None:
     """The granularity a cost or an energy figure needs: each entry keeps the
     model that produced it, so nothing has to be re-attributed afterwards."""
+    from provenance import ObjectStore
+
     from platform_backend.chat import _llm_calls
 
     cfg = load_server_config()
     calls = _llm_calls(
         cfg=cfg,
+        store=ObjectStore(tmp_path / "objects"),
         user_message="lance le calcul",
         assistant_reply="fait",
         usage=[
@@ -268,13 +300,16 @@ def test_provenance_records_one_llm_call_per_round_trip() -> None:
     assert calls[-1].response_hash is not None
 
 
-def test_provenance_falls_back_to_one_untokened_call() -> None:
+def test_provenance_falls_back_to_one_untokened_call(tmp_path) -> None:
     """A provider reporting no usage must leave the counts empty rather than
     claim zero — the record is read as a measurement."""
+    from provenance import ObjectStore
+
     from platform_backend.chat import _llm_calls
 
     calls = _llm_calls(
         cfg=load_server_config(),
+        store=ObjectStore(tmp_path / "objects"),
         user_message="salut",
         assistant_reply="bonjour",
         usage=[],
@@ -282,3 +317,27 @@ def test_provenance_falls_back_to_one_untokened_call() -> None:
 
     assert len(calls) == 1
     assert calls[0].input_tokens is None and calls[0].output_tokens is None
+
+
+def test_provenance_hashes_resolve_in_the_object_store(tmp_path) -> None:
+    """The point of the store: a hash in a record leads back to the bytes.
+
+    Before it, `prompt_hash` recorded that a question existed and not what it
+    was. This is the assertion that says the record can be read back.
+    """
+    from provenance import ObjectStore
+
+    from platform_backend.chat import _llm_calls
+
+    store = ObjectStore(tmp_path / "objects")
+    calls = _llm_calls(
+        cfg=load_server_config(),
+        store=store,
+        user_message="énergie d'atomisation de H2",
+        assistant_reply="4.52 eV",
+        usage=[],
+    )
+
+    assert store.get_text(calls[0].prompt_hash) == "énergie d'atomisation de H2"
+    assert store.get_text(calls[0].response_hash) == "4.52 eV"
+    assert store.verify_all() == [] and len(store) == 2

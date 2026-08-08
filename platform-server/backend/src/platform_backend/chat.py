@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import hashlib
 import json
+import logging
 from threading import Lock
 
 from fastapi import APIRouter, Depends
@@ -20,7 +20,18 @@ from platform_backend.config import Settings, get_settings
 from platform_backend.llm import get_chat_client
 from platform_backend.server_config import ServerConfig, load_server_config
 from platform_backend.tools import load_catalog
-from provenance import LLMCall, ProvenanceRecord, ToolCall, dump_yaml
+from platform_backend import runs
+from provenance import (
+    LLMCall,
+    ObjectStore,
+    ProvenanceRecord,
+    RemoteExecution,
+    ToolCall,
+    digest_text,
+    dump_yaml,
+)
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -29,8 +40,27 @@ _histories_lock = Lock()
 
 
 
-def _sha256(text: str) -> str:
-    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
+def _object_store(settings: Settings, user_id: str) -> ObjectStore:
+    return ObjectStore(settings.object_root / user_id)
+
+
+def _keep(store: ObjectStore, text: str) -> str:
+    """Store the text and return its digest — the digest either way.
+
+    This used to be a bare `sha256`, which recorded that something existed
+    without recording what it was. The returned string is byte-for-byte what
+    that computed, so records written before the store still index it.
+
+    A store that fails does not fail the turn: the digest is still written, and
+    `store.has()` remains the honest answer to whether the bytes were kept. A
+    record naming bytes it does not hold is a gap you can find; no record at all
+    is one you cannot.
+    """
+    try:
+        return store.put_text(text)
+    except OSError as exc:
+        log.error("Object store write failed, keeping the digest only: %s", exc)
+        return digest_text(text)
 
 
 def _history_for(key: str, cfg: ServerConfig) -> ConversationHistory:
@@ -46,6 +76,7 @@ def _history_for(key: str, cfg: ServerConfig) -> ConversationHistory:
 def _llm_calls(
     *,
     cfg: ServerConfig,
+    store: ObjectStore,
     user_message: str,
     assistant_reply: str,
     usage: list[dict] | None,
@@ -64,14 +95,15 @@ def _llm_calls(
     back to the single entry with no token counts, which is what was written
     before and is honest: nothing was measured.
     """
-    prompt_hash = _sha256(user_message)
+    prompt_hash = _keep(store, user_message)
+    response_hash = _keep(store, assistant_reply)
     if not usage:
         return [
             LLMCall(
                 provider="slapsci-server",
                 model=cfg.slapsci_server.model,
                 prompt_hash=prompt_hash,
-                response_hash=_sha256(assistant_reply),
+                response_hash=response_hash,
             )
         ]
     last = len(usage) - 1
@@ -82,7 +114,7 @@ def _llm_calls(
             provider=str(call.get("provider") or "slapsci-server"),
             model=str(call.get("model") or cfg.slapsci_server.model),
             prompt_hash=prompt_hash,
-            response_hash=_sha256(assistant_reply) if i == last else None,
+            response_hash=response_hash if i == last else None,
             input_tokens=call.get("input_tokens"),
             output_tokens=call.get("output_tokens"),
         )
@@ -100,6 +132,7 @@ def _write_provenance(
     assistant_reply: str,
     tool_calls: list[ToolCall] | None = None,
     usage: list[dict] | None = None,
+    remote_executions: list[RemoteExecution] | None = None,
 ) -> ProvenanceRecord:
     record = ProvenanceRecord(
         user_id=user_id,
@@ -107,11 +140,13 @@ def _write_provenance(
         intent=user_message,
         llm_calls=_llm_calls(
             cfg=cfg,
+            store=_object_store(settings, user_id),
             user_message=user_message,
             assistant_reply=assistant_reply,
             usage=usage,
         ),
         tool_calls=tool_calls or [],
+        remote_executions=remote_executions or [],
     )
     dump_yaml(record, settings.provenance_root / user_id / f"{record.run_id}.yaml")
     return record
@@ -322,7 +357,15 @@ async def send_message_stream(
     )
     controller = await agent_session.controller_for(key, generated)
 
+    # Before the turn, so that afterwards the difference names exactly the jobs
+    # this turn started. A job enters the registry when it is submitted, so the
+    # set is the whole correlation — nothing to match on names or timestamps.
+    handles_before = runs.known_handles()
+
     def _on_finished(reply: str, calls: list[dict], usage: list[dict]) -> str:
+        # Arguments and results are kept, not just named: a replay needs what a
+        # tool was actually given, and an audit needs what it actually answered.
+        store = _object_store(settings, user.user_id)
         record = _write_provenance(
             settings=settings,
             cfg=cfg,
@@ -334,15 +377,20 @@ async def send_message_stream(
             tool_calls=[
                 ToolCall(
                     name=c.get("name", ""),
-                    arguments_hash=_sha256(c.get("args_json", "{}")),
+                    arguments_hash=_keep(store, c.get("args_json", "{}")),
                     result_hash=(
-                        _sha256(c["result"]) if c.get("ok") and "result" in c else None
+                        _keep(store, c["result"])
+                        if c.get("ok") and "result" in c
+                        else None
                     ),
                     duration_ms=c.get("duration_ms"),
                     error=None if c.get("ok", True) else (c.get("result") or c.get("error") or "")[:500],
                 )
                 for c in calls
             ],
+            # What this turn actually put on a machine. Read from hpc_remote's
+            # own registry, not from the tools' answers — see runs.py.
+            remote_executions=runs.records_for_new_jobs(handles_before, store),
         )
         return record.run_id
 

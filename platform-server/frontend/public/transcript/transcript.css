@@ -1,0 +1,519 @@
+/* ===========================================================================
+   Transcript — the visual core of the desktop client, and the one part meant
+   to be lifted wholesale into a browser front-end later. No framework, no
+   external asset: it is loaded from disk inside QtWebEngine.
+
+   Direction. This is not a chat app; it is an instrument that reports
+   operations performed on your filesystem. Two decisions follow from that:
+
+   1. TYPE CARRIES THE VOICE. Everything the machine says — tool names, paths,
+      durations, diffs — is monospace (Hack). Only the model's prose is set in
+      a sans. The reader can tell an observation from a narration without
+      reading a word.
+   2. COLOUR IS RESERVED FOR CONSEQUENCE. Reading a file is monochrome. Writing
+      one, deleting one, running a shell command, asking for approval: those get
+      the single saturated colour in the palette. Nothing else may use it, so
+      "this touches my disk" is legible at a glance, from across the room.
+
+   The rail down the left is the turn's timeline. It is structural, not
+   decorative: each step is a tick on it, a delegated sub-agent branches off it,
+   and it turns coral from the point where the run is waiting on you.
+   =========================================================================== */
+
+:root {
+  /* Machine voice. Hack is on this class of machine and has the traits that
+     matter here: slashed zero, unambiguous l/1/I, wide enough at 12px. */
+  --font-machine: "Hack", "DejaVu Sans Mono", "Liberation Mono", ui-monospace, monospace;
+  /* Prose voice — the model's own words, and only those. */
+  --font-prose: "Noto Sans", "DejaVu Sans", system-ui, sans-serif;
+
+  --step-1: 4px;
+  --step-2: 8px;
+  --step-3: 12px;
+  --step-4: 18px;
+  --step-5: 28px;
+  --step-6: 44px;
+
+  --rail-x: 9px;      /* centre of the rail line */
+  --radius: 5px;
+}
+
+/* Deep blue-graphite rather than black: pure black under a coral accent reads
+   as an alarm panel, and most of this UI is not an alarm. */
+:root, :root[data-theme="dark"] {
+  --bg: #10141a;
+  --surface: #161c25;
+  --surface-2: #1c2430;
+  --line: #232d3a;
+  --rail: #2a3646;
+  --text: #d5dde8;
+  --prose: #e7edf5;
+  --dim: #78869a;
+  --faint: #4d5a6d;
+  --you: #93a6ff;         /* the only cool accent: your own words */
+  --consequence: #ff6a45;  /* writes, deletes, shell, approval — nothing else */
+  --consequence-soft: rgba(255, 106, 69, 0.11);
+  --ok: #4eb287;
+  --warn: #e2a542;
+  --add: #4eb287;
+  --del: #ff6a45;
+}
+
+:root[data-theme="light"] {
+  --bg: #eef1f5;          /* cool paper, deliberately not cream */
+  --surface: #ffffff;
+  --surface-2: #f5f7fa;
+  --line: #dde3ea;
+  --rail: #c8d2de;
+  --text: #1d2734;
+  --prose: #131b26;
+  --dim: #5f6d7f;
+  --faint: #97a4b4;
+  --you: #3d51c9;
+  --consequence: #d63b12;
+  --consequence-soft: rgba(214, 59, 18, 0.08);
+  --ok: #14795a;
+  --warn: #8a5a00;
+  --add: #14795a;
+  --del: #d63b12;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-machine);
+  font-size: 12.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+body { padding: var(--step-4) var(--step-5) var(--step-6); }
+
+::selection { background: var(--you); color: var(--bg); }
+
+/* --- empty state ---------------------------------------------------------
+   An invitation to act, not a decorative void. */
+.empty { padding: 18vh var(--step-3) 0; color: var(--faint); }
+.empty-line {
+  margin: 0 0 var(--step-2);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.empty-hint { margin: 0; color: var(--dim); font-size: 13px; }
+.empty-hint span { color: var(--text); }
+body.has-content .empty { display: none; }
+
+/* --- turn ---------------------------------------------------------------- */
+
+.turn { margin-bottom: var(--step-5); }
+.turn + .turn { border-top: 1px solid var(--line); padding-top: var(--step-5); }
+
+/* A turn restored by /resume. Recessed rather than restyled: it is the same
+   transcript, read back — the reader has to be able to tell at a glance where
+   the record ends and this session's own work begins, and nothing more. The
+   dashed rule is the seam; opacity alone reads as "loading". */
+.turn.is-replay { opacity: 0.62; }
+.turn.is-replay + .turn:not(.is-replay) {
+  border-top-style: dashed;
+  border-top-color: var(--you);
+}
+.turn.is-replay .ask { opacity: 0.9; }
+
+/* Your message. A bar rather than a bubble: bubbles imply symmetry between the
+   two speakers, and here one of them is a process you are directing. */
+.you {
+  border-left: 2px solid var(--you);
+  padding: var(--step-1) 0 var(--step-1) var(--step-3);
+  margin-bottom: var(--step-4);
+  color: var(--prose);
+  font-family: var(--font-prose);
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* --- the rail ------------------------------------------------------------ */
+
+.rail {
+  position: relative;
+  padding-left: var(--step-5);
+}
+.rail::before {
+  content: "";
+  position: absolute;
+  left: var(--rail-x);
+  top: 3px;
+  bottom: 3px;
+  width: 1px;
+  background: var(--rail);
+}
+/* Waiting on a human: the rail itself carries the state, so the signal is
+   visible even when the pending card is scrolled off. */
+.rail.is-waiting::before { background: var(--consequence); }
+
+.step { position: relative; margin: 0 0 var(--step-3); }
+.step::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--rail-x) - var(--step-5) - 2px);
+  top: 6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--rail);
+  outline: 3px solid var(--bg);
+}
+/* Consequence: the step wrote, deleted, or ran something. Filled, coral. */
+.step.is-consequence::before { background: var(--consequence); }
+
+/* --- thinking ------------------------------------------------------------ */
+
+.think summary {
+  cursor: pointer;
+  color: var(--faint);
+  font-style: italic;
+  list-style: none;
+  padding: 1px 0;
+}
+.think summary::-webkit-details-marker { display: none; }
+.think summary:hover { color: var(--dim); }
+.think[open] summary { margin-bottom: var(--step-2); }
+.think .body {
+  color: var(--dim);
+  font-style: italic;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-left: 1px solid var(--line);
+  padding-left: var(--step-3);
+}
+
+/* --- tool call ----------------------------------------------------------- */
+
+.tool { display: block; }
+.tool-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--step-2);
+  cursor: pointer;
+  list-style: none;
+  padding: 1px 0;
+}
+.tool-head::-webkit-details-marker { display: none; }
+.tool-name { color: var(--text); font-weight: 700; }
+.tool.is-consequence .tool-name { color: var(--consequence); }
+/* A failed call outranks a consequential one: the question is no longer "what
+   did this touch" but "why did it not work". */
+.tool.is-failed .tool-name { color: var(--warn); }
+.tool.is-failed::before { background: var(--warn); }
+.tool-arg {
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.tool-meta {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+}
+.tool-head:hover .tool-arg { color: var(--text); }
+.tool.is-running .tool-meta::after {
+  content: "···";
+  animation: pulse 1.1s steps(1) infinite;
+}
+@keyframes pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) {
+  .tool.is-running .tool-meta::after { animation: none; }
+}
+
+.tool-body {
+  margin-top: var(--step-2);
+  border-left: 1px solid var(--line);
+  padding-left: var(--step-3);
+}
+.tool-args {
+  color: var(--dim);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0 0 var(--step-2);
+}
+.tool-args b { color: var(--text); font-weight: 400; }
+/* NO max-height, and no scroller of its own — deliberately, and it was one
+   once. A capped, scrollable box here made the page unscrollable in practice:
+   the browser latches a wheel gesture to whatever element first consumes it, so
+   with the pointer over this box the page stopped moving as soon as the box hit
+   its own end, until the gesture was released and started again. Measured at
+   320px it covered 43% of the viewport, which left almost nowhere else to put
+   the pointer.
+
+   Nothing is lost by removing it. The cap was guarding against thirty tool
+   calls burying the conversation, and the <details> around this element already
+   does that — the card is collapsed until someone opens it, and someone who
+   opened it wants to read it. `pre-wrap` + `overflow-wrap` mean there is no
+   horizontal overflow to catch either. */
+.tool-out {
+  margin: 0;
+  color: var(--text);
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: var(--step-2) var(--step-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tool-err { color: var(--consequence); }
+
+/* The spill pointer: the one thing a terminal cannot act on. An oversized
+   result is on disk in full, so offer the file rather than the first 4 KB. */
+.spill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--step-2);
+  margin-top: var(--step-2);
+  padding: 3px var(--step-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--dim);
+  cursor: pointer;
+  font: inherit;
+}
+.spill:hover { border-color: var(--you); color: var(--text); }
+.spill b { color: var(--text); font-weight: 400; }
+
+/* --- approval ------------------------------------------------------------
+   The one loud moment. Everything above is monochrome so that this reads as
+   an interruption rather than as more content. */
+
+.ask {
+  border: 1px solid var(--consequence);
+  border-radius: var(--radius);
+  background: var(--consequence-soft);
+  padding: var(--step-3);
+}
+.ask-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--step-2);
+  margin-bottom: var(--step-2);
+}
+.ask-label {
+  color: var(--consequence);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.ask-tool { color: var(--text); font-weight: 700; }
+.ask-path { color: var(--dim); overflow-wrap: anywhere; }
+.ask-why {
+  color: var(--warn);
+  margin-bottom: var(--step-2);
+  overflow-wrap: anywhere;
+}
+.ask-warn {
+  color: var(--consequence);
+  margin-bottom: var(--step-2);
+  overflow-wrap: anywhere;
+}
+/* This one KEEPS its cap, unlike .tool-out above, and the difference is what
+   the element is for. A diff preview sits in a card whose point is the row of
+   buttons under it: uncapped, a 900-line diff pushes "approve" and "reject" off
+   the screen, and the thing being asked of the reader becomes the thing they
+   cannot see. It also sets `white-space: pre`, so it needs a scroller
+   horizontally whatever we do here. The wheel-latching cost described above is
+   real and accepted at this one place. */
+.ask-preview {
+  margin: 0 0 var(--step-3);
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: var(--step-2) var(--step-3);
+  max-height: 340px;
+  overflow: auto;
+  white-space: pre;
+  tab-size: 4;
+}
+.ask-preview.is-wrapped { white-space: pre-wrap; overflow-wrap: anywhere; }
+.d-add { color: var(--add); }
+.d-del { color: var(--del); }
+.d-hunk { color: var(--you); }
+.d-meta { color: var(--faint); }
+
+.ask-actions { display: flex; flex-wrap: wrap; gap: var(--step-2); }
+.btn {
+  font: inherit;
+  padding: var(--step-2) var(--step-3);
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.btn:hover { border-color: var(--dim); }
+.btn:focus-visible { outline: 2px solid var(--you); outline-offset: 2px; }
+.btn-go { background: var(--consequence); border-color: var(--consequence); color: #fff; }
+.btn-go:hover { filter: brightness(1.08); }
+.btn kbd {
+  font: inherit;
+  color: inherit;
+  opacity: 0.55;
+  margin-left: var(--step-2);
+}
+
+.ask-feedback { display: none; gap: var(--step-2); margin-top: var(--step-2); }
+.ask-feedback.is-open { display: flex; }
+.ask-feedback input {
+  flex: 1 1 auto;
+  font: inherit;
+  padding: var(--step-2);
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+.ask-feedback input:focus-visible { outline: 2px solid var(--you); outline-offset: 1px; }
+
+/* --- a choice ------------------------------------------------------------
+   A menu, not an alarm. It borrows the ask card's shape so the two read as the
+   same *kind* of moment — the session is waiting on you — but stays monochrome:
+   the accent means consequence, and picking from a list has none. Only a menu
+   the AGENT opened is tinted, because that one appeared without you asking. */
+
+.choice {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: var(--step-3);
+}
+.choice-step.is-consequence .choice {
+  border-color: var(--consequence);
+  background: var(--consequence-soft);
+}
+.choice-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--step-2);
+  margin-bottom: var(--step-2);
+}
+.choice-label {
+  color: var(--dim);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.choice-step.is-consequence .choice-label { color: var(--consequence); }
+.choice-prompt { color: var(--text); font-weight: 700; }
+
+.choice-list { display: flex; flex-direction: column; }
+.choice-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--step-2);
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  padding: var(--step-2);
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+/* The cursor is a border and a background, never a colour change on the label:
+   the row has to stay readable while it moves under the arrow keys. */
+.choice-row.is-cursor {
+  border-left-color: var(--you);
+  background: var(--surface-2);
+}
+.choice-row.is-on .choice-key { color: var(--ok); }
+.choice-row.is-off { cursor: default; opacity: 0.45; }
+.choice-key {
+  color: var(--faint);
+  min-width: 1.2em;
+  font-variant-numeric: tabular-nums;
+}
+.choice-text { overflow-wrap: anywhere; }
+.choice-desc { color: var(--dim); overflow-wrap: anywhere; }
+.choice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--step-2);
+  margin-top: var(--step-2);
+}
+
+/* Answered: collapse to a single line of provenance. */
+.verdict { color: var(--dim); }
+.verdict b { font-weight: 400; }
+.verdict.is-yes b { color: var(--ok); }
+.verdict.is-no b { color: var(--consequence); }
+
+/* --- prose --------------------------------------------------------------- */
+
+.say {
+  font-family: var(--font-prose);
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--prose);
+  overflow-wrap: anywhere;
+}
+.say p { margin: 0 0 var(--step-3); }
+.say p:last-child { margin-bottom: 0; }
+.say code {
+  font-family: var(--font-machine);
+  font-size: 0.88em;
+  background: var(--surface-2);
+  border-radius: 3px;
+  padding: 1px 4px;
+}
+.say pre {
+  font-family: var(--font-machine);
+  font-size: 12.5px;
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: var(--step-3);
+  overflow-x: auto;
+  margin: 0 0 var(--step-3);
+}
+.say pre code { background: none; padding: 0; font-size: inherit; }
+.say a { color: var(--you); }
+.say ul, .say ol { margin: 0 0 var(--step-3); padding-left: var(--step-4); }
+.say li { margin-bottom: var(--step-1); }
+.say h1, .say h2, .say h3 {
+  font-family: var(--font-machine);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  margin: var(--step-4) 0 var(--step-2);
+  color: var(--text);
+}
+
+/* The final answer of a turn is the point of the turn: give it air. */
+.say.is-final { margin-top: var(--step-4); }
+
+/* --- system lines -------------------------------------------------------- */
+
+.sys {
+  color: var(--dim);
+  padding: var(--step-1) 0;
+}
+.sys.is-error { color: var(--consequence); }
+.sys.is-stop { color: var(--warn); }
+
+/* A delegated sub-agent: its own branch off the rail, labelled once. */
+.agent-tag {
+  display: inline-block;
+  color: var(--faint);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0 4px;
+  margin-right: var(--step-2);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}

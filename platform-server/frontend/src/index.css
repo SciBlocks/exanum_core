@@ -2011,3 +2011,247 @@ code, pre, .status-badge, .nav-badge, .composer-hint, .tree-size, .viewer-meta,
   white-space: nowrap;
 }
 .known-state.pending { color: var(--text-faint); }
+
+/* ── The promotion gesture's review screen ──────────────────────────────
+ *
+ * Wide, because it holds a diff: a method that is being updated has to be
+ * readable against the version it replaces, and a narrow column turns every
+ * line into a wrap. */
+.method-review { max-width: 980px; width: 92vw; }
+
+.method-review h3 {
+  margin: 1.25rem 0 0.4rem;
+  font-size: 0.9rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.method-review h3:first-child { margin-top: 0; }
+
+.method-hint,
+.method-because { color: var(--muted); font-size: 0.85rem; }
+
+.method-neighbours ul,
+.method-problems ul { margin: 0.3rem 0; padding-left: 1.1rem; }
+.method-neighbours li,
+.method-problems li { margin: 0.25rem 0; line-height: 1.45; }
+
+.problem-error { color: var(--red); }
+.problem-warning { color: var(--muted); }
+
+.method-slots table { border-collapse: collapse; width: 100%; }
+.method-slots td { padding: 0.2rem 0.6rem 0.2rem 0; vertical-align: top; }
+
+/* The three kinds, told apart at a glance: `derived` is the one a reader has to
+ * look at, because it is the only one that must not be copied forward. */
+.slot-kind {
+  display: inline-block;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.slot-given { background: rgba(120, 120, 120, 0.16); }
+.slot-derived { background: rgba(220, 150, 40, 0.22); }
+.slot-fixed { background: rgba(80, 160, 120, 0.20); }
+
+.method-editor-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.method-toggle { font-size: 0.85rem; color: var(--muted); }
+
+.method-textarea {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  padding: 0.6rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  resize: vertical;
+}
+
+/* Capped and scrollable, unlike `.tool-out` upstream — this block sits inside a
+ * modal that scrolls on its own, so a wheel gesture caught here cannot strand
+ * the page: the backdrop is not what the reader is trying to scroll. */
+.method-diff {
+  max-height: 40vh;
+  overflow: auto;
+  margin: 0 0 0.6rem;
+  padding: 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  white-space: pre;
+}
+.method-diff > div { padding: 0 0.2rem; }
+.diff-mark { display: inline-block; width: 1.1em; color: var(--muted); }
+.diff-add { background: rgba(80, 160, 120, 0.16); }
+.diff-del { background: rgba(200, 70, 70, 0.14); }
+
+.method-done {
+  padding: 0.6rem 0.8rem;
+  border-radius: 6px;
+  background: rgba(80, 160, 120, 0.16);
+}
+.method-empty p { margin: 0 0 0.6rem; line-height: 1.5; }
+.method-actions { display: flex; gap: 0.5rem; }
+
+.method-capsule-select {
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.85rem;
+}
+.method-jobs ul { margin: 0.3rem 0; padding-left: 1.1rem; }
+.method-jobs li { margin: 0.25rem 0; }
+.btn-inline {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.5rem;
+  font-size: 0.78rem;
+}
+
+/* ── The Methods page ───────────────────────────────────────────────────
+ *
+ * A platform page, like Workspace: two halves, a list and the file. Not a pack
+ * panel — `pack_kit.panels` embeds a library's OWN interface, and the method
+ * library has none. */
+.methods-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.methods-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 1rem 0.6rem;
+}
+.methods-halves { display: flex; gap: 0.3rem; }
+.methods-halves .is-active { background: var(--surface-2, rgba(127,127,127,0.14)); }
+.methods-search {
+  flex: 1;
+  padding: 0.35rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+.methods-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 1rem;
+  padding: 0 1rem 1rem;
+}
+.methods-list {
+  width: 42%;
+  min-width: 320px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.methods-detail { flex: 1; min-width: 0; overflow: auto; }
+
+.methods-row {
+  text-align: left;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.methods-row:hover { border-color: var(--action); }
+.methods-row.is-active { border-color: var(--action); background: rgba(127,127,127,0.08); }
+.methods-row-title { font-weight: 600; }
+.methods-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.methods-pack {
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.14);
+}
+.methods-ok { color: var(--muted); }
+.methods-warn { color: var(--red); }
+
+/* The file, verbatim. It scrolls inside its own box and the box is inside a
+ * pane that scrolls too, so a wheel gesture caught here cannot strand the page
+ * — the `.tool-out` lesson, applied where the cap is actually wanted. */
+.methods-file {
+  margin: 0;
+  padding: 0.7rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.methods-broken { margin-top: 0.8rem; }
+.methods-broken h3 {
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  margin: 0 0 0.3rem;
+}
+.methods-broken ul { margin: 0; padding-left: 1.1rem; font-size: 0.8rem; }
+
+.methods-capsules {
+  flex: 1;
+  overflow: auto;
+  padding: 0 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.capsule-card {
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.capsule-head { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.capsule-head .btn-inline { margin-left: auto; }
+.capsule-intent { margin: 0.2rem 0; }
+.capsule-reproduced,
+.capsule-failed {
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+.capsule-reproduced { background: rgba(80, 160, 120, 0.16); }
+.capsule-failed { background: rgba(200, 70, 70, 0.14); }
+.capsule-reproduced ul,
+.capsule-failed ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
+.cmp-differ, .cmp-missing { color: var(--red); }
+.cmp-volatile { color: var(--muted); }
