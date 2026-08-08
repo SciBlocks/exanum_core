@@ -454,6 +454,9 @@ interface KnownContainer {
   label: string;
   tag: string;
   mentions: number;
+  /** Which catalogue packs name this image. Provenance, and what the built
+   *  pack's description cites. */
+  from_packs: string[];
   installed_as: string | null;
 }
 
@@ -513,18 +516,23 @@ function AvailableContainers({ onBuilt }: { onBuilt: () => void }) {
   return (
     <section className="known-containers">
       <h3>
-        Containers this pack knows about
+        Available to install
         <span className="known-count">{items.length}</span>
       </h3>
       <p className="known-note">
-        Read from this pack's own memory, exactly as ingested — no model was asked.
-        Each reference is the one its documentation publishes.
+        Read from the catalogues your packs carry, exactly as ingested — no model
+        was asked, so every reference is the one its publisher documents.
+        Building one writes a pack around the image: the container, a generic
+        agent, and an empty memory. It can run the code; it does not yet know how
+        to use it.
       </p>
       {err && <div className="packs-empty install-failed">{err}</div>}
       <ul>
         {items.map((item) => (
           <li key={item.image} className={item.installed_as ? "known-row installed" : "known-row"}>
-            <span className="known-name">{item.label || item.slug}</span>
+            <span className="known-name" title={item.from_packs.join(", ")}>
+              {item.label || item.slug}
+            </span>
             <code className="known-image" title={item.image}>
               {item.slug}
               {item.tag && <span className="known-tag">:{item.tag}</span>}

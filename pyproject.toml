@@ -1,7 +1,7 @@
 [project]
-name = "bigdft-platform"
+name = "exanum-platform"
 version = "0.1.0"
-description = "BigDFT agentic platform — monorepo (platform-server, agent-runner, provenance)"
+description = "ExaNum agentic platform — monorepo (platform-server, agent-runner, provenance)"
 requires-python = ">=3.11"
 
 [tool.uv.workspace]
@@ -23,6 +23,14 @@ tools-for-agent = { path = "../tools_for_agent", editable = true }
 # tools_for_agent, always-on-memory and triplet_extractor, and install published
 # snapshots instead of the trees being worked on here.
 always-on-memory-agent    = { path = "../always-on-memory-slapsci", editable = true }
+# The execution backend of packs/remote_execution. Editable like the rest: the
+# hpc_remote tools live in its tree (tools_for_agent/), not in a release.
+remotemanager             = { path = "../remotemanager", editable = true }
+# The tools themselves, as a package rather than a path. The pack could load
+# them by `file:`, but the BACKEND has to import them too — it is what writes
+# machines.yaml when a container is mounted — and a backend reaching into a
+# sibling checkout by relative path is a different kind of coupling.
+tools-for-agent-hpc       = { path = "../remotemanager/tools_for_agent", editable = true }
 triplet-extractor-slapsci = { path = "../Triplet_extractor_slapsci", editable = true }
 nary-extractor-slapsci    = { path = "../Nary_extractor_slapsci", editable = true }
 

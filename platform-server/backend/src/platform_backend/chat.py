@@ -43,6 +43,53 @@ def _history_for(key: str, cfg: ServerConfig) -> ConversationHistory:
         return history
 
 
+def _llm_calls(
+    *,
+    cfg: ServerConfig,
+    user_message: str,
+    assistant_reply: str,
+    usage: list[dict] | None,
+) -> list[LLMCall]:
+    """One entry per call actually made to a model, tokens attached.
+
+    A turn that uses tools is several round trips, possibly on several models
+    once a delegation is involved, and each is billed and emits on its own. One
+    summed entry would make any cost or footprint computed later depend on a
+    model attribution that had already been thrown away.
+
+    Both hashes belong to the turn: every call descends from the same question,
+    so they share its ``prompt_hash``, and only the last one produced the answer.
+
+    Without usage — a provider that reports none, a turn cut short — this falls
+    back to the single entry with no token counts, which is what was written
+    before and is honest: nothing was measured.
+    """
+    prompt_hash = _sha256(user_message)
+    if not usage:
+        return [
+            LLMCall(
+                provider="slapsci-server",
+                model=cfg.slapsci_server.model,
+                prompt_hash=prompt_hash,
+                response_hash=_sha256(assistant_reply),
+            )
+        ]
+    last = len(usage) - 1
+    return [
+        LLMCall(
+            # What the trace reported, and the deployment's own answer only if
+            # it reported nothing: the model that ran is the one that counts.
+            provider=str(call.get("provider") or "slapsci-server"),
+            model=str(call.get("model") or cfg.slapsci_server.model),
+            prompt_hash=prompt_hash,
+            response_hash=_sha256(assistant_reply) if i == last else None,
+            input_tokens=call.get("input_tokens"),
+            output_tokens=call.get("output_tokens"),
+        )
+        for i, call in enumerate(usage)
+    ]
+
+
 def _write_provenance(
     *,
     settings: Settings,
@@ -52,23 +99,18 @@ def _write_provenance(
     user_message: str,
     assistant_reply: str,
     tool_calls: list[ToolCall] | None = None,
-    input_tokens: int | None = None,
-    output_tokens: int | None = None,
+    usage: list[dict] | None = None,
 ) -> ProvenanceRecord:
     record = ProvenanceRecord(
         user_id=user_id,
         session_id=session_id,
         intent=user_message,
-        llm_calls=[
-            LLMCall(
-                provider="slapsci-server",
-                model=cfg.slapsci_server.model,
-                prompt_hash=_sha256(user_message),
-                response_hash=_sha256(assistant_reply),
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
-            )
-        ],
+        llm_calls=_llm_calls(
+            cfg=cfg,
+            user_message=user_message,
+            assistant_reply=assistant_reply,
+            usage=usage,
+        ),
         tool_calls=tool_calls or [],
     )
     dump_yaml(record, settings.provenance_root / user_id / f"{record.run_id}.yaml")
@@ -106,7 +148,9 @@ async def send_message(
     reply = resp.choices[0].message.content or ""
     history.add_message("assistant", reply)
 
-    usage = getattr(resp, "usage", None)
+    # One call, no tools: the OpenAI names rather than agent-slapsci's, because
+    # this path never goes through a controller.
+    reported = getattr(resp, "usage", None)
     _write_provenance(
         settings=settings,
         cfg=cfg,
@@ -114,8 +158,15 @@ async def send_message(
         session_id=session_id,
         user_message=request.message,
         assistant_reply=reply,
-        input_tokens=getattr(usage, "prompt_tokens", None) if usage else None,
-        output_tokens=getattr(usage, "completion_tokens", None) if usage else None,
+        usage=[
+            {
+                "model": cfg.slapsci_server.model,
+                "input_tokens": getattr(reported, "prompt_tokens", None),
+                "output_tokens": getattr(reported, "completion_tokens", None),
+            }
+        ]
+        if reported
+        else None,
     )
 
     return ChatResponse(session_id=session_id, reply=reply)
@@ -133,6 +184,39 @@ class ChooseRequest(BaseModel):
     request_id: str
     values: list[str] = []
     cancelled: bool = False
+
+
+class CancelRequest(BaseModel):
+    session_id: str | None = None
+
+
+@router.post("/cancel")
+async def cancel(
+    request: CancelRequest,
+    user: AuthenticatedUser = Depends(require_user),
+) -> dict:
+    """Interrupt the running turn — what the Stop button calls.
+
+    A route rather than "the client just closes the stream": aborting the fetch
+    only drops the SSE reader. The turn is an `asyncio.Task` living on the
+    controller, not on this request, so it would go on paying for tokens and
+    running tools with nobody watching. Which means the client must call this
+    *first* and abort afterwards — cancelling ends the stream on its own, by
+    publishing TURN_ENDED.
+
+    `cancel()` also releases a pending approval or choice, which is why it is
+    still the right call when no turn is running: a menu the agent opened is
+    suspended on a future nothing else would ever resolve.
+    """
+    session_id = request.session_id or f"sess-{user.user_id}-0001"
+    controller = agent_session.existing(f"{user.user_id}:{session_id}")
+    if controller is None:
+        # Not an error the user should see. The Stop button is drawn from the
+        # client's own idea of "busy", and a turn that ended between the click
+        # and this request is a race, not a failure.
+        return {"ok": False, "reason": "no such session"}
+
+    return {"ok": bool(await controller.cancel())}
 
 
 @router.post("/approve")
@@ -238,7 +322,7 @@ async def send_message_stream(
     )
     controller = await agent_session.controller_for(key, generated)
 
-    def _on_finished(reply: str, calls: list[dict]) -> str:
+    def _on_finished(reply: str, calls: list[dict], usage: list[dict]) -> str:
         record = _write_provenance(
             settings=settings,
             cfg=cfg,
@@ -246,6 +330,7 @@ async def send_message_stream(
             session_id=session_id,
             user_message=request.message,
             assistant_reply=reply,
+            usage=usage,
             tool_calls=[
                 ToolCall(
                     name=c.get("name", ""),

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import subprocess
 from pathlib import Path
 
@@ -38,16 +39,36 @@ class _FakeCompleted:
         self.stderr = stderr
 
 
-def _fake_pull_factory(payload: bytes):
-    """Return a subprocess.run stub that writes `payload` to the pull target."""
+def _fake_pull_factory(payload: bytes, log: list | None = None):
+    """A subprocess.run stub covering every apptainer call a start makes.
+
+    `log`, when given, collects each argv — which is how the instance tests
+    assert on a command that produces no observable output of its own.
+    """
 
     def fake_run(argv, *args, **kwargs):
+        if log is not None:
+            log.append(list(argv))
         if argv[:2] == ["apptainer", "pull"]:
             target = Path(argv[-2])
             target.write_bytes(payload)
             return _FakeCompleted(0)
         if argv[:2] == ["apptainer", "exec"]:
             return _FakeCompleted(0, stdout="hello\n", stderr="")
+        if argv[:3] == ["apptainer", "instance", "list"]:
+            # Everything this stub ever started is reported as running: the
+            # tests that care about the opposite say so themselves.
+            started = [
+                a[-1] for a in (log or [])
+                if a[:3] == ["apptainer", "instance", "start"]
+            ]
+            payload_json = {"instances": [{"instance": n} for n in started]}
+            return _FakeCompleted(0, stdout=json.dumps(payload_json))
+        if argv[:3] in (
+            ["apptainer", "instance", "start"],
+            ["apptainer", "instance", "stop"],
+        ):
+            return _FakeCompleted(0)
         raise AssertionError(f"unexpected argv {argv!r}")
 
     return fake_run
@@ -197,12 +218,16 @@ def test_run_job_apptainer_argv_and_shape(
         "image": spec.image,
     }
     argv = captured["argv"]
+    workspace = settings.workspace_root / "alice"
     assert argv[:2] == ["apptainer", "exec"]
     assert "--cleanenv" in argv
     assert "--bind" in argv
+    # Identity bind: one path, the same on the host and inside the container.
+    # remotemanager's transfers depend on it — they mkdir through the container
+    # and then rsync to the same string on the host.
     bind_arg = argv[argv.index("--bind") + 1]
-    assert bind_arg == f"{settings.workspace_root / 'alice'}:/workspace"
-    assert "--pwd" in argv and argv[argv.index("--pwd") + 1] == "/workspace"
+    assert bind_arg == f"{workspace}:{workspace}"
+    assert "--pwd" in argv and argv[argv.index("--pwd") + 1] == str(workspace)
     assert str(sif) in argv
     # User command comes after the .sif path.
     assert argv[-3:] == ["pw.x", "-in", "water.in"]
@@ -268,21 +293,21 @@ def _stub_docker_client(monkeypatch) -> None:
 
 
 def _force_sync_pull(monkeypatch) -> None:
-    """Run _launch_pull_thread synchronously so tests can assert on the final state."""
+    """Run the start work synchronously so tests can assert on the final state.
+
+    It calls the REAL `_pull_and_start`; only the thread goes away. The earlier
+    version reimplemented the body, which is why it kept passing after the real
+    one gained the instance start and the reimplementation did not.
+    """
     from docker_ctrl import sidecars as sidecars_mod
 
-    def sync_pull(self, handle, spec, user_id):
-        from docker_ctrl.apptainer import ensure_image
-        try:
-            pulled = ensure_image(spec, user_id, self._settings)
-        except Exception:
-            handle.status = "failed"
-            return
-        handle.sif_path = str(pulled.path)
-        handle.sif_sha256 = pulled.sha256
-        handle.status = "running"
-
-    monkeypatch.setattr(sidecars_mod.SidecarManager, "_launch_pull_thread", sync_pull)
+    monkeypatch.setattr(
+        sidecars_mod.SidecarManager,
+        "_launch_pull_thread",
+        lambda self, handle, spec, user_id: self._pull_and_start(
+            handle, spec, user_id
+        ),
+    )
 
 
 def test_sidecar_manager_start_apptainer_registers_handle(
@@ -375,7 +400,86 @@ def test_sidecar_manager_start_apptainer_rejects_double_start(
     assert exc.value.status_code == 409
 
 
-def test_sidecar_manager_stop_apptainer_drops_handle(
+def test_sidecar_manager_stop_apptainer_stops_the_instance(
+    tmp_path: Path, monkeypatch
+) -> None:
+    settings = _apptainer_catalog_settings(tmp_path)
+    _stub_docker_client(monkeypatch)
+    _force_sync_pull(monkeypatch)
+    calls: list = []
+    monkeypatch.setattr(subprocess, "run", _fake_pull_factory(b"SIF", calls))
+
+    from docker_ctrl import sidecars as sidecars_mod
+
+    mgr = sidecars_mod.SidecarManager(settings)
+    handle = mgr.start("alice", "sess1", "qe")
+    calls.clear()
+
+    mgr.stop("alice", "sess1", "qe")  # must NOT call docker (stub would raise)
+
+    # There is something to stop now, and stopping it takes the jobs inside with
+    # it. A sidecar left running after "stop" would keep a whole container alive
+    # invisibly, which is the failure the previous version had.
+    assert ["apptainer", "instance", "stop", handle.instance] in calls
+    assert mgr.list("alice", "sess1") == []
+
+
+def test_start_launches_an_instance_with_the_identity_bind(
+    tmp_path: Path, monkeypatch
+) -> None:
+    settings = _apptainer_catalog_settings(tmp_path)
+    _stub_docker_client(monkeypatch)
+    _force_sync_pull(monkeypatch)
+    calls: list = []
+    monkeypatch.setattr(subprocess, "run", _fake_pull_factory(b"SIF", calls))
+
+    from docker_ctrl import sidecars as sidecars_mod
+
+    handle = sidecars_mod.SidecarManager(settings).start("alice", "sess1", "qe")
+
+    start = next(a for a in calls if a[:3] == ["apptainer", "instance", "start"])
+    workspace = settings.workspace_root / "alice"
+    assert start[start.index("--bind") + 1] == f"{workspace}:{workspace}"
+    assert start[-1] == handle.instance
+    assert start[-2] == handle.sif_path
+    assert handle.status == "running"
+    # `instance start` rejects --pwd with "unknown flag", where `exec` requires
+    # it. Measured against apptainer 1.5.2, and the reason bind_args and
+    # pwd_args are two helpers instead of the one convenient helper.
+    assert "--pwd" not in start
+
+
+def test_start_marks_failed_when_the_instance_will_not_start(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A pulled image is not yet a sidecar.
+
+    Before the instance existed, a handle went to "running" as soon as the bytes
+    were on disk — and a job submitted into it died with the exec that started
+    it, with nothing anywhere saying why.
+    """
+    settings = _apptainer_catalog_settings(tmp_path)
+    _stub_docker_client(monkeypatch)
+    _force_sync_pull(monkeypatch)
+
+    pull = _fake_pull_factory(b"SIF")
+
+    def fake_run(argv, *a, **kw):
+        if argv[:3] == ["apptainer", "instance", "start"]:
+            return _FakeCompleted(1, stderr="overlay not supported")
+        return pull(argv, *a, **kw)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    from docker_ctrl import sidecars as sidecars_mod
+
+    handle = sidecars_mod.SidecarManager(settings).start("alice", "sess1", "qe")
+
+    assert handle.status == "failed"
+    assert handle.sif_sha256 is not None   # the pull itself did succeed
+
+
+def test_list_marks_failed_when_the_instance_is_gone(
     tmp_path: Path, monkeypatch
 ) -> None:
     settings = _apptainer_catalog_settings(tmp_path)
@@ -387,8 +491,47 @@ def test_sidecar_manager_stop_apptainer_drops_handle(
 
     mgr = sidecars_mod.SidecarManager(settings)
     mgr.start("alice", "sess1", "qe")
-    mgr.stop("alice", "sess1", "qe")  # must NOT call docker (stub would raise)
-    assert mgr.list("alice", "sess1") == []
+
+    # The host rebooted, or somebody ran `apptainer instance stop` by hand.
+    monkeypatch.setattr(
+        "docker_ctrl.apptainer.running_instances", lambda: set()
+    )
+    assert mgr.list("alice", "sess1")[0].status == "failed"
+
+
+def test_list_leaves_the_handle_alone_when_it_cannot_ask(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """`None` is "I could not look", not "nothing is running".
+
+    Reading the two the same way would mark every apptainer sidecar failed the
+    moment `apptainer instance list` hiccups — on an endpoint the frontend polls
+    every two seconds.
+    """
+    settings = _apptainer_catalog_settings(tmp_path)
+    _stub_docker_client(monkeypatch)
+    _force_sync_pull(monkeypatch)
+    monkeypatch.setattr(subprocess, "run", _fake_pull_factory(b"SIF"))
+
+    from docker_ctrl import sidecars as sidecars_mod
+
+    mgr = sidecars_mod.SidecarManager(settings)
+    mgr.start("alice", "sess1", "qe")
+
+    monkeypatch.setattr("docker_ctrl.apptainer.running_instances", lambda: None)
+    assert mgr.list("alice", "sess1")[0].status == "running"
+
+
+def test_instance_name_survives_an_email_as_a_user_id(tmp_path: Path) -> None:
+    """Apptainer rejects most punctuation, and a user id is often an address.
+
+    Unsanitised, the instance could not be started — and, worse, could not be
+    stopped, since `stop` addresses it by the same name.
+    """
+    name = apptainer.instance_name("yopla@cea.fr", "sess-1", "pack-quantum_espresso")
+
+    assert name == "bigdft-yopla-cea.fr-sess-1-pack-quantum_espresso"
+    assert all(c.isalnum() or c in "-_." for c in name)
 
 
 def test_sidecar_manager_pty_argv_apptainer(
@@ -409,9 +552,15 @@ def test_sidecar_manager_pty_argv_apptainer(
     assert runtime == "apptainer"
     assert argv[:2] == ["apptainer", "exec"]
     assert "--cleanenv" in argv
-    bind_idx = argv.index("--bind")
-    assert argv[bind_idx + 1] == f"{settings.workspace_root / 'alice'}:/workspace"
-    assert handle.sif_path in argv
+    # The terminal JOINS the running instance rather than starting a private
+    # copy of the image: that is what lets a shell see the processes a submitted
+    # job left behind.
+    assert f"instance://{handle.instance}" in argv
+    assert handle.sif_path not in argv
+    # No --bind: the instance already carries its mounts. --pwd stays, because
+    # an exec inherits the caller's directory, not the instance's.
+    assert "--bind" not in argv
+    assert argv[argv.index("--pwd") + 1] == str(settings.workspace_root / "alice")
     # Shell probe at the tail so bash is preferred but sh is the fallback.
     assert argv[-3] == "sh" and argv[-2] == "-c"
     assert "bash" in argv[-1] and "sh" in argv[-1]

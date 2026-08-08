@@ -462,9 +462,29 @@ consumers.
 
 | | who owns the knowledge |
 |---|---|
-| locally, through an Apptainer image | **`packs/local_execution` — missing, §9** |
-| on a national centre | `packs/hpc_infrastructure` |
+| locally, through an Apptainer image | `packs/remote_execution` |
+| on a national centre | `packs/hpc_infrastructure` knows the machines, `packs/remote_execution` drives them |
 | what to compute, with which parameters | the code's own pack |
+
+The first row was owed as `packs/local_execution`, one pack per place. It came
+back as **one pack for both**, and the reason is `remotemanager`: a job submitted
+with `sbatch` and a command started in the background of a container are the same
+object once each gets its own run directory with `stdout.log` and `exit_code` in
+it. `hpc_remote` builds that directory itself instead of letting the scheduler
+choose `slurm-%j.out`, so `status`/`output`/`fetch`/`cancel` are one
+implementation, not two. Splitting the pack would have split nothing real —
+only the *knowledge* differs by place, and that already had two homes.
+
+What stayed separate is the **choice** of place. The user makes it, through a
+control the agents cannot reach; `packs/remote_execution` reads it and never
+writes it. The mechanism is one field — `default:` in `machines.yaml` — and the
+tools that would let an agent declare a machine or change that default are the
+ones deliberately not wired (see the pack's README). A control an agent can
+overrule is decoration, which is the same lesson as `memory_agent/capabilities.py`
+gating at route registration rather than hiding a button.
+
+`jobs.json` records the machine **at submit time**, so flipping the control while
+a job runs does not strand it: it is still polled where it was started.
 
 ### Facts measured on the QE image, and why they are in the repository
 
@@ -527,6 +547,10 @@ before the frontend answers it would hang every write.
 | head agent on agent-slapsci | pool of one, composed from its pack; ~800 lines of hand-rolled tool loop deleted |
 | `use_pack` / `attach_agent` | a pack connects mid-conversation, one door, namespaced internals |
 | two packs | `quantum_espresso` (198 n-ary triplets from `INPUT_PW.html`), `hpc_infrastructure` (895 triplets, 767 embeddings, inherited) |
+| `remote_execution` | the four verbs on `remotemanager`, 8 of 18 tools wired; the seven that would let an agent pick its own machine deliberately left out |
+| an apptainer sidecar is a running **instance** | `apptainer instance start`, joined by `instance://` for terminals and stopped on `stop`. Measured end to end against apptainer 1.5.2: a job submitted through `hpc_submit` reports `RUNNING` after the call that started it returned, then `DONE` — which the one-shot `exec` could not do |
+| the **identity bind** | `--bind <dir>:<dir>`, so the workspace is one path on both sides. Verified: the host reads what the container wrote, at the same path, and `hpc_fetch` retrieves it |
+| mounting a container declares a **run target** | start a sidecar → it becomes a machine and the default; stop it → the machine goes with it. Verified end to end: `hpc_check_machine` goes from "no default set" to a reachable container and back |
 | the learning pipeline | deterministic, per-page, with chunking and pack-supplied fetchers |
 | the maintainer UI | always-on-memory's own — 25 routes, graph, dead letters, pending merges |
 | the transcript renderer | agent-slapsci's, ported verbatim: 1 270 lines shared with the desktop GUI |
@@ -535,16 +559,45 @@ before the frontend answers it would hang every write.
 | the packs page | tabs rendered from the backend's descriptors, never written in the TSX; the head pack is filtered out |
 | the container, deduplicated | one declaration in the pack, spec carried to the runner, measured digest verified against the pulled `.sif` |
 | the attach-time invariant | `use_pack` refuses a pack declaring `web`/`external`/`shell`/`shell_background`, with a written `surface: privileged` exception |
-| tests | 404 in agent-slapsci, **124** here, frontend typecheck clean |
+| **Stop** | `POST /chat/cancel` → `controller.cancel()`, the button taking Send's place while a turn runs. It is the server call that stops the turn — aborting the stream only stops watching it. An interrupted turn is closed in the model's history, so the roles keep alternating and the agent knows tools already ran |
+| **the token counter** | `EventType.USAGE` per model round trip, input and output kept apart, attributed to the model that produced it; session totals ride on the event, and every call lands in provenance as its own `LLMCall` — the granularity an energy figure needs. Absent, not zero, when a provider reports nothing |
+| tests | 411 in agent-slapsci, **227** here, frontend typecheck clean |
 
 ### Designed, owed
 
 - **`derived`/`asserted`, `authorityRank`, `supersedes`** — §5. The largest gap.
 - **the contract** — §6. Nothing implemented.
-- **`packs/local_execution`** and with it `ontologies/container.ttl`, which
-  `observations.ttl` already writes against under `cnt:` with no schema defining
-  it. Same piece of work. It also gives the `diamond-catalogue` source a home:
+- **`ontologies/container.ttl`**, which `observations.ttl` already writes against
+  under `cnt:` with no schema defining it. It was owed together with
+  `packs/local_execution`; that pack landed as `packs/remote_execution` and the
+  schema did not follow, because the pack reads DIAMOND's graph rather than
+  filling one of its own. It still gives the `diamond-catalogue` source a home:
   registry paths belong there, not in a calculation ontology.
+- **the local/HPC control itself** — §7. Half of it landed: mounting a container
+  declares it as a machine and makes it the default, stopping it withdraws it
+  (`platform_backend.execution`, called from start/stop of a sidecar). What is
+  missing is the *choice* — an HPC profile nobody writes, and a control to pick
+  between targets. Until then the rule is "the last container mounted", which is
+  what the gesture already means.
+- **`refusal()` blind to native modules.** `packs/remote_execution` declares
+  `surface: privileged` in writing and would attach identically without it:
+  `Pack.refusal()` reads the **builtin** groups, and `hpc_run`/`hpc_submit`
+  arrive through `native:`. Until the check looks at sensitive native modules,
+  "a conversation cannot reach the scraper" is structural for builtins and
+  declarative for natives — which is precisely the difference that made
+  capabilities worth doing at route registration.
+- **`hpc_remote`'s state is per deployment, not per user.** `HPC_REMOTE_HOME` is
+  read at call time while a `native:` block's `env:` is written at load time, so
+  setting it would give every user one `machines.yaml` and one `jobs.json` — the
+  `MEMORY_*` trap, one repo over. The fix is `_state_dir()` falling back to
+  `<_root>/.hpc_remote/`, `_root` being already bound per agent by the loader;
+  it needs `_root` added to the five tools that do not take it yet.
+- **the BYOC split, for the HPC side.** The head agent runs server-side, so an
+  `ssh` from these tools would want the user's key on the server — against §7.
+  Local mode works today only because docker-ctrl sits on the same host. The
+  honest home for `hpc_remote` is docker-ctrl, which already has both the user's
+  `~/.ssh` and their containers; the four verbs are the seam that lets it move
+  without anything above it changing.
 - **`purge_source` for differential re-learning** — present, not yet used.
 - **approvals on** — §8.
 - **one memory wrapper, not two.** Patched in both directions; the next feature

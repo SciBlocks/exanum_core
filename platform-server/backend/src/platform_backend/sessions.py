@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from pack_kit import containers, registry, scaffold
+from platform_backend import execution
 from platform_backend.auth import AuthenticatedUser, require_user
 from platform_backend.config import Settings, get_settings
 
@@ -175,12 +176,31 @@ async def delete_session(
     settings: Settings = Depends(get_settings),
 ) -> dict:
     async with httpx.AsyncClient(timeout=30.0) as client:
+        # Read the sidecars BEFORE tearing the session down: deleting it stops
+        # every container at once, and afterwards there is nothing left to say
+        # which machines this session had declared. The listing is best-effort —
+        # a session that cannot be enumerated must still be deletable.
+        names: list[str] = []
+        try:
+            listing = await client.get(
+                f"{settings.agent_runner_url}/sessions/{session_id}/sidecars",
+                params={"user_id": user.user_id},
+            )
+            if listing.status_code < 400:
+                names = [e.get("sidecar_name", "") for e in listing.json()]
+        except httpx.HTTPError as exc:
+            log.warning("could not list sidecars before deleting %s: %s", session_id, exc)
+
         r = await client.delete(
             f"{settings.agent_runner_url}/sessions/{session_id}",
             params={"user_id": user.user_id},
         )
         if r.status_code >= 400:
             raise HTTPException(r.status_code, r.text)
+
+    for name in names:
+        if name:
+            execution.unregister(name)
     return {"status": "stopped"}
 
 
@@ -263,6 +283,19 @@ async def start_sidecar(
         if r.status_code >= 400:
             raise HTTPException(r.status_code, r.text)
         entry = r.json()
+
+    # Mounting a container is what makes it a place a calculation can run. Done
+    # here rather than on the listing poll, because it is the gesture that
+    # carries the intent — the user pressed "start" on this pack's page — and
+    # because a target that only appears once something happened to poll is a
+    # target the next turn may or may not find.
+    #
+    # An apptainer sidecar is still pulling at this point and has no live
+    # instance yet; it is registered all the same. The instance NAME is already
+    # fixed, so the declaration is correct, and a command sent too early fails
+    # saying the instance is not there — which is the truth, and better than a
+    # target that silently does not exist.
+    execution.register(entry, settings.workspace_root / user.user_id)
     return _sidecar_info(settings, session_id, entry)
 
 
@@ -280,6 +313,10 @@ async def stop_sidecar(
         )
         if r.status_code >= 400:
             raise HTTPException(r.status_code, r.text)
+    # After the stop succeeded, not before: a machine that outlives its container
+    # is the one failure mode worth avoiding here — the agent would submit into
+    # nothing and read the silence as a job that produced no output.
+    execution.unregister(name)
     return {"status": "stopped"}
 
 

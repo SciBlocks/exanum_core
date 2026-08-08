@@ -98,6 +98,12 @@ class SidecarHandle:
     # Apptainer-only: resolved local .sif path, used to build the pty argv.
     # Not exposed to the frontend response.
     sif_path: str | None = None
+    # Apptainer-only: the running instance this handle stands for. Kept beside
+    # `container_name` rather than reusing it, because the two obey different
+    # naming rules — Apptainer rejects punctuation Docker accepts — and one
+    # string quietly serving both is how a user id with an "@" in it becomes an
+    # instance that cannot be stopped.
+    instance: str | None = None
     # Apptainer-only: the digest of the bytes that were actually received,
     # measured at pull. Exposed, unlike sif_path: it is what lets the caller
     # write a real identity into a pack built around this image, and what tells
@@ -171,11 +177,28 @@ class SidecarManager:
     def list(self, user_id: str, session_id: str) -> list[SidecarHandle]:
         # Refresh status from Docker for active handles.
         handles = self._registry.list(user_id, session_id)
+        # Asked once for the whole listing rather than per handle: it is a
+        # subprocess, and this endpoint is polled every two seconds while a pull
+        # is in flight. None means the question could not be asked, which is not
+        # the same answer as "nothing is running" — see `running_instances`.
+        live: set[str] | None = None
+        if any(h.runtime == "apptainer" for h in handles):
+            from docker_ctrl.apptainer import running_instances
+
+            live = running_instances()
+
         refreshed: list[SidecarHandle] = []
         for h in handles:
             if h.runtime == "apptainer":
-                # No long-lived process to inspect — handle is "running" until
-                # the user stops it or the session ends.
+                # A handle still pulling has no instance yet, and must not be
+                # judged against a list it cannot be in.
+                if h.status == "running" and live is not None and h.instance:
+                    if h.instance not in live:
+                        # The instance died under us — the host rebooted, or
+                        # somebody ran `apptainer instance stop`. Say so rather
+                        # than keep reporting "running": a terminal opened on it
+                        # would fail with a message about nothing in particular.
+                        h.status = "failed"
                 refreshed.append(h)
                 continue
             try:
@@ -485,11 +508,15 @@ class SidecarManager:
 
     def stop(self, user_id: str, session_id: str, name: str) -> None:
         handle = self._registry.get(user_id, session_id, name)
-        # Apptainer handles have no long-lived Docker container: just drop
-        # the registry entry. Any in-flight `apptainer exec` PTY has its own
-        # process tree and keeps running until the user closes the terminal —
-        # that's OK, it's effectively a standalone invocation.
+        # An apptainer sidecar is now a running instance, so there is something
+        # to stop — and stopping it takes everything inside with it, submitted
+        # jobs included. That is the correct reading of "stop this container",
+        # and it is why the frontend asks before doing it.
         if handle is not None and handle.runtime == "apptainer":
+            if handle.instance:
+                from docker_ctrl.apptainer import stop_instance
+
+                stop_instance(handle.instance)
             self._registry.remove(user_id, session_id, name)
             return
         container_name = handle.container_name if handle else _sidecar_container_name(
@@ -518,17 +545,22 @@ class SidecarManager:
                 409, f"sidecar '{spec.name}' already {existing.status}"
             )
 
-        # Register the handle as "pulling" immediately, then do the pull in a
-        # background thread so the POST returns in ms. First pulls of a large
-        # .sif can take minutes (hundreds of MB over ORAS) — keeping that off
-        # the request path avoids timeouts in the platform-server proxy and
-        # gives the frontend a meaningful intermediate state to display.
+        # Register the handle as "pulling" immediately, then do the pull AND the
+        # instance start in a background thread so the POST returns in ms. First
+        # pulls of a large .sif can take minutes (hundreds of MB over ORAS) —
+        # keeping that off the request path avoids timeouts in the
+        # platform-server proxy and gives the frontend a meaningful intermediate
+        # state to display. The instance start joins the same thread because the
+        # frontend already polls for the pull, and "pulling" -> "running" keeps
+        # meaning "ready to be used" with nothing new to teach it.
         if spec.capabilities.web is not None or spec.capabilities.native is not None:
             raise HTTPException(
                 400,
                 f"sidecar '{spec.name}': web/native capabilities are not yet "
                 "supported with runtime=apptainer (terminal only for now)",
             )
+
+        from docker_ctrl.apptainer import instance_name
 
         handle = SidecarHandle(
             user_id=user_id,
@@ -540,6 +572,7 @@ class SidecarManager:
             capabilities=spec.capabilities.as_list(),
             runtime="apptainer",
             sif_path=None,
+            instance=instance_name(user_id, session_id, spec.name),
         )
         self._registry.add(handle)
         self._launch_pull_thread(handle, spec, user_id)
@@ -548,33 +581,63 @@ class SidecarManager:
     def _launch_pull_thread(
         self, handle: SidecarHandle, spec: SidecarSpec, user_id: str
     ) -> None:
-        """Pull the .sif asynchronously and flip the handle to 'running'.
+        """Run :meth:`_pull_and_start` off the request path.
 
-        Factored out as a method so tests can monkeypatch it with a
-        synchronous variant (otherwise assertions on `handle.status` race
-        with the thread).
+        Split from the work it runs so a test can call that work synchronously
+        — assertions on `handle.status` otherwise race the thread. The split is
+        the whole point: the previous version inlined the body here, so the test
+        helper had to reimplement it, and the reimplementation went on passing
+        after the real one grew a step it did not have.
         """
-        def worker() -> None:
-            try:
-                from docker_ctrl.apptainer import ensure_image
-                pulled = ensure_image(spec, user_id, self._settings)
-            except Exception as exc:  # noqa: BLE001 - we want to log every failure
-                log.error(
-                    "apptainer pull failed for %s/%s: %s",
-                    user_id, spec.name, exc,
-                )
-                handle.status = "failed"
-                return
-            handle.sif_path = str(pulled.path)
-            # Carried back so the caller can write a MEASURED digest into the
-            # pack it is building around this image. A pack whose digest was
-            # never measured has a tag for an identity, and a tag is mutable.
-            handle.sif_sha256 = pulled.sha256
-            handle.status = "running"
-
         threading.Thread(
-            target=worker, daemon=True, name=f"apptainer-pull-{spec.name}"
+            target=self._pull_and_start,
+            args=(handle, spec, user_id),
+            daemon=True,
+            name=f"apptainer-start-{spec.name}",
         ).start()
+
+    def _pull_and_start(
+        self, handle: SidecarHandle, spec: SidecarSpec, user_id: str
+    ) -> None:
+        """Pull the .sif, start the instance, and flip the handle to 'running'.
+
+        Every failure lands on `status = "failed"` and a log line: this runs with
+        nobody to raise to, and a handle stuck on "pulling" forever is the one
+        outcome the frontend cannot explain to anyone.
+        """
+        from docker_ctrl.apptainer import ensure_image, start_instance, workspace_dir
+
+        try:
+            pulled = ensure_image(spec, user_id, self._settings)
+        except Exception as exc:  # noqa: BLE001 - we want to log every failure
+            log.error(
+                "apptainer pull failed for %s/%s: %s", user_id, spec.name, exc
+            )
+            handle.status = "failed"
+            return
+        handle.sif_path = str(pulled.path)
+        # Carried back so the caller can write a MEASURED digest into the pack it
+        # is building around this image. A pack whose digest was never measured
+        # has a tag for an identity, and a tag is mutable.
+        handle.sif_sha256 = pulled.sha256
+
+        # The .sif on disk is not yet a sidecar. Only once the instance runs can
+        # a job be started inside it and outlive the call that started it —
+        # which is the whole reason this step exists.
+        try:
+            start_instance(
+                pulled.path,
+                handle.instance or "",
+                workspace_dir(user_id, self._settings),
+            )
+        except Exception as exc:  # noqa: BLE001 - same reason as above
+            log.error(
+                "apptainer instance start failed for %s/%s: %s",
+                user_id, spec.name, exc,
+            )
+            handle.status = "failed"
+            return
+        handle.status = "running"
 
     # ---- pty argv resolution -------------------------------------------
 
@@ -613,15 +676,25 @@ class SidecarManager:
                     500,
                     f"sidecar '{name}' pull failed — stop and relaunch to retry",
                 )
-            if handle.sif_path is None:  # defensive
-                raise HTTPException(500, "apptainer handle missing sif_path")
-            workspace_dir = self._settings.workspace_root / user_id
+            if not handle.instance:  # defensive
+                raise HTTPException(500, "apptainer handle missing an instance")
+            # `instance://`, not the .sif: the terminal joins the sidecar that
+            # is already running instead of starting a private copy of the
+            # image. It is what makes a shell see the processes a submitted job
+            # left behind — two `apptainer exec <sif>` invocations share a
+            # filesystem and nothing else.
+            #
+            # No --bind: the instance carries the mounts it was started with,
+            # and repeating them here would be a second place to keep right.
+            # --pwd is not in that category — an exec inherits the caller's
+            # directory, never the instance's. See `apptainer.pwd_args`.
+            from docker_ctrl.apptainer import pwd_args, workspace_dir
+
             argv = [
                 "apptainer", "exec",
                 "--cleanenv",
-                "--bind", f"{workspace_dir}:/workspace",
-                "--pwd", "/workspace",
-                handle.sif_path,
+                *pwd_args(workspace_dir(user_id, self._settings)),
+                f"instance://{handle.instance}",
                 "sh", "-c", shell_probe,
             ]
             return "apptainer", argv

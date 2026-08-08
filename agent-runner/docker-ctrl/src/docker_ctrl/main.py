@@ -60,6 +60,15 @@ class SidecarResponse(BaseModel):
     # on the received bytes. The caller writes it into the pack it builds around
     # this image — a pack whose identity is a mutable tag has no identity.
     sif_sha256: str | None = None
+    # Apptainer-only: the running instance. Carried because the caller has to
+    # ADDRESS this container — `apptainer exec instance://<this>` — to run
+    # anything in it, and the naming rule (sanitised, user id included because
+    # the namespace is flat per uid) belongs here, next to the code that starts
+    # and stops it. Recomputing it on the far side would be a second copy of a
+    # rule that must not drift; it is available from the moment the handle
+    # exists, before the pull finishes, so a caller can register the target
+    # immediately and let the first command fail honestly if it is not up yet.
+    instance: str | None = None
 
 
 class SidecarCatalogEntry(BaseModel):
@@ -112,7 +121,7 @@ def _to_response(h: SidecarHandle) -> SidecarResponse:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="bigdft agent-runner / docker-ctrl", version="0.2.0")
+    app = FastAPI(title="exanum agent-runner / docker-ctrl", version="0.2.0")
 
     def _session_manager(
         settings: RunnerSettings = Depends(get_runner_settings),

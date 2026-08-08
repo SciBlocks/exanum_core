@@ -171,11 +171,129 @@ assistant appeared to forget mid-conversation. `make_delegate_tool(caller=…)`
 now writes it into the caller's history, whole by default
 (`pool.delegation_memory_chars` bounds it if ever needed).
 
+**Never bind a directory under a different name.** docker-ctrl mounts the
+workspace at its own path (`--bind <dir>:<dir>`), not at `/workspace`. A
+renaming bind gives one directory two names, and anything crossing the container
+boundary then has to know which one it holds: remotemanager `mkdir -p`s through
+the container and then rsyncs to **the same string** on the host, because rsync
+cannot address a container. Under the old bind the second half wrote to a host
+`/workspace` that does not exist.
+
+**`apptainer instance start` rejects `--pwd`; `exec` requires it.** Hence
+`bind_args` and `pwd_args` as two helpers in `docker_ctrl/apptainer.py` rather
+than the one convenient helper — which fails at the only step with no fallback,
+with `unknown flag: --pwd`. And an `exec` inherits the *caller's* directory, not
+the instance's, so dropping `--pwd` there opens terminals in whatever directory
+the server was started from.
+
+**A sidecar must be an instance, not a series of `exec`s.** A detached process
+started inside a one-shot `apptainer exec` dies with that exec, so "submit and
+poll" had nothing left to poll. `_pull_and_start` starts the instance in the
+same background thread as the pull, and its failure marks the handle `failed` —
+a pulled `.sif` is not yet a sidecar. Corollary for tests: monkeypatch
+`_launch_pull_thread` to call the real `_pull_and_start`, never to reimplement
+it; the previous helper duplicated the body and went on passing after the real
+one grew this step.
+
+**The attach-time refusal reads builtin groups, not native modules.**
+`Pack.refusal()` builds `declared_forbidden` from `tools.builtin`, so a pack that
+leaves the sandbox through a `native:` entry passes unseen —
+`packs/remote_execution` runs remote shell through `hpc_run`/`hpc_submit` and
+would attach with or without the `surface: privileged` it declares. Write the
+declaration anyway, and do not mistake it for a gate.
+
+**A tool schema is built from the signature, so `from __future__ import
+annotations` used to make every parameter a string.** Under PEP 563 the
+annotation is the *text* `"int"`, and `create_tool_from_function` compared it to
+`int`, missed, and fell through to its `{"type": "string"}` default — for every
+parameter of every tool in every module using that import, which is most of
+them. The model then sent `"40"` for a timeout and the failure surfaced far
+away: `'<=' not supported between instances of 'str' and 'int'`, raised inside
+remotemanager. Fixed in slapsci with `get_type_hints`, plus unwrapping
+`Optional[X]` which had never mapped either. If a tool ever misbehaves on a
+value's *type* rather than its content, print its schema before reading its
+code.
+
+**`SUPPORTS_EXPLICIT_ROOT` is read off the module you named, so name the
+submodule.** `module: hpc_remote` imports a package that re-exports every
+function and the tools work — but the flag lives on `hpc_remote.hpc_remote`, so
+the loader sees `False`, binds no `_root`, resolves the sandbox from
+process-global state and drops the agent out of concurrent execution. Nothing
+fails; `--validate` prints one warning line, and that is the entire signal.
+
+**The list of run targets is written by the host, at mount time.**
+`platform_backend.execution` declares a machine when a sidecar starts and
+withdraws it when it stops — because `hpc_add_machine` is deliberately absent
+from `packs/remote_execution`, so if the host does not write `machines.yaml`
+nobody does, and the agent correctly answers "no default set". Register on the
+POST, not on the listing poll: the poll is not guaranteed to have run before the
+next turn. An apptainer sidecar is still `pulling` at that moment and has no live
+instance, but its instance *name* is already fixed, so the declaration is right
+and an early command fails honestly.
+
+**A native function is registered under its own `__name__`.** Two `native:`
+entries exposing `query_memory` — a pack's own memory and another pack's — do not
+coexist: the second overwrites the first, silently, and the agent then answers
+from a graph nobody meant. One per agent until a rename mechanism exists. It is
+why `remote_execution` wires DIAMOND's database and not its own.
+
 **Never fork `public/transcript/`.** Those three files are copied verbatim from
 `agent_slapsci/gui/transcript` and the desktop GUI renders from the same source.
 The file was written to be embedded: a browser calls
 `window.transcript.setHost(obj)` and needs no modification. Events therefore
 travel **raw** — native names, no translation layer.
+
+`index.html` is the one exception, and it is a subtraction, not a fork: the copy
+drops upstream's `<script src="qrc:///qtwebchannel/qwebchannel.js">`, which only
+resolves inside Qt. Copy `transcript.css` and `transcript.js` over; diff
+`index.html` and expect exactly that one line.
+
+**A scrollable box inside the transcript makes the page unscrollable.** The
+browser latches a wheel gesture to whatever element first consumes it, so with
+the pointer over a capped `overflow: auto` block the page stops dead once that
+block hits its own end — until the gesture is released and restarted. Measured
+on `.tool-out`: 320px tall, 43 % of the viewport, six of them in one
+conversation, and the user reported it as "the chat freezes and I cannot reach
+the bottom". Fixed upstream by removing the cap; the `<details>` around it was
+already doing the job the cap was there for. `.ask-preview` keeps its cap on
+purpose — its card's buttons must stay on screen — and that is the trade to
+repeat if another block ever needs one.
+
+**Aborting the fetch does not stop the turn.** The turn is an `asyncio.Task` on
+the controller, not on the HTTP request, so `AbortController.abort()` only drops
+the SSE reader: the agent keeps calling tools and paying for tokens with nobody
+watching. Stop calls `POST /chat/cancel` **first** — `controller.cancel()`, which
+also releases a pending approval or menu, since a task suspended on a future
+nobody will resolve has nothing to interrupt. The stream then ends by itself,
+because cancelling publishes `TURN_ENDED`; the abort is kept only for the case
+where the cancel request itself fails.
+
+**An interrupted turn used to leave the history ending on a question.** The
+provider writes the user message *before* calling the model
+(`openai_provider.py:164`) and the reply only *after* the tool loop returns
+(`:321`) — cut in between and the next turn appends a second consecutive `user`
+message, which an OpenAI-compatible endpoint swallows and the Anthropic Messages
+API rejects outright, a turn later and far from the cause. Worse, the tool calls
+never reach the history at all (they live in a list local to the call), so an
+agent that wrote files or submitted a job before the Stop has no record of it and
+will cheerfully do it twice. `SessionController._mark_interrupted` closes the
+turn with one assistant line saying so. Cancelling still never clears the
+context: `clear` is a different command.
+
+**The token counts existed all along and reached nobody.** Every provider
+attaches them to its `LLM_END` step, `AgentTrace` sums them — and `from_step`
+dropped `LLM_END` whole, so no client could ever see what a conversation had
+cost, and `_write_provenance` had `input_tokens`/`output_tokens` parameters that
+were always `None` on the streamed path. Now an `EventType.USAGE` per model round
+trip, carrying the split (input and output never summed away — different prices,
+different energy) and the model that produced it, because a delegate may run on
+another one. Two rules that look like details and are not: a step whose `tokens`
+is `None` emits **nothing** rather than a row of zeroes — `cea_mistral_provider`
+passes `tokens=None` explicitly, and a counter reading 0 is a wrong measurement
+where a missing one is an honest gap; and the input counts of one turn overlap
+heavily, because a tool-using turn re-sends the whole conversation at each
+iteration. That is not double counting — it is what is billed, and what was
+actually computed.
 
 ---
 
@@ -187,6 +305,9 @@ packs/
   conversation/         the head agent
   quantum_espresso/     code specialist — memory built from INPUT_PW.html
   hpc_infrastructure/   infrastructure specialist — memory inherited, already full
+  remote_execution/     runs the calculation, local container or HPC, on
+                        remotemanager's hpc_remote tools. Read its README before
+                        touching config.yaml: what is NOT wired is the design
 pack-kit/               registry, learn pipeline, maintainer UI, LLM policy
   panels.py             the panel contract + the capability vocabulary
   panels_aom.py         the first provider; entry point `pack_kit.panels`
@@ -221,9 +342,10 @@ Not visible in a diff of this repo, and nothing is committed anywhere:
 
 | repository | change |
 |---|---|
-| `agent-slapsci` | `AgentPool.attach_agent()`, retained wiring, LLM overrides on pools, CLI overrides reaching pools, delegation memory, `alias` on delegate tools |
+| `agent-slapsci` | `AgentPool.attach_agent()`, retained wiring, LLM overrides on pools, CLI overrides reaching pools, delegation memory, `alias` on delegate tools, **`.tool-out` no longer a capped scroller** in `gui/transcript/transcript.css`, **`EventType.USAGE`** (`UsageInfo`, `from_step` keeps LLM_END for its tokens, session totals on the controller, `usage` handled in `transcript.js`), **an interrupted turn is closed in the history** (`_mark_interrupted`) |
 | `always-on-memory-slapsci` | import-time config capture, `purge_source`, triplet dedup, `MEMORY_COREFERENCE`, `run_coreference`, **capabilities** (`memory_agent/capabilities.py`, `--capabilities`, `/capabilities`, gated background tasks), `MEMORY_`-prefixed env names accepted by the server, SPA derives its API base from its own URL |
 | `tools_for_agent` | `triplet_mode` passed through (it was silently dropped) |
+| `slapsci` | `create_tool_from_function` resolves annotations through `get_type_hints` and unwraps `Optional`, so a tool schema stops declaring every parameter a string |
 
 **A pack's container is declared once**, in the `container:` block of its own
 `config.yaml` — image, measured digest, code version. It used to be declared

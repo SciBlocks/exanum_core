@@ -85,6 +85,37 @@ def tool_result(
     )
 
 
+def usage(
+    input_tokens: int,
+    output_tokens: int,
+    *,
+    model: str = "anthropic/claude-sonnet-4-6",
+    session_input: int | None = None,
+    session_output: int | None = None,
+) -> p.Event:
+    """One model round trip's bill. The session totals default to this call
+    alone, which is what a first call in a session actually reports."""
+    return p.Event(
+        type=p.EventType.USAGE,
+        usage=p.UsageInfo(
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            total_tokens=input_tokens + output_tokens,
+            model=model,
+            provider="slapsci-server",
+            session_input_tokens=input_tokens if session_input is None else session_input,
+            session_output_tokens=(
+                output_tokens if session_output is None else session_output
+            ),
+            session_total_tokens=(
+                (input_tokens + output_tokens)
+                if session_input is None or session_output is None
+                else session_input + session_output
+            ),
+        ),
+    )
+
+
 def error(message: str) -> p.Event:
     return p.Event(type=p.EventType.ERROR, error=message)
 
@@ -94,11 +125,20 @@ def turn_ended(reply: str = "") -> p.Event:
 
 
 def scripted_tool_turn() -> list[p.Event]:
-    """A turn that calls one tool and then answers — the common case."""
+    """A turn that calls one tool and then answers — the common case.
+
+    Two USAGE events, because that is what one tool call actually costs: the
+    round trip that decides to call it, and the one that reads the result and
+    answers. The second re-sends the first, which is why its input count is the
+    larger — an overlap the provider bills and this fixture keeps rather than
+    tidying away.
+    """
     return [
         p.Event(type=p.EventType.TURN_STARTED),
         tool_call("call-1", "fake_search", formula="BaTiO3", limit=2),
+        usage(1200, 40),
         tool_result("call-1", "fake_search", '{"hits": ["fake-0"]}'),
         text("Trouvé 2 structures."),
+        usage(1400, 60, session_input=2600, session_output=100),
         turn_ended("Trouvé 2 structures."),
     ]

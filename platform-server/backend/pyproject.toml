@@ -1,7 +1,7 @@
 [project]
 name = "platform-backend"
 version = "0.1.0"
-description = "BigDFT platform server — FastAPI backend (auth, chat, provenance)"
+description = "ExaNum platform server — FastAPI backend (auth, chat, provenance)"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
@@ -19,6 +19,16 @@ dependencies = [
     "provenance",
     "slapsci",
     "tools-for-agent[materials_tools]",
+    # What packs/remote_execution runs on. Declared normally rather than through
+    # dev-install.sh's --no-deps loop: remotemanager pins only pyyaml, requests
+    # and typing_extensions — no git URL, so it cannot drag a published slapsci
+    # in and displace the local editable one, which is the whole reason the
+    # others are held out of `uv sync`.
+    "remotemanager",
+    # The tools, imported here and not only by the pack: `platform_backend.execution`
+    # declares a machine when a container is mounted, and hpc_add_machine is the
+    # only writer of machines.yaml.
+    "tools-for-agent-hpc[hpc_remote]",
 ]
 
 [project.scripts]

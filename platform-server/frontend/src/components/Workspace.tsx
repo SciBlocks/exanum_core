@@ -8,13 +8,28 @@ import { CsvTable } from "./renderers/CsvTable";
 import { HtmlFrame } from "./renderers/HtmlFrame";
 import { ImageView } from "./renderers/ImageView";
 import { Fallback } from "./renderers/Fallback";
+import { MarkdownView } from "./renderers/MarkdownView";
+import { PlainText } from "./renderers/PlainText";
 
-type Kind = "mol3d" | "text" | "csv" | "html" | "image" | "fallback";
+type Kind =
+  | "mol3d"
+  | "markdown"
+  | "plain"
+  | "text"
+  | "csv"
+  | "html"
+  | "image"
+  | "fallback";
 
+/* Trois familles de texte, trois lectures : le markdown se rend, le texte sans
+   forme se déroule, le code se colore. Monaco n'est gardé que pour la dernière
+   — c'est le seul cas où il apporte quelque chose. */
+const MD_EXT = new Set(["md", "markdown", "mdown", "mkd"]);
+const PLAIN_EXT = new Set(["txt", "text", "log", "out", "err", "dat"]);
 const TEXT_EXT = new Set([
   "py", "yaml", "yml", "json", "toml", "ini", "cfg",
-  "md", "txt", "log", "sh", "bash", "js", "ts", "tsx", "jsx",
-  "html", "htm", "css", "xml", "out", "err",
+  "sh", "bash", "js", "ts", "tsx", "jsx",
+  "html", "htm", "css", "xml",
 ]);
 const MOL_EXT = new Set(["xyz", "cif", "pdb", "sdf", "mol2"]);
 const CSV_EXT = new Set(["csv", "tsv"]);
@@ -22,10 +37,12 @@ const IMG_EXT = new Set(["png", "jpg", "jpeg", "gif", "svg", "webp", "bmp"]);
 
 function pickKind(name: string): Kind {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  if (MD_EXT.has(ext)) return "markdown";
   if (MOL_EXT.has(ext)) return "mol3d";
   if (CSV_EXT.has(ext)) return "csv";
   if (ext === "html" || ext === "htm") return "html";
   if (IMG_EXT.has(ext)) return "image";
+  if (PLAIN_EXT.has(ext)) return "plain";
   if (TEXT_EXT.has(ext)) return "text";
   return "fallback";
 }
@@ -127,7 +144,7 @@ export function Workspace() {
                   {loaded.truncated && " · tronqué"}
                 </span>
               </div>
-              <div className="viewer-body">{renderKind(loaded)}</div>
+              <div className="viewer-body">{renderKind(loaded, onSelect)}</div>
             </div>
           )}
         </div>
@@ -136,9 +153,20 @@ export function Workspace() {
   );
 }
 
-function renderKind(l: Loaded) {
+function renderKind(l: Loaded, onOpenPath: (path: string, name: string) => void) {
   if (l.kind === "image" && l.blob)
     return <ImageView blob={l.blob} filename={l.name} />;
+  if (l.kind === "markdown" && l.text !== undefined)
+    return (
+      <MarkdownView
+        text={l.text}
+        filename={l.name}
+        path={l.path}
+        onOpenPath={onOpenPath}
+      />
+    );
+  if (l.kind === "plain" && l.text !== undefined)
+    return <PlainText text={l.text} />;
   if (l.kind === "mol3d" && l.text !== undefined)
     return <Mol3D text={l.text} filename={l.name} />;
   if (l.kind === "csv" && l.text !== undefined)

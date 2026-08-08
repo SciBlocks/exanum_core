@@ -23,11 +23,22 @@ function autosize(el: HTMLTextAreaElement) {
   el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
 }
 
+/** Tokens billed since this session opened. Input and output stay apart all the
+ * way to the screen: they have different prices and different energy costs, and
+ * a single figure would hide the split the moment anyone wants either. */
+type Usage = { input: number; output: number };
+
+const groups = new Intl.NumberFormat("fr-FR");
+
 export function Chat() {
   const [input, setInput] = useState("");
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [token, setToken] = useState<string | null>(null);
+  // null until the first model call, and null it stays with a provider that
+  // reports no usage — "not measured" must not render as "measured zero".
+  const [usage, setUsage] = useState<Usage | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const transcriptRef = useRef<TranscriptHandle | null>(null);
@@ -82,6 +93,13 @@ export function Chat() {
       }
       if (evt.type === "meta" && typeof evt.session_id === "string") {
         setSessionId(evt.session_id);
+      }
+      if (evt.type === "usage" && evt.usage) {
+        // The running total rides on every event, so the counter is read rather
+        // than accumulated here: a reload mid-conversation would otherwise
+        // restart from zero while the session kept climbing.
+        const u = evt.usage as Record<string, number>;
+        setUsage({ input: u.session_input_tokens, output: u.session_output_tokens });
       }
       transcriptRef.current?.push(evt);
     }
@@ -140,7 +158,50 @@ export function Chat() {
       }
     } finally {
       setBusy(false);
+      setStopping(false);
       abortRef.current = null;
+    }
+  }
+
+  /** Interrupt the running turn.
+   *
+   * The server call is the one that matters and it comes first: the turn is a
+   * task on the controller, not on this request, so aborting the fetch alone
+   * would only blind us to a turn that kept running — still calling tools, still
+   * paying for tokens. Cancelling publishes `turn_ended`, which closes the
+   * stream on its own, so the reader below needs no help in the normal case.
+   *
+   * The abort is the fallback for the abnormal one: if the cancel request itself
+   * fails, the UI would otherwise stay stuck on "En cours" forever.
+   */
+  async function stop() {
+    if (!busy || stopping) return;
+    setStopping(true);
+    try {
+      const t = await getToken();
+      const resp = await fetch("/api/chat/cancel", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${t}`,
+        },
+        body: JSON.stringify({ session_id: sessionId }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const body = (await resp.json()) as { ok?: boolean };
+      if (!body.ok) {
+        // The server had nothing to interrupt — the turn ended between the click
+        // and the request. Not worth an error card: it is a race, and the reader
+        // is about to release `busy` on its own. The abort is only here so a
+        // stream that somehow stayed open cannot strand the button on "Arrêt…".
+        abortRef.current?.abort();
+      }
+    } catch (err) {
+      transcriptRef.current?.push({
+        type: "error",
+        error: `L'arrêt n'a pas abouti (${String(err)}) — le tour continue peut-être côté serveur.`,
+      });
+      abortRef.current?.abort();
     }
   }
 
@@ -192,15 +253,41 @@ export function Chat() {
             onKeyDown={onKeyDown}
             disabled={busy}
           />
-          <button
-            className="btn btn-primary"
-            onClick={() => void send()}
-            disabled={busy || !input.trim()}
-          >
-            {busy ? "En cours" : "Envoyer"}
-          </button>
+          {/* One button, two states — the desktop GUI does the same. Stop must
+              be exactly where Send was: it is wanted in a hurry, and hunting
+              for it is the whole reason a runaway turn feels unstoppable. */}
+          {busy ? (
+            <button
+              className="btn btn-stop"
+              onClick={() => void stop()}
+              disabled={stopping}
+              title="Interrompre le tour en cours"
+            >
+              {stopping ? "Arrêt…" : "Arrêter"}
+            </button>
+          ) : (
+            <button
+              className="btn btn-primary"
+              onClick={() => void send()}
+              disabled={!input.trim()}
+            >
+              Envoyer
+            </button>
+          )}
         </div>
-        <div className="composer-hint">{sessionId ? `session ${sessionId}` : "prêt"}</div>
+        <div className="composer-hint">
+          <span>{sessionId ? `session ${sessionId}` : "prêt"}</span>
+          {usage && (
+            <span
+              className="composer-usage"
+              title={`Tokens utilisés depuis le début de la session — ${groups.format(
+                usage.input,
+              )} en entrée, ${groups.format(usage.output)} en sortie. Les entrées se recouvrent d'un appel à l'autre : un tour avec outils renvoie la conversation à chaque itération.`}
+            >
+              ↑ {groups.format(usage.input)} · ↓ {groups.format(usage.output)}
+            </span>
+          )}
+        </div>
       </div>
 
       <ToolsModal

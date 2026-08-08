@@ -53,6 +53,9 @@ class SourceResult:
     chunks: int = 0
     skipped: int = 0
     ingested: int = 0
+    #: Memories dropped because their page was ingested again. Counted and shown:
+    #: a re-run that silently doubled a graph was the reason this exists.
+    replaced: int = 0
     errors: int = 0
     urls: list[str] = field(default_factory=list)
 
@@ -61,9 +64,10 @@ class SourceResult:
         return self.ingested > 0
 
     def line(self) -> str:
+        replaced = f"  replaced {self.replaced:3d}" if self.replaced else ""
         return (
             f"{self.source_id:24s} pages {self.fetched:3d}  parts {self.chunks:4d}  "
-            f"skipped {self.skipped:3d}  ingested {self.ingested:3d}  "
+            f"skipped {self.skipped:3d}  ingested {self.ingested:3d}{replaced}  "
             f"errors {self.errors:3d}"
         )
 
@@ -440,8 +444,37 @@ async def _filter_page(
 # ---------------------------------------------------------------------------
 
 
+def _purge_page(memory, url: str) -> int:
+    """Drop what a previous run learned from *url*. Returns the count removed.
+
+    Called after the page has been fetched and before it is ingested, which is
+    the order always-on-memory's own `purge_source` prescribes: re-ingesting
+    without it leaves the old and the new facts asserted side by side, and
+    nothing flags the contradiction. Because the fetch has already succeeded,
+    a page that has gone missing is never purged — its failure leaves the
+    memory as it was.
+
+    Note that the sibling monitoring agent solves the same problem the other way
+    round: its prompt asks the graph whether a DOI is already known and skips it.
+    That works when items carry a stable identifier. A documentation page has no
+    such key — its content changes under the same URL — so here the URL is the
+    identity and the old reading is replaced rather than kept.
+    """
+    purge = getattr(memory, "purge_source", None)
+    if purge is None:
+        return 0
+    try:
+        answer = str(purge(url))
+    except Exception as e:      # never let cleanup stop an ingestion
+        print(f"    [purge-failed] {url} — {type(e).__name__}: {e}")
+        return 0
+    match = re.search(r"(\d+)", answer)
+    return int(match.group(1)) if match else 0
+
+
 async def learn_source(
-    source: dict, pack_dir: Path, config: dict, memory, provider, limit: int
+    source: dict, pack_dir: Path, config: dict, memory, provider, limit: int,
+    *, replace: bool = True,
 ) -> SourceResult:
     result = SourceResult(source_id=source.get("id", source.get("url", "?")))
     schema_path = pack_dir / "ontology" / "schema.ttl"
@@ -458,6 +491,11 @@ async def learn_source(
 
     for page in pages:
         result.fetched += 1
+        if replace:
+            dropped = _purge_page(memory, page.url)
+            if dropped:
+                result.replaced += dropped
+                print(f"    [replace] {page.url} — {dropped} memory(ies) dropped")
         parts = _chunks(page.content, limit)
         label = (page.title or page.url)[:56]
         note = f" [{len(page.content) // 1000} KB → {len(parts)} part(s)]" if len(parts) > 1 else ""
@@ -490,6 +528,43 @@ async def learn_source(
     return result
 
 
+def _write_run_summary(pack_dir: Path, results: list[SourceResult]) -> None:
+    """Record what this run actually did, as a fact on disk.
+
+    `learn.sh` used to judge a run by whether the database had grown. That stopped
+    being a signal the day a re-read REPLACED its previous reading: purging 29
+    memories and writing 29 leaves a delta of zero, which the script reported as
+    "nothing landed, or every write failed silently". The counts are known here —
+    so they are written here, rather than inferred from a difference that no
+    longer means what it did.
+    """
+    import json
+
+    summary = {
+        "at": date.today().isoformat(),
+        "sources": [
+            {
+                "id": r.source_id,
+                "fetched": r.fetched,
+                "ingested": r.ingested,
+                "replaced": r.replaced,
+                "skipped": r.skipped,
+                "errors": r.errors,
+            }
+            for r in results
+        ],
+        "ingested": sum(r.ingested for r in results),
+        "replaced": sum(r.replaced for r in results),
+        "errors": sum(r.errors for r in results),
+    }
+    path = pack_dir / "memory" / "last_run.json"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    except OSError as e:      # never fail a run over its own bookkeeping
+        print(f"warning: could not write {path}: {e}")
+
+
 async def learn_pack(
     pack_dir: Path,
     source_id: str | None = None,
@@ -498,6 +573,7 @@ async def learn_pack(
     model: str | None = None,
     content_limit: int | None = None,
     consolidate: bool = True,
+    replace: bool = True,
 ) -> list[SourceResult]:
     pack_dir = Path(pack_dir).resolve()
     config = yaml.safe_load((pack_dir / "config.yaml").read_text(encoding="utf-8")) or {}
@@ -519,9 +595,19 @@ async def learn_pack(
     print(f"ontology : {env.get('MEMORY_ONTOLOGY', '(none — knowledge-graph mode off)')}")
     print(f"sources  : {len(sources)}   content limit: {limit} chars")
 
+    if replace and not hasattr(memory, "purge_source"):
+        print(
+            "warning: this pack's memory wrapper has no purge_source, so a "
+            "re-ingested page will pile up next to its previous reading. Point "
+            "the pack at always-on-memory's own memory_tools.py."
+        )
+
     results = [
-        await learn_source(s, pack_dir, config, memory, llm, limit) for s in sources
+        await learn_source(s, pack_dir, config, memory, llm, limit, replace=replace)
+        for s in sources
     ]
+
+    _write_run_summary(pack_dir, results)
 
     if consolidate and any(r.ingested for r in results):
         print("\nconsolidating …", end=" ", flush=True)
@@ -583,6 +669,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", help="override the LLM model for the filter")
     parser.add_argument("--content-limit", type=int, help="max characters sent per page")
     parser.add_argument("--no-consolidate", action="store_true")
+    parser.add_argument(
+        "--append", action="store_true",
+        help="keep what a previous run learned from the same pages. Off by "
+             "default: re-reading a page REPLACES its previous reading, so "
+             "running this twice leaves the graph as running it once. Use this "
+             "only to add a second reading of the same page on purpose.",
+    )
     args = parser.parse_args(argv)
 
     if args.list_sources:
@@ -610,6 +703,7 @@ def main(argv: list[str] | None = None) -> int:
             model=args.model,
             content_limit=args.content_limit,
             consolidate=not args.no_consolidate,
+            replace=not args.append,
         )
     )
 

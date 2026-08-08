@@ -372,8 +372,11 @@ async def stream_turn(
 ) -> AsyncGenerator[bytes, None]:
     """Run one turn and yield it as SSE.
 
-    ``on_finished(reply, tool_calls)`` is called once the turn ends, before the
-    ``done`` event, so provenance is written for a turn that actually completed.
+    ``on_finished(reply, tool_calls, usage)`` is called once the turn ends,
+    before the ``done`` event, so provenance is written for a turn that actually
+    completed. ``usage`` is one entry per model round trip — kept as a list
+    rather than summed here because each carries the model that produced it, and
+    a turn can involve more than one.
     """
     # `meta` is ours, not agent-slapsci's: the renderer ignores what it does not
     # know, and the client needs to know which model and which tools it got.
@@ -382,7 +385,8 @@ async def stream_turn(
     subscription = controller.subscribe()
     text_parts: list[str] = []
     calls: dict[str, dict[str, Any]] = {}
-    finished: list[tuple[str, list[dict]]] = []
+    usage: list[dict[str, Any]] = []
+    finished: list[tuple[str, list[dict], list[dict]]] = []
 
     # pool_context must be active when send() creates its task: asyncio copies
     # the context at task creation, so the turn keeps the binding even after
@@ -409,18 +413,26 @@ async def stream_turn(
                 })
             elif event.type == p.EventType.ASSISTANT_TEXT and event.text:
                 text_parts.append(event.text)
+            elif event.type == p.EventType.USAGE and event.usage:
+                # One per round trip, delegates included, each with its own
+                # model — the granularity an energy or cost figure needs. The
+                # session totals ride along on the event for the client's
+                # counter; what provenance records is this turn.
+                usage.append(event.usage.model_dump(mode="json"))
 
             yield _sse(wire(event))
 
             if event.type == p.EventType.TURN_ENDED:
                 finished.append((event.text or "".join(text_parts),
-                                 list(calls.values())))
+                                 list(calls.values()), list(usage)))
                 break
     finally:
         subscription.close()
 
-    reply, tool_calls = finished[0] if finished else ("".join(text_parts), [])
-    run_id = on_finished(reply, tool_calls)
+    reply, tool_calls, billed = (
+        finished[0] if finished else ("".join(text_parts), [], list(usage))
+    )
+    run_id = on_finished(reply, tool_calls, billed)
     # Also ours: the renderer closes the turn on `turn_ended`, but the client
     # needs the provenance id to link the exchange to its record.
     yield _sse({"type": "done", "run_id": run_id})

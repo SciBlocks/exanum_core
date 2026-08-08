@@ -447,12 +447,36 @@ code, pre, .status-badge, .nav-badge, .composer-hint, .tree-size, .viewer-meta,
   background: rgba(196,120,90,0.04);
 }
 
+/* Le bouton Arrêter prend la place d'Envoyer pendant un tour. Rouge franc et
+   non fantôme : c'est la seule commande qui compte quand un tour s'emballe, et
+   elle doit se voir sans être cherchée. */
+.btn-stop { background: var(--red); color: #fff; }
+.btn-stop:hover:not(:disabled) {
+  background: #9c3a30;
+  box-shadow: 0 4px 12px rgba(180,70,58,0.30);
+  transform: translateY(-1px);
+}
+.btn-stop:disabled { opacity: 0.55; cursor: progress; }
+
 .composer-hint {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
   margin-top: 6px;
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--text-faint);
   letter-spacing: 0.03em;
+}
+
+/* Le compteur de tokens. Discret par choix : on le consulte, on ne le surveille
+   pas — et il grimpe à chaque appel du modèle, donc tout ce qui attire l'œil
+   ici clignoterait en permanence. */
+.composer-usage {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  cursor: help;
 }
 
 /* Terminal panel */
@@ -979,6 +1003,129 @@ code, pre, .status-badge, .nav-badge, .composer-hint, .tree-size, .viewer-meta,
 }
 .fallback-name { font-family: var(--font-mono); font-size: 13px; }
 .fallback-meta { font-size: 11px; color: var(--text-faint); }
+
+/* Markdown — la prose, rendue.
+   Reprise de la feuille `.md` d'ontoflow_core, retranscrite sur la palette
+   d'ici : mêmes règles, mêmes proportions, variables de The_big_one. */
+.renderer-markdown,
+.renderer-plain {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.md-bar,
+.plain-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.plain-bar { justify-content: space-between; }
+.plain-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.chip-btn.on {
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  background: var(--bg3);
+}
+.md-source { flex: 1; min-height: 0; }
+.md-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 26px;
+  background: var(--parchment);
+}
+.md {
+  max-width: 76ch;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.md :first-child { margin-top: 0; }
+.md :last-child { margin-bottom: 0; }
+.md p { margin: 0.5em 0; }
+.md h1, .md h2, .md h3, .md h4 { margin: 0.8em 0 0.3em; font-weight: 600; line-height: 1.3; }
+.md h1 { font-size: 1.3em; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+.md h2 { font-size: 1.15em; }
+.md h3 { font-size: 1em; color: var(--accent-ink); }
+.md h4 { font-size: 0.95em; color: var(--text-dim); }
+.md ul, .md ol { padding-left: 1.4em; margin: 0.4em 0; }
+.md li { margin: 0.2em 0; }
+.md strong { font-weight: 600; }
+.md em { color: var(--text-dim); }
+.md hr { border: none; border-top: 1px solid var(--border); margin: 1.2em 0; }
+.md code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  background: var(--bg3);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.md pre {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  margin: 0.6em 0;
+  font-size: 12.5px;
+}
+.md pre code { background: none; padding: 0; }
+.md blockquote {
+  border-left: 3px solid var(--accent);
+  margin: 0.6em 0;
+  padding: 4px 12px;
+  color: var(--text-dim);
+  background: rgba(196,120,90,0.05);
+  border-radius: 0 4px 4px 0;
+}
+.md table { border-collapse: collapse; width: 100%; margin: 0.8em 0; font-size: 12.5px; }
+.md th, .md td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; }
+.md th { background: var(--bg3); font-weight: 600; color: var(--text-dim); }
+.md a {
+  color: var(--accent-ink);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(156,89,66,0.3);
+  cursor: pointer;
+}
+.md a:hover { border-bottom-color: var(--accent-ink); }
+.md img {
+  max-width: 100%;
+  border-radius: 6px;
+  box-shadow: var(--shadow-sm);
+}
+.md img.md-img-missing {
+  display: inline-block;
+  min-width: 200px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border2);
+  box-shadow: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.md :where(h1,h2,h3,h4,p,ul,ol,pre,blockquote,table) { max-width: 100%; }
+
+/* Texte sans forme */
+.plain-pre {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 18px;
+  background: var(--parchment);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre;
+  tab-size: 4;
+}
+.plain-pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* CSV */
 .renderer-csv {
@@ -1806,7 +1953,7 @@ code, pre, .status-badge, .nav-badge, .composer-hint, .tree-size, .viewer-meta,
    Une propriété du pack, pas un onglet : les onglets viennent des
    fournisseurs découverts, celle-ci est lue dans le graphe. */
 
-.known-containers { max-width: 92ch; }
+.known-containers { max-width: 92ch; margin-top: 6px; }
 .known-containers h3 {
   display: flex;
   align-items: center;

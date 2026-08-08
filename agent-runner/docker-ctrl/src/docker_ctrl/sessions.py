@@ -72,7 +72,7 @@ class SessionManager:
         container: Container = self._client.containers.run(
             self._settings.container_image,
             name=name,
-            hostname=f"bigdft-{user_id}",
+            hostname=f"exanum-{user_id}",
             detach=True,
             tty=True,
             stdin_open=True,

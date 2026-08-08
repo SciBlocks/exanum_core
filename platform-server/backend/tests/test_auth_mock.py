@@ -163,3 +163,122 @@ def test_chat_streaming_yields_chunks_and_writes_provenance(tmp_path, monkeypatc
 
     yamls = list(Path(str(tmp_path / "provenance" / "devuser")).glob("*.yaml"))
     assert len(yamls) == 1
+
+    # End to end: the counts the provider attached to its LLM_END steps came
+    # through agent-slapsci's USAGE events and landed on disk. They used to stop
+    # at the provider — `from_step` dropped LLM_END whole — and every streamed
+    # record was written with no tokens at all.
+    record = yaml.safe_load(yamls[0].read_text())
+    billed = [(c["input_tokens"], c["output_tokens"]) for c in record["llm_calls"]]
+    assert billed == [(1200, 40), (1400, 60)]
+
+
+# ---------------------------------------------------------------------------
+# Stop
+# ---------------------------------------------------------------------------
+
+
+def test_stop_interrupts_the_turn_on_the_server(monkeypatch) -> None:
+    """The button must reach the controller, not just drop the SSE reader.
+
+    A client that only aborts its fetch leaves the turn running: it is a task on
+    the controller, not on the request, and it would go on paying for tokens
+    with nobody watching.
+    """
+    from platform_backend import agent_session
+
+    cancelled: list[bool] = []
+
+    class _Controller:
+        async def cancel(self) -> bool:
+            cancelled.append(True)
+            return True
+
+    monkeypatch.setattr(agent_session, "existing", lambda key: _Controller())
+
+    client = _client()
+    token = client.get("/auth/dev-token").json()["token"]
+    resp = client.post(
+        "/chat/cancel",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"session_id": "sess-devuser-0001"},
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["ok"] is True
+    assert cancelled == [True]
+
+
+def test_stopping_a_session_that_is_gone_is_not_an_error(monkeypatch) -> None:
+    """The button is drawn from the client's own idea of busy; a turn that ended
+    between the click and the request is a race, not a failure."""
+    from platform_backend import agent_session
+
+    monkeypatch.setattr(agent_session, "existing", lambda key: None)
+
+    client = _client()
+    token = client.get("/auth/dev-token").json()["token"]
+    resp = client.post(
+        "/chat/cancel",
+        headers={"Authorization": f"Bearer {token}"},
+        json={},
+    )
+
+    assert resp.status_code == 200
+    assert resp.json() == {"ok": False, "reason": "no such session"}
+
+
+def test_stop_requires_a_token() -> None:
+    client = _client()
+    assert client.post("/chat/cancel", json={}).status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# What provenance records about tokens
+# ---------------------------------------------------------------------------
+
+
+def test_provenance_records_one_llm_call_per_round_trip() -> None:
+    """The granularity a cost or an energy figure needs: each entry keeps the
+    model that produced it, so nothing has to be re-attributed afterwards."""
+    from platform_backend.chat import _llm_calls
+
+    cfg = load_server_config()
+    calls = _llm_calls(
+        cfg=cfg,
+        user_message="lance le calcul",
+        assistant_reply="fait",
+        usage=[
+            {"model": "anthropic/claude-sonnet-4-6", "provider": "slapsci-server",
+             "input_tokens": 1200, "output_tokens": 40},
+            {"model": "mistral/ministral-8b", "provider": "cea",
+             "input_tokens": 300, "output_tokens": 10},
+        ],
+    )
+
+    assert [c.model for c in calls] == [
+        "anthropic/claude-sonnet-4-6",
+        "mistral/ministral-8b",
+    ]
+    assert [c.input_tokens for c in calls] == [1200, 300]
+    # Every call descends from the same question; only the last produced the
+    # answer.
+    assert len({c.prompt_hash for c in calls}) == 1
+    assert calls[0].response_hash is None
+    assert calls[-1].response_hash is not None
+
+
+def test_provenance_falls_back_to_one_untokened_call() -> None:
+    """A provider reporting no usage must leave the counts empty rather than
+    claim zero — the record is read as a measurement."""
+    from platform_backend.chat import _llm_calls
+
+    calls = _llm_calls(
+        cfg=load_server_config(),
+        user_message="salut",
+        assistant_reply="bonjour",
+        usage=[],
+    )
+
+    assert len(calls) == 1
+    assert calls[0].input_tokens is None and calls[0].output_tokens is None

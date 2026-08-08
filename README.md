@@ -1,6 +1,6 @@
-# BigDFT agentic platform — monorepo
+# ExaNum — plateforme agentique, monorepo
 
-Plateforme web pour numériciens BigDFT. Architecture BYOC : un **serveur central** sert le frontend et coordonne, un **agent-runner** local orchestre un container Docker "shell" persistant par utilisateur (Claude Code CLI + PyBigDFT + `/workspace` + `/provenance`), plus des **sidecars** communautaires (BigDFT, QE, …) montés à la demande sur le même `/workspace`. Les sidecars peuvent utiliser deux runtimes : **Docker** (images OCI pullées depuis un registre) ou **Apptainer** (images `.sif` de type Diamond-Diadem, pullées en ORAS, exécutées comme l'utilisateur hôte sans daemon).
+Plateforme web pour numériciens en science des matériaux. Architecture BYOC : un **serveur central** sert le frontend et coordonne, un **agent-runner** local orchestre un container Docker "shell" persistant par utilisateur (Claude Code CLI + PyBigDFT + `/workspace` + `/provenance`), plus des **sidecars** communautaires (BigDFT, QE, …) montés à la demande sur le même `/workspace`. Les sidecars peuvent utiliser deux runtimes : **Docker** (images OCI pullées depuis un registre) ou **Apptainer** (images `.sif` de type Diamond-Diadem, pullées en ORAS, exécutées comme l'utilisateur hôte sans daemon).
 
 L'architecture vit dans [`Architecture.md`](Architecture.md) — document de travail unique.
 Les specs antérieures aux deux projets sont dans [`brouillon/`](brouillon/), conservées mais périmées.

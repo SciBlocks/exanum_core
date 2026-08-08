@@ -46,7 +46,7 @@ agents:
           # the workspace is per user, and the packs root is a deployment path.
       options:
         show_tool_calls: true
-        max_tool_iterations: 15
+        max_tool_iterations: 30
         workdir: "{here}/sandbox"     # replaced per session by the user's workspace
 
 

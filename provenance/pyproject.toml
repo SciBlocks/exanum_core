@@ -1,7 +1,7 @@
 [project]
 name = "provenance"
 version = "0.1.0"
-description = "Shared provenance YAML schema for BigDFT platform runs"
+description = "Shared provenance YAML schema for ExaNum platform runs"
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.7",

@@ -228,9 +228,10 @@ async def test_stream_turn_produces_the_expected_sse_and_provenance() -> None:
     controller = fake.FakeController(fake.scripted_tool_turn())
     seen: dict = {}
 
-    def on_finished(reply, calls):
+    def on_finished(reply, calls, usage):
         seen["reply"] = reply
         seen["calls"] = calls
+        seen["usage"] = usage
         return "run-42"
 
     chunks = [
@@ -268,7 +269,7 @@ async def test_a_failed_tool_is_reported_as_failed() -> None:
     ])
     captured: dict = {}
 
-    def on_finished(reply, calls):
+    def on_finished(reply, calls, usage):
         captured["calls"] = calls
         return "run-1"
 
@@ -282,3 +283,74 @@ async def test_a_failed_tool_is_reported_as_failed() -> None:
     assert result["ok"] is False
     assert "kaboom" in result["result"]
     assert captured["calls"][0]["ok"] is False
+
+
+# ---------------------------------------------------------------------------
+# Token accounting
+# ---------------------------------------------------------------------------
+#
+# The counts come from agent-slapsci's USAGE events, one per model round trip.
+# This side does two things with them: pass them through to the client, which
+# draws the counter, and hand them to provenance, which is where a footprint
+# gets computed from later.
+
+
+@pytest.mark.asyncio
+async def test_the_counter_reaches_the_client_untranslated() -> None:
+    """Same rule as every other event: the renderer switches on native names."""
+    controller = fake.FakeController(fake.scripted_tool_turn())
+    chunks = [
+        c async for c in agent_session.stream_turn(
+            controller, "go", meta={}, on_finished=lambda *a: "run-1"
+        )
+    ]
+    events = [json.loads(c.decode()[len("data: "):]) for c in chunks]
+
+    counters = [e["usage"] for e in events if e["type"] == "usage"]
+    assert len(counters) == 2
+    assert counters[0]["input_tokens"] == 1200
+    # The running total is on the event, so a client that connected late — or
+    # one that keeps no state — renders a correct counter from any single one.
+    assert counters[-1]["session_total_tokens"] == 2700
+
+
+@pytest.mark.asyncio
+async def test_provenance_receives_one_entry_per_model_round_trip() -> None:
+    """Not summed here: each carries the model that produced it, and a turn can
+    involve more than one once a delegation is in play."""
+    controller = fake.FakeController(fake.scripted_tool_turn())
+    seen: dict = {}
+
+    def on_finished(reply, calls, usage):
+        seen["usage"] = usage
+        return "run-1"
+
+    async for _ in agent_session.stream_turn(
+        controller, "go", meta={}, on_finished=on_finished
+    ):
+        pass
+
+    assert [u["input_tokens"] for u in seen["usage"]] == [1200, 1400]
+    assert all(u["model"] == "anthropic/claude-sonnet-4-6" for u in seen["usage"])
+
+
+@pytest.mark.asyncio
+async def test_a_turn_with_no_usage_reports_none_rather_than_zero() -> None:
+    """Several providers report no usage at all. A record claiming 0 tokens is
+    a wrong measurement where an absent one is an honest gap."""
+    controller = fake.FakeController([
+        fake.text("bonjour"),
+        fake.turn_ended("bonjour"),
+    ])
+    seen: dict = {}
+
+    def on_finished(reply, calls, usage):
+        seen["usage"] = usage
+        return "run-1"
+
+    async for _ in agent_session.stream_turn(
+        controller, "go", meta={}, on_finished=on_finished
+    ):
+        pass
+
+    assert seen["usage"] == []

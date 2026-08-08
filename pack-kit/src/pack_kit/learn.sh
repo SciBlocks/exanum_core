@@ -13,6 +13,14 @@
 #   ./learn.sh qe-input-pw         one source, by id
 #   ./learn.sh --list              what is declared, without running anything
 #   ./learn.sh --coreference       merge duplicate entities (slow; put it on a cron)
+#   ./learn.sh --append            keep what a previous run learned from the same pages
+#
+# RE-READING A PAGE REPLACES ITS PREVIOUS READING. Running this twice leaves the
+# graph as running it once, which is what a deterministic pipeline should mean.
+# Without it, a page ingested again asserted its old and its new facts side by
+# side and nothing flagged the contradiction — the whole point of re-learning a
+# documentation site is that it changed. Only pages that were actually fetched
+# are replaced, so a page that has gone missing leaves its memories alone.
 #
 #   PROVIDER=ollama MODEL=qwen3:14b ./learn.sh
 #         run the per-page filter on your own LLM. This does NOT move the
@@ -53,7 +61,7 @@ PY
 )"
 
 case "${1:-}" in
-    -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 
 command -v uv >/dev/null || { echo "uv not found in PATH" >&2; exit 1; }
@@ -95,23 +103,46 @@ case " $* " in *" --list "*|*" --coreference "*) exit $rc ;; esac
 
 read -r m1 t1 <<< "$(counts)"
 dm=$((m1 - m0)); dt=$((t1 - t0))
-[ "$dm" -gt 0 ] || [ "$dt" -gt 0 ] && status="ok" || status="NO-CHANGE"
-printf '%s\t%s\t%s\t+%d memories\t+%d triplets\n' \
-    "$started" "${*:-all}" "$status" "$dm" "$dt" >> "$LOG"
+
+# What the run says it did. The delta above stopped being a verdict the day a
+# re-read replaced its previous reading: purging 29 memories and writing 29
+# leaves dm=0, which is a successful refresh and not a silent failure.
+read -r ingested replaced <<< "$(uv run --project "$REPO_ROOT" python - "$PACK_DIR/memory/last_run.json" <<'PY'
+import json, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+try:
+    d = json.loads(path.read_text())
+    print(d.get("ingested", 0), d.get("replaced", 0))
+except Exception:
+    print(-1, 0)      # unknown: fall back on the delta
+PY
+)"
+[ "$ingested" -gt 0 ] || [ "$dm" -gt 0 ] || [ "$dt" -gt 0 ] && status="ok" || status="NO-CHANGE"
+printf '%s\t%s\t%s\t%d ingested\t%d replaced\t%+d memories\t%+d triplets\n' \
+    "$started" "${*:-all}" "$status" "$ingested" "$replaced" "$dm" "$dt" >> "$LOG"
 
 echo
 echo "────────────────────────────────────────────────────────"
-printf 'database: +%d memories, +%d triplets   (now %d / %d)\n' "$dm" "$dt" "$m1" "$t1"
+printf 'run     : %d page(s) ingested, %d memory(ies) replaced\n' "$ingested" "$replaced"
+printf 'database: %+d memories, %+d triplets   (now %d / %d)\n' "$dm" "$dt" "$m1" "$t1"
 echo "memory  : $DB"
 echo "log     : $LOG"
 
-if [ "$dm" -eq 0 ] && [ "$dt" -eq 0 ]; then
+if [ "$ingested" -eq 0 ] && [ "$dm" -le 0 ] && [ "$dt" -le 0 ]; then
     echo
-    echo "⚠ The database did not grow." >&2
+    echo "⚠ Nothing was ingested." >&2
     echo "  Either every page was already known — the fetchers skip unchanged" >&2
     echo "  pages — or every write failed silently. Read the per-page lines" >&2
     echo "  above; do not assume it landed." >&2
     exit 1
+fi
+
+if [ "$replaced" -gt 0 ] && [ "$dm" -le 0 ]; then
+    echo
+    echo "This run REPLACED what it re-read, so the totals barely moved. That is"
+    echo "a refresh, not a failure: $ingested page(s) were read again and their"
+    echo "previous reading dropped."
 fi
 
 uv run --project "$REPO_ROOT" python - "$DB" <<'PY'
