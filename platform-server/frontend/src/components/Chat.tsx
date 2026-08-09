@@ -107,33 +107,6 @@ export function Chat() {
     }
   }
 
-  /* "Capitaliser" — the promotion gesture's first move, and only the first.
-   *
-   * It sends a distillation instruction into the ordinary conversation and
-   * opens the review. Nothing is written to the library here: the agent writes
-   * a DRAFT into its own workspace with the write_file it already has, and the
-   * platform is what promotes it once a person has corrected it. That is why
-   * this button adds no capability to the model — it adds a message.
-   *
-   * The prompt comes from the server rather than living here: it is a prompt,
-   * it will be corrected as we learn what a good draft looks like, and it goes
-   * through the transcript so the user sees what the agent was asked. */
-  async function capitalise() {
-    if (busy) return;
-    try {
-      const resp = await apiFetch("/methods/promotion/prompt");
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const { prompt } = (await resp.json()) as { prompt: string };
-      await send(prompt);
-      setReviewOpen(true);
-    } catch (err) {
-      transcriptRef.current?.push({
-        type: "error",
-        error: `Impossible de lancer la capitalisation (${String(err)}).`,
-      });
-    }
-  }
-
   async function send(override?: string) {
     const text = (override ?? input).trim();
     if (!text || busy) return;
@@ -277,9 +250,9 @@ export function Chat() {
               library is a different act, and it belongs to a panel. */}
           <button
             className="btn btn-ghost composer-tools-btn"
-            onClick={() => void capitalise()}
+            onClick={() => setReviewOpen(true)}
             disabled={busy || !sessionId}
-            title="Distiller cette session en méthode réutilisable. L'agent écrit un brouillon ; vous le corrigez et le validez avant qu'il entre dans la bibliothèque."
+            title="Transformer cette session en méthode réutilisable. La distillation se fait dans sa propre fenêtre : elle ne touche pas cette conversation."
           >
             ★ Capitaliser
           </button>
@@ -340,7 +313,16 @@ export function Chat() {
         onActiveCountChange={setActiveToolsCount}
       />
 
-      <MethodReview open={reviewOpen} onClose={() => setReviewOpen(false)} />
+      {/* The distillation runs in ITS OWN session, inside this dialog. It used
+          to be sent into the conversation, which polluted the context with
+          machinery — reading a template, writing a draft — and re-sent it to
+          the model on every later turn. */}
+      <MethodReview
+        open={reviewOpen}
+        sessionId={sessionId}
+        token={token}
+        onClose={() => setReviewOpen(false)}
+      />
     </section>
   );
 }

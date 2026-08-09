@@ -35,7 +35,25 @@ type NativeTarget = {
 type TabTarget = PtyTarget | WebTarget | NativeTarget;
 
 export function Terminal() {
-  const { session, sidecars, loading, error, detachTerminal, launchNative } = useSession();
+  const {
+    session,
+    sidecars,
+    catalog,
+    loading,
+    error,
+    detachTerminal,
+    launchNative,
+    startSidecar,
+  } = useSession();
+  // Starting a generic environment. `catalog` was fetched into the session
+  // context and read by nobody, so Python, Alpine and JupyterLab were
+  // unreachable from the interface — and a generic container is where a plain
+  // Python job runs. It belongs here rather than on the Packs page: it wraps no
+  // code, has no ontology and no memory, and the reason you want one is a
+  // shell. Mounting it also DECLARES IT AS THE DEFAULT MACHINE, which is what
+  // makes the head agent able to run anything at all.
+  const [starting, setStarting] = useState<string | null>(null);
+  const [startErr, setStartErr] = useState<string | null>(null);
   const [detachErr, setDetachErr] = useState<string | null>(null);
 
   const targets: TabTarget[] = useMemo(() => {
@@ -199,6 +217,36 @@ export function Terminal() {
               </span>
             )}
             <span className="session-id">session · {session.session_id}</span>
+          </div>
+
+          <div className="env-bar">
+            <span className="env-label" title="Un environnement générique n'enveloppe aucun code : pas d'ontologie, pas de mémoire, pas de pack. Le démarrer le déclare comme machine par défaut.">
+              Environnements
+            </span>
+            {catalog
+              .filter((spec) => !sidecars.some((s) => s.sidecar_name === spec.name))
+              .map((spec) => (
+                <button
+                  key={spec.name}
+                  className="btn btn-ghost btn-inline"
+                  disabled={starting !== null}
+                  title={`${spec.image} — ${spec.description}`}
+                  onClick={() => {
+                    setStarting(spec.name);
+                    setStartErr(null);
+                    startSidecar(spec.name)
+                      .catch((e) => setStartErr(String(e)))
+                      .finally(() => setStarting(null));
+                  }}
+                >
+                  {starting === spec.name ? "démarrage…" : `+ ${spec.display_name}`}
+                </button>
+              ))}
+            {startErr && (
+              <span className="detach-error" title={startErr}>
+                {startErr.slice(0, 80)}
+              </span>
+            )}
           </div>
           <div className="terminal-hosts">
             {targets.map((t) => {

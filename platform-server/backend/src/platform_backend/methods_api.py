@@ -23,13 +23,19 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from methods.library import load_library
 
-from platform_backend import capsules, promotion
+import logging
+
+from platform_backend import agent_session, capsules, distiller, promotion
+from platform_backend.server_config import load_server_config
 from platform_backend.auth import AuthenticatedUser, require_user
 from platform_backend.config import Settings, get_settings
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/methods", tags=["methods"])
 
@@ -39,11 +45,22 @@ class PromptResponse(BaseModel):
     draft_name: str
 
 
+class DistilRequest(BaseModel):
+    session_id: str | None = None
+
+
 class PromoteRequest(BaseModel):
     content: str
     #: The frozen run this method was distilled from. Attached here rather than
     #: read from the draft: it is what turns a claim into a reproducible one.
     capsule: str | None = None
+    #: Which of the frozen run's inputs the method carries as ITS inputs. Names,
+    #: taken from `GET /capsules/{id}/inputs`. Empty means the draft's own
+    #: staging is used unchanged.
+    run_files: list[str] | None = None
+    #: Paths in the workspace carried for a reader — a README, a note. Never
+    #: staged into a run: they change nothing about what executes.
+    docs: list[str] = []
     #: False refuses to replace an existing version, which is the default and the
     #: safe answer: a method that changed under a version somebody cited is the
     #: failure versions exist to prevent.
@@ -54,16 +71,204 @@ def _workspace(settings: Settings, user: AuthenticatedUser) -> Path:
     return settings.workspace_root / user.user_id
 
 
+def _runs_of_session(
+    settings: Settings, user_id: str, session_id: str
+) -> dict[str, distiller.SubmittedRun]:
+    """What this session submitted, from the registry — by handle.
+
+    The link from session to handle is provenance's (`runs.py` writes it into
+    `RemoteExecution.dataset_id`); what each handle was is `hpc_submit`'s own
+    record. Neither goes through a model, and neither is a paraphrase: this is
+    the difference between a method that carries what ran and one that carries
+    a plausible account of it.
+    """
+    found: dict[str, distiller.SubmittedRun] = {}
+    for handle in sorted(
+        capsules.handles_of_session(settings.provenance_root, user_id, session_id)
+    ):
+        job = capsules._job(handle)
+        if job is None or not job.get("command"):
+            continue
+        machine = str(job.get("machine") or "")
+        container = capsules.container_for_machine(machine, settings.packs_root)
+        found[handle] = distiller.SubmittedRun(
+            handle=handle,
+            command=str(job["command"]),
+            uploads=[str(name) for name in (job.get("uploads") or [])],
+            machine=machine,
+            # The image and not the machine: the container fixes the code
+            # version, which is what the results depend on. Where it runs is
+            # chosen again every time.
+            container=container.image if container else None,
+        )
+    return found
+
+
+def _selection(
+    request: "PromoteRequest", settings: Settings, user: AuthenticatedUser
+) -> promotion.Selection | None:
+    """What travels with the method, if the caller chose.
+
+    None when no capsule is attached: without a frozen run there is nothing
+    authoritative to copy from, and the draft's own staging stands.
+    """
+    if request.run_files is None or not request.capsule:
+        return None
+    workspace = _workspace(settings, user)
+    inputs = (
+        Path(settings.capsule_root)
+        / user.user_id
+        / request.capsule
+        / "replay"
+        / "inputs"
+    )
+    docs = []
+    for entry in request.docs:
+        # Confined: a path here is a client's string, and a method carrying
+        # /etc/passwd because somebody typed it is not a scenario to allow.
+        candidate = (workspace / entry).resolve()
+        try:
+            candidate.relative_to(workspace.resolve())
+        except ValueError:
+            raise HTTPException(400, f"{entry!r} is outside your workspace") from None
+        docs.append(candidate)
+    return promotion.Selection(
+        capsule_inputs=inputs,
+        run_files=list(request.run_files),
+        docs=docs,
+        draft_files=promotion.draft_path(workspace).with_suffix(""),
+    )
+
+
 @router.get("/promotion/prompt", response_model=PromptResponse)
 def promotion_prompt() -> PromptResponse:
-    """What the *save this method* button sends into the conversation."""
+    """What the distiller is asked. Read by the popup so a person can see it."""
     return PromptResponse(
         prompt=promotion.DISTILLATION_PROMPT, draft_name=promotion.DRAFT_NAME
     )
 
 
+@router.post("/promotion/distil")
+async def promotion_distil(
+    request: DistilRequest = Body(...),
+    user: AuthenticatedUser = Depends(require_user),
+    settings: Settings = Depends(get_settings),
+) -> StreamingResponse:
+    """Distil a session into a draft, **in a session of its own, with a schema**.
+
+    Its own session: reading a template and writing a draft are machinery, and
+    replaying them into every later turn of the science conversation is how a
+    context fills with things nobody asked about — and how a wall of directives
+    comes to look like something the user typed.
+
+    Its own schema: the draft's shape is `methods/draft_schema.yaml`, turned
+    into a pydantic model and handed to the agent as `output_schema:`. It used
+    to go through a typed tool, whose schema generator emits flat types — so the
+    model was told a field was "an object" and invented the rest, was refused,
+    and retried forever. It had never been shown a shape.
+
+    The material is the session **rebuilt from provenance and the object
+    store**, plus the run's own input files. Nothing else is needed, so the
+    distiller has no tools at all.
+    """
+    cfg = load_server_config()
+    session_id = request.session_id or f"sess-{user.user_id}-0001"
+    key = f"{user.user_id}:{session_id}:capitalise"
+    workspace = _workspace(settings, user)
+
+    # THE FACTS, read from the platform's own record and never asked of the
+    # model. What it submitted, with which files, in which image: `hpc_submit`
+    # wrote all of it into `jobs.json`. Asked for the command, a model answered
+    # `hpc_submit(command=…)` with a `{job_handle}` placeholder naming no slot;
+    # asked for the input files, it named results it had fetched. Both were in
+    # the registry, exact, the whole time.
+    runs = _runs_of_session(settings, user.user_id, session_id)
+    staged: list[str] = []
+    for run in runs.values():
+        staged += [name for name in run.uploads if name not in staged]
+
+    message = (
+        distiller.PROMPT
+        + promotion.session_digest(
+            settings.provenance_root, settings.object_root, user.user_id, session_id
+        )
+        + promotion.run_inputs(workspace, staged)
+    )
+
+    generated = distiller.build_config(
+        settings.preferences_root / user.user_id / "agent", cfg
+    )
+    controller = await agent_session.controller_for(key, generated)
+    # A fresh history every time: a second capitalisation must not read the
+    # first one's answer as if it were part of the session being distilled.
+    controller.clear()
+
+    #: Why no draft was written, when none was. Kept so it can be SAID: the
+    #: failure used to go to a log line and the screen simply came back empty,
+    #: which reads as "the gesture does nothing" and leaves nobody anything to
+    #: correct. A model answering with an incomplete draft is an ordinary
+    #: outcome, not an incident — it has to arrive where the person is looking.
+    failure: dict[str, str] = {}
+
+    def _on_finished(reply: str, calls: list, usage: list) -> str:
+        """Turn the structured answer into the draft file.
+
+        Here rather than in the agent: the write is the platform's, which is
+        what makes §9's one structural human step structural.
+        """
+        try:
+            outcome = distiller.write_draft(
+                distiller.parse_answer(reply),
+                workspace,
+                owner=user.user_id,
+                runs=runs,
+            )
+        except Exception as exc:
+            log.warning("the distiller's answer was not a draft: %s", exc)
+            failure["reason"] = str(exc)
+            return ""
+        log.info("draft written: %s", outcome["qualified"])
+        return ""
+
+    async def _with_the_reason():
+        """The turn, then why it produced nothing — on the same stream.
+
+        `error` is a frame the transcript renderer already knows, so this lands
+        under the answer that caused it, which is the only place it can be read
+        against what the model actually said.
+        """
+        async for chunk in agent_session.stream_turn(
+            controller,
+            message,
+            meta={
+                "session_id": key,
+                "model": cfg.slapsci_server.model,
+                "tools_enabled": [],
+            },
+            on_finished=_on_finished,
+        ):
+            yield chunk
+        if failure:
+            yield agent_session._sse(
+                {
+                    "type": "error",
+                    "error": (
+                        "No draft was written — the answer above is not one: "
+                        + failure["reason"]
+                    ),
+                }
+            )
+
+    return StreamingResponse(
+        _with_the_reason(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 @router.get("/promotion/draft")
 def promotion_draft(
+    session_id: str = "",
     user: AuthenticatedUser = Depends(require_user),
     settings: Settings = Depends(get_settings),
 ) -> dict:
@@ -84,6 +289,7 @@ def promotion_draft(
             content,
             settings.methods_root,
             capsules.list_capsules(settings.capsule_root, user.user_id),
+            session_id=session_id,
         ),
     }
 
@@ -107,6 +313,7 @@ def promotion_promote(
             capsule=request.capsule,
             packs_root=settings.packs_root,
             overwrite=request.overwrite,
+            selection=_selection(request, settings, user),
         )
     except promotion.PromotionRefused as exc:
         raise HTTPException(

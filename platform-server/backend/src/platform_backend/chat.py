@@ -309,6 +309,45 @@ async def choose(
 
 
 
+async def build_controller(
+    *,
+    user: AuthenticatedUser,
+    settings: Settings,
+    cfg: ServerConfig,
+    key: str,
+):
+    """The head agent, as this user has configured it, under `key`.
+
+    Factored out so the distillation can run on a DIFFERENT key and therefore a
+    different history: reading a template and writing a draft are machinery, and
+    replaying them into every later turn of the science conversation is how a
+    context fills with things nobody asked about.
+    """
+    catalog = load_catalog().filter_by_roles(user.roles)
+    selections = user_prefs.effective_selections_for_user(
+        settings.preferences_root, user.user_id, catalog
+    )
+    api_keys = user_secrets.load_user_api_keys(settings.secrets_root, user.user_id)
+    for tool_id, env_map in api_keys.items():
+        if tool_id in selections:
+            for env_name, value in env_map.items():
+                import os as _os
+                _os.environ[env_name] = value
+
+    generated = agent_session.build_agent_config(
+        catalog, selections, cfg,
+        workdir=settings.workspace_root / user.user_id,
+        config_dir=settings.preferences_root / user.user_id / "agent",
+        packs_root=settings.packs_root,
+        disabled_packs=pack_catalog.disabled_packs(
+            user_prefs.load_user_prefs(settings.preferences_root, user.user_id),
+            settings.packs_root,
+        ),
+        may_build_packs=pack_install._may_install(user, settings),
+    )
+    return await agent_session.controller_for(key, generated), generated
+
+
 @router.post("/stream")
 async def send_message_stream(
     request: ChatRequest,

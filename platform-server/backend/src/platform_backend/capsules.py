@@ -20,6 +20,7 @@ having taught this module what a pseudopotential is.
 
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 
@@ -210,6 +211,56 @@ def fetch_run(handle: str, workspace: Path | str) -> Path | None:
     return destination if destination.is_dir() else None
 
 
+def find_instantiation(workspace: Path | str, handle: str) -> dict | None:
+    """The resolution that produced this run, if it came from a method.
+
+    Staged beside the rendered inputs rather than uploaded with them: how a
+    value was decided is a fact about the instantiation, not an input to the
+    calculation, and a job has no business reading it. Read here at freeze time
+    so the capsule can say whether a person typed the values or a pack proposed
+    them — nothing else would tell a truth run from a suggested one.
+    """
+    root = Path(workspace) / ".instantiations"
+    if not root.is_dir():
+        return None
+    for record in sorted(root.glob("*/instantiation.json")):
+        try:
+            data = json.loads(record.read_text(encoding="utf-8"))
+        except Exception as exc:
+            log.warning("unreadable instantiation record %s: %s", record, exc)
+            continue
+        if data.get("handle") == handle:
+            return data
+    return None
+
+
+def handles_of_session(
+    provenance_root: Path | str, user_id: str, session_id: str
+) -> set[str]:
+    """The job handles submitted during one session.
+
+    A capsule must be the run that ESTABLISHED the method, and freezing one
+    afterwards is not the same thing: it may come from another session, after
+    something changed, and the method would then point at a run that did not
+    produce it. The link is therefore drawn from provenance — `runs.py` writes
+    the handle into `RemoteExecution.dataset_id`, and the record carries the
+    session — rather than left to whoever is clicking.
+    """
+    directory = Path(provenance_root) / user_id
+    if not directory.is_dir():
+        return set()
+    found: set[str] = set()
+    for path in directory.glob("*.yaml"):
+        try:
+            record = load_yaml(path)
+        except Exception:
+            continue
+        if session_id and record.session_id != session_id:
+            continue
+        found |= {r.dataset_id for r in record.remote_executions if r.dataset_id}
+    return found
+
+
 def find_run_id(handle: str, provenance_root: Path | str, user_id: str) -> str | None:
     """The provenance record that submitted this job, if one did.
 
@@ -262,6 +313,10 @@ def list_capsules(root: Path | str, user_id: str) -> list[dict]:
                 # Written by the freeze route so a second click finds this
                 # capsule instead of making a second one of the same run.
                 "job_handle": man.extra.get("job_handle"),
+                # Which session this run belongs to. The review screen needs it
+                # to say whether a capsule established the method being written,
+                # or merely happens to exist.
+                "session_id": man.extra.get("session_id"),
                 "replayable": man.replayable,
                 "external_references": man.external_references,
                 "notes": man.notes,

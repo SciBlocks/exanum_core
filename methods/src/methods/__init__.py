@@ -1,3 +1,5 @@
+from methods.draft import MethodDraft, json_schema, substitutions_by_file, to_method
+from methods.instantiate import Resolution, covers, render, resolve
 from methods.library import (
     Broken,
     Library,
@@ -14,6 +16,8 @@ from methods.model import (
     GivenSlot,
     Method,
     Reference,
+    Run,
+    Step,
     dumps,
     load,
     parse,
@@ -23,6 +27,14 @@ from methods.validate import Problem, errors, refusal, validate
 
 __all__ = [
     "SCHEMA_VERSION",
+    "MethodDraft",
+    "json_schema",
+    "substitutions_by_file",
+    "to_method",
+    "Resolution",
+    "covers",
+    "render",
+    "resolve",
     "Broken",
     "Library",
     "Neighbour",
@@ -35,6 +47,8 @@ __all__ = [
     "GivenSlot",
     "Method",
     "Reference",
+    "Run",
+    "Step",
     "dumps",
     "load",
     "parse",

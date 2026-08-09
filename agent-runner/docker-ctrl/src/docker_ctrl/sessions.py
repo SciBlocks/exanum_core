@@ -49,12 +49,14 @@ class SessionManager:
 
         volumes = {
             str(self._settings.data_dir): {"bind": "/data", "mode": "ro"},
+            # The identity bind — see sidecars.py and apptainer.py. One
+            # directory, one name, on both sides of the boundary.
             str(self._settings.workspace_root / user_id): {
-                "bind": "/workspace",
+                "bind": str(self._settings.workspace_root / user_id),
                 "mode": "rw",
             },
             str(self._settings.provenance_root / user_id): {
-                "bind": "/provenance",
+                "bind": str(self._settings.provenance_root / user_id),
                 "mode": "rw",
             },
         }

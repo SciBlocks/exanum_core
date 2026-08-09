@@ -381,21 +381,35 @@ def _push(url: URL, files: List[Path], remote_dir: str) -> str:
     for local_dir, names in groups.items():
         transport.queue_for_push(names, local_dir, remote_dir)
     _exec(url, f"mkdir -p {remote_dir}")
-    return _transfer_errors(transport.transfer(raise_errors=False))
+    # `raise_errors=False` covers what the transport reports, not what it hits
+    # on the way there. A path that does not exist on this side raises an OSError
+    # from inside the transfer, and it reached the agent as a traceback — which
+    # it cannot act on, and which contradicts what this module promises. The
+    # message is what an agent can read and correct.
+    try:
+        return _transfer_errors(transport.transfer(raise_errors=False))
+    except OSError as exc:
+        return f"local transfer failed ({exc.__class__.__name__}): {exc}"
 
 
 def _pull(url: URL, remote_paths: List[str], local_dir: Path) -> str:
     """rsync remote paths into *local_dir*, grouping by source directory."""
     transport = url.transport
     transport.wipe_transfers()
-    local_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        local_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        return f"cannot write into {local_dir} ({exc.__class__.__name__}): {exc}"
     groups: Dict[str, List[str]] = defaultdict(list)
     for path in remote_paths:
         parent = os.path.dirname(path.rstrip("/")) or "."
         groups[parent].append(os.path.basename(path.rstrip("/")))
     for remote_dir, names in groups.items():
         transport.queue_for_pull(names, str(local_dir), remote_dir)
-    return _transfer_errors(transport.transfer(raise_errors=False))
+    try:
+        return _transfer_errors(transport.transfer(raise_errors=False))
+    except OSError as exc:
+        return f"local transfer failed ({exc.__class__.__name__}): {exc}"
 
 
 # ---------------------------------------------------------------------------

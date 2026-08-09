@@ -1,0 +1,172 @@
+# What a model is asked to answer with when it distils a session into a method.
+#
+# THE TRANSFER SCHEMA, and it is not the domain model. `methods/model.py` holds
+# the strict one: a discriminated union of three slot kinds, `extra="forbid"`, a
+# mapping keyed by slot name. It is strict because a method is edited by hand and
+# a silently dropped key is the worst outcome available.
+#
+# This one is FLAT AND LIST-BASED, and that is not a style choice. A structured
+# schema cannot express a free-key mapping whose values are a discriminated
+# union: asked for one, a provider is told "an object" and nothing more, and the
+# model invents. Measured — it wrote `witness` as a plain sentence on a `given`
+# slot, was refused, retried, and produced a different wrong shape each time. It
+# had never been shown one, so refusing again could not teach it.
+#
+# Lists of named objects and plain strings are what every provider can honour.
+# `methods.draft.to_method` is where this meets the strict model, and what the
+# schema cannot forbid — a `witness_value` on a `given` slot — the conversion
+# drops LOUDLY.
+#
+# Read by `methods.schema_from_yaml`. Field descriptions are what the model
+# actually sees, so they are instructions, not documentation.
+
+DraftSlot:
+  name:
+    type: str
+    description: "the slot's name, as used in {placeholders} — no spaces"
+  kind:
+    type: 'Literal["given", "derived", "fixed"]'
+    description: >-
+      given = the caller supplies it at instantiation (the system, the question,
+      the machine). derived = a pack re-decides it each time. fixed = verified
+      once and frozen; changing one is a new version of the method.
+
+  # given only
+  type:
+    type: 'Optional[str]'
+    default: null
+    description: "given only: structure, float, path…"
+  note:
+    type: 'Optional[str]'
+    default: null
+    description: "given only: what the caller has to supply"
+  reference_value:
+    type: 'Optional[str]'
+    default: null
+    description: >-
+      given only: the value THIS run was given for this slot, written exactly as
+      it appeared. It is the reference case, shown to whoever instantiates the
+      method next — never a default, and the moment they change one the witnesses
+      of the derived slots are dropped. Leave it out only if the run genuinely
+      had no such value.
+
+  # derived only
+  owner:
+    type: 'Optional[str]'
+    default: null
+    description: >-
+      derived only: the pack that decides it, by name, and it MUST be one of
+      `requires`. If no attached pack owns this decision, the slot is `given`
+      and not `derived` — a rule nobody owns is not a rule, it is a number the
+      next person will have to re-derive by hand, and the draft is refused
+      rather than published with an owner nobody can ask.
+  rule:
+    type: 'Optional[str]'
+    default: null
+    description: >-
+      derived only: how it is decided and what it depends on — the species, the
+      geometry, the image. Never just the number this run used.
+  witness_value:
+    type: 'Optional[str]'
+    default: null
+    description: >-
+      derived only: the value THIS run used. A record, never a default — reusing
+      it for another case is the failure the derived kind exists to prevent.
+  witness_for:
+    type: 'Optional[str]'
+    default: null
+    description: "derived only: the case that value applied to"
+
+  # fixed only
+  value:
+    type: 'Optional[str]'
+    default: null
+    description: "fixed only: the frozen value"
+  why:
+    type: 'Optional[str]'
+    default: null
+    description: "fixed only: what verified it, and what would invalidate it"
+
+DraftSubstitution:
+  file:
+    type: str
+    description: >-
+      the file's name, exactly as it appears in "The files these runs were
+      given"
+  literal:
+    type: str
+    description: "the exact text to replace, quoted as it appears in the file"
+  slot:
+    type: str
+    description: "the placeholder that replaces it, e.g. {bounds}"
+
+MethodDraft:
+  name:
+    type: str
+    description: >-
+      the method's name, lowercase, words joined by hyphens — e.g.
+      atomisation-energy-qe. NO owner and NO slash: the namespace is the person
+      publishing, and the platform puts it there. Name what it computes, not
+      which tools it used.
+  version:
+    type: str
+    description: "'x.y.z'. A first draft is 0.1.0"
+  title:
+    type: str
+    description: "one line, in the words someone would search for"
+  requires:
+    type: 'List[str]'
+    description: >-
+      the packs this method needs attached, by name. Every `owner` named by a
+      derived slot must appear here, or nothing will re-decide that slot.
+  reference_case:
+    type: str
+    description: "the system this was established on, e.g. H2"
+
+  inputs:
+    type: 'List[DraftSlot]'
+    description: "every decision point of the method"
+  run_handles:
+    type: 'List[str]'
+    description: >-
+      WHICH runs of this session ARE the method, by handle, in the order they
+      should be repeated — copied exactly from the "job" lines above. This is a
+      judgement and it is yours: a session contains attempts, and a method is
+      the runs that established the result, not everything that was submitted.
+      Their commands and their input files are taken from the platform's own
+      record, so do not retype either — you are choosing, not transcribing.
+      Empty only if nothing in this session should be re-run.
+  substitutions:
+    type: 'Optional[List[DraftSubstitution]]'
+    default: null
+    description: >-
+      which literals in those files become slots. The only editing allowed. A
+      literal that is not in the file is refused rather than applied.
+
+  checks_pre:
+    type: 'Optional[List[str]]'
+    default: null
+    description: "what must be true before anything runs"
+  checks_gate:
+    type: 'Optional[List[str]]'
+    default: null
+    description: "what must hold between steps, so a bad run stops early"
+  checks_post:
+    type: 'List[str]'
+    description: >-
+      what would tell a reader the result is implausible — a sign, a range, a
+      physical limit. Without it a wrong answer that does not crash passes
+      unremarked.
+
+  what_was_done:
+    type: str
+    description: >-
+      the procedure as Markdown, for a HUMAN to read and correct. What was
+      actually done, in order, with the commands as they ran.
+  what_did_not_work:
+    type: 'Optional[str]'
+    default: null
+    description: >-
+      what failed and why. It is what saves the second day. If a value was
+      chosen because it was the default or because it happened to work, say so
+      here rather than inventing a justification.

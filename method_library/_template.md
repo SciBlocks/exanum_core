@@ -36,6 +36,13 @@ uses: []
 
 # The container, by digest, never by a mutable tag. Usually the one its pack
 # declares — see Architecture.md §3, the container is declared once.
+#
+# THE CONTAINER BELONGS TO THE METHOD; THE MACHINE DOES NOT.
+# The image fixes the code version, which is what the results depend on — so it
+# is stated here. WHERE it runs is an execution target chosen each time: the
+# same container on a laptop, on a cluster, on a national centre. If the machine
+# appears among the slots below it is `given`, never `fixed` — freezing it makes
+# the method unusable everywhere except the desk it was written at.
 container: null
 
 # ── The three kinds of slot. This is the whole design ────────────────────
@@ -45,8 +52,9 @@ container: null
 
 inputs:
 
-  # GIVEN — the user supplies it at instantiation. The system, the question.
-  # It carries no value: a value here would be a default nobody agreed to.
+  # GIVEN — the user supplies it at instantiation. The system, the question,
+  # and WHERE IT RUNS. It carries no value: a value here would be a default
+  # nobody agreed to.
   <the-system>:
     kind: given
     type: <structure | float | path | …>
@@ -78,6 +86,37 @@ inputs:
     value: <the value>
     why: <what verified it, and what would invalidate it>
 
+# ── How it runs ──────────────────────────────────────────────────────────
+#
+# The prose below is for a person. THIS is what executes. `{slot}` is replaced
+# by the resolved value of the slot of that name — and only by a slot: nothing
+# here reaches the environment or a path of its own, or the method would work on
+# one desk.
+#
+# Write the inputs as templates rather than pointing at files that happen to
+# exist: what a run was given must be derivable from the method and the values,
+# or the next instantiation is not reproducible from this file.
+#
+# Omit the block entirely and the method is documentation — readable,
+# correctable, and needing somebody to rebuild the commands every time.
+# `files` and `docs` are name -> sha256 of what sits in the directory BESIDE
+# this file, named after it. Never content: fifty lines of script in a front
+# matter would cost this format the one property it is built on. The promotion
+# screen fills them from the frozen run, so you do not write them by hand.
+#
+# `steps` is a LIST, and that is not for symmetry: a method usually has several
+# executions — the same code run three times, or a calculation then a rendering.
+# They share one run directory, so a later step reads what an earlier one wrote.
+# `container` only when a step runs in a different image from the method's.
+run:
+  files: {}
+  docs: {}
+  upload: []          # what cannot be written: a pseudopotential, a structure
+  steps:
+    - name: <what this step does>
+      command: "<the command line, e.g. {an-interpreter} run.py>"
+      outputs: [<what it produces>]
+
 # ── What must hold ───────────────────────────────────────────────────────
 #
 # Prose: a human reads these, and an agent turns them into calls at
@@ -98,9 +137,18 @@ checks:
 # still work", and the only mechanical way to notice that a new container digest
 # changed something. A method without a capsule is a claim; with one it is a
 # reproducible claim, and a reader can verify it by running instead of trusting.
+#
+# `given:` is what THAT run was given, slot by slot. It lives here and not on
+# the slots for the reason a `given` slot carries no value: on the slot it would
+# read as a default nobody agreed to, while here it is what it is — the values
+# of one run, offered to whoever describes the next case, and named as such by
+# the instantiation form. It is also what the witnesses are compared against:
+# change one and every `derived` witness is dropped as stale, which is the
+# behaviour those kinds exist for.
 reference:
   case: <the system this was established on>
   capsule: null
+  given: {}
   result: null
   literature: null
 

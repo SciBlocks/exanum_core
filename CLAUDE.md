@@ -300,6 +300,223 @@ looks identical; and `stdout_hash` stays **absent** rather than hashing what
 `hpc_output` clipped, because a missing measurement is honest and a wrong one is
 not.
 
+**Docker was making a renaming bind, and it broke submission.** `apptainer.py`
+states the rule — *never bind a directory under a different name* — and
+`sidecars.py`/`sessions.py` mounted the workspace at `/workspace` anyway. Two
+things then held different names for one directory: `execution.register()`
+declares the machine's workdir and can only know the HOST path, so a job did
+`mkdir /home/<user>/…` **inside** the container and got "Permission denied" —
+which reads as a rights problem and is a naming one; and `hpc_fetch` rsyncs on
+the host, so it would have pulled from a host `/workspace` that does not exist.
+Docker now uses the identity bind, like apptainer: one path, both sides.
+
+**`raise_errors=False` covers what a transport reports, not what it hits on the
+way.** An OSError from inside `transport.transfer()` reached the agent as a
+traceback, which it cannot act on and which contradicts what the module
+promises. `_push` and `_pull` return the message instead.
+
+**A generic environment had no way to be started at all.** `session.tsx` fetched
+`/sidecars/catalog` into the context and **no component read it**, so Python,
+JupyterLab and Alpine were unreachable from the interface — and `startSidecar`
+had never had a caller. They are not on the Packs page for a good reason (a
+generic container wraps no code: no ontology, no memory, no pack), but "not
+there" had become "nowhere". They live on the **Terminal** tab now, which is
+where you go when what you want is a shell. Starting one also declares it as the
+default machine, so this is what unblocks the head agent.
+
+**Mounting a container declares the machine; the HEAD AGENT could not see it.**
+`platform_backend.execution` writes machines.yaml and makes the new container
+the default — but the head agent had to attach `remote_execution` and delegate
+just to find out whether anything could run. So it planned against a target it
+could not name, and could not tell the user to mount one because it did not know
+none was there. `hpc_check_machine` is now wired into `packs/conversation` as a
+`native:` read — the target, its workdir, whether it schedules. It starts
+nothing: the four verbs stay in the pack with its `surface: privileged`.
+
+**A method's `run:` is a LIST of steps, and its files live beside it.** One
+command was the wrong shape: an atomisation energy is a total energy run three
+times, a calculation followed by a rendering is two images. Steps share one run
+directory so a later one reads what an earlier wrote; those sharing a container
+become one job, and steps in *different* containers are **refused** rather than
+half-run — chaining them means waiting for a job and submitting the next
+elsewhere, which is a background task and not a request. The files are
+`name → sha256` with the bytes in a directory beside the method: fifty lines of
+script inside a front matter costs the format the one property it is built on.
+
+**A method carries what actually ran, taken from the CAPSULE.** After a freeze,
+`replay/inputs/` holds the exact bytes; the workspace may have moved on, and an
+agent rewriting a script between two attempts is the normal case. A file the
+draft templated keeps the draft's version — the capsule holds concrete values,
+and copying those would ship a method frozen on its own reference case — but the
+template must *cover* what ran: its literal parts, in order, in the concrete
+file. And `docs` are separate from `files`: a README in `files` lands in the run
+directory, becomes an input of the next capsule, and muddies the input/output
+split.
+
+**A witness is offered only while the givens have not moved.** Pre-filling a
+`derived` slot with the originating run's value is the convenient thing and
+exactly what the kind exists to prevent. The moment a `given` changes, witnesses
+are dropped and the slot is reported as needing a decision. And **how each value
+was resolved travels with it** — `typed`, `carried`, `witness`, `pack:<name>` —
+into the capsule: a person may decide a derived slot themselves (that is the
+deterministic mode, no model in the loop), and attributing it to the pack would
+be the flattering lie, the one that makes it impossible to tell later which
+values a specialist actually decided.
+
+**A witness compared against nothing is stale forever, and that made the
+staleness rule unobservable.** `resolve()` drops every witness unless it can
+compare the givens against the reference run's — and the reference run's were
+read from `<capsule>/instantiation.json`, a file **nothing has ever written**:
+`capsules_api` keeps the resolution in `manifest.extra.instantiation`. So the
+comparison always answered "unknown", every witness was always dropped, and the
+rule looked like it worked because its conservative branch is indistinguishable
+from its correct one. Worse for the methods that matter most: a run done by hand
+in a conversation has no instantiation record at all, so **every method the
+capitalisation gesture produces** had nothing to compare with. The reference
+case's values are now recorded by the distiller into `reference.given` — under
+`reference:`, never on the slot, where a value on a `given` slot would be the
+default nobody agreed to that `extra="forbid"` exists to refuse. The capsule
+still outranks it: a manifest is a measurement, `reference.given` is a model's
+reading of a transcript.
+
+**Never ask a model for what the platform already holds.** The distiller was
+asked for the whole method, and every field that was a *fact* came back
+paraphrased: `hpc_submit(command=…)` as a step's command with a `{job_handle}`
+placeholder naming no slot, fetched `result.txt` files listed as inputs, and
+`simpson_integration_via_remote_execution` as an id — a name with no namespace,
+where inventing one would have signed for somebody. All three were in
+`jobs.json` and the session, exact, the whole time. The split now runs on one
+line: **what the runs were is a fact, which of them the method is made of is a
+judgement.** The draft answers `run_handles` (and the slots, the rules, the
+checks, the substitutions, the prose); the platform reads the command, the
+uploads, the image and the owner from its own record. A model cannot introduce a
+difference in what it is never asked to repeat.
+
+**`output_schema:` bound the delegation path and nothing else.** An agent
+declared with one builds its `output_model` at construction — and only
+`run_as_tool()` ever passed it to the provider. `Agent.run()`, which is what a
+`SessionController` drives and therefore what every host UI uses, sent the turn
+without it: the schema was built, held, and never mentioned in the call.
+Measured on the distiller — which exists to answer one structured object — a
+fenced **YAML** document of its own invention, with fields (`goal:`,
+`procedure:`, `open_questions:`) that appear in no schema anywhere. Fixed in
+agent-slapsci: `run()` passes `pydantic_model` when the agent has no tools (the
+case the provider honours) and serialises a model answer, because the signature
+says `str` and every caller treats it as one. The rule to carry: **a declared
+constraint that is never handed to the call is decoration** — the same shape as
+a capability that only hides a button.
+
+**A workspace is a desk, not a run.** `workspace_inputs` listed every text file
+at the root of the user's workspace and put it in the distiller's context: two
+empty notebooks and an unrelated Mandelbrot script travelled with a Simpson
+integration, and the model was left to work out which of them the calculation
+had used. What a run was given is what `hpc_submit` staged — `uploads` in
+`jobs.json`, the same split the capsule builds on — so `run_inputs` takes that
+list and reads nothing else. Empty means empty: a list to guess from is worse
+than no list, because a guess reaches the method as a run file.
+
+**A second agent needs the deployment's provider, not a plausible default.**
+`distiller.build_config` hardcoded `provider="anthropic"` and passed
+`slapsci_server.model` **whole** — so the API was asked for a model named
+`anthropic/claude-sonnet-5`, the prefix `provider_and_model()` exists to strip.
+The turn died at the provider, the reply came back empty, `parse_answer` found
+no JSON, and the capitalisation screen showed **no draft and no reason** —
+indistinguishable from a button that does nothing. A deployment on the proxy
+route (a bare model name, `openai`) was worse: right prefix, wrong endpoint, no
+key. One function reads `provider/model`, and every agent this backend generates
+goes through it. The second half of the lesson: the failure was caught, logged,
+and dropped. It travels on the stream now, as an `error` frame the transcript
+already renders, under the answer that caused it — and `distil()` stays on the
+step showing that transcript instead of advancing to an empty editor.
+
+**A `useCallback` with `[]` freezes the props of the FIRST render, and the chat
+learns its session id from the first `meta` frame.** `MethodReview` is mounted
+with the page, long before a session exists, so its `load` closed over
+`sessionId = null` for good: every request went out with an empty `session_id`,
+the backend answered `this_session: false` for every job, and step 3 announced
+"aucun run à geler dans cette session" about a session that had just run two.
+`distil()` reads `sessionId` from the render scope, so the draft carried the very
+runs the freeze screen could not see — which is the shape of the bug to
+recognise: **one part of a dialog right and another wrong about the same fact
+means a stale closure, not a backend.** The reset-to-step-1 lives in its own
+effect now, or reloading on a late session id would send you back to step 1
+while you were reading step 3.
+
+**A reload that re-reads the file undoes what the click just attached.** The
+review screen's `freeze()` set `capsule` and then called `load()`, which assigns
+`capsule` from the DRAFT's `reference.capsule` — null on a fresh draft. The gel
+attached a capsule and the refresh detached it, silently; `promote` then posted
+`capsule: null` and `run_files: null` behind it, and the method landed in the
+library "sans capsule" with none of the frozen run's files. Reload first, attach
+after. The general shape: in a dialog where a state is both *fetched* and
+*chosen*, every fetch must be told which of the two it is allowed to win.
+
+**A root two components must agree on cannot default to a relative path.** Every
+store in `Settings` is written and read by the backend alone, so a cwd-relative
+default merely puts it wherever the backend was launched — `.gitignore` says as
+much. `methods_root` is different: the packs read it too, through
+`METHODS_ROOT: "{here}/../../method_library"`. Left relative it published into
+`platform-server/backend/method_library/` (dev.sh runs the backend from there)
+while every agent read `<repo>/method_library` — two libraries, and `find_method`
+could not see what the review screen had just written. It now DERIVES from
+`packs_root`, which is the packs' own expression, so they agree by construction.
+Consequence for tests: deriving one root from another means pinning one no longer
+isolates the other, and a fixture pointing `packs_root` at the real repository
+published into the real library until it pinned both.
+
+**A capsule must be the run that ESTABLISHED the method, so it is attached at
+capitalisation and never afterwards.** A run frozen later may come from another
+session, after something changed, and the method would then point at a run that
+did not produce it. `handles_of_session` draws the link from provenance —
+`runs.py` writes the handle into `RemoteExecution.dataset_id` and the record
+carries the session — rather than leaving it to whoever is clicking.
+
+**The container belongs to a method; the machine does not.** The image fixes the
+code version, which is what the results depend on. WHERE it runs is chosen each
+time — the same container on a laptop, a cluster, a national centre — so a slot
+naming a machine is `given`, never `fixed`, and the validator warns when one is
+frozen. A method that fixed its target would be unusable everywhere except the
+desk it was written at.
+
+**A cut tool result must say it was cut.** `MAX_RESULT_CHARS = 4000` bounds what
+travels to a UI, and `ToolResultInfo` carries `truncated`, `total_chars` and the
+whole text as `full` — but `transcript.js` rendered only `result`, so a file
+simply ended mid-sentence and a reader took the truncation for the content. Fixed
+upstream in `agent-slapsci/gui/transcript/transcript.js` and copied over: never
+patch `public/transcript/`, the desktop GUI renders from the same file.
+
+**A gesture the platform initiates must not run in the user's conversation.**
+The capitalisation prompt used to be sent as a chat message: it read as a wall of
+directives the user appeared to have typed, and — worse — reading a template and
+writing a draft stayed in the history and were re-sent to the model on every
+later turn. It now runs on its own controller key (`<session>:capitalise`), fed
+the session **rebuilt from provenance and the object store**, which is what that
+store was built for. The rule generalises: machinery belongs in its own session.
+
+**"The signature is the schema" holds for scalars and nothing else.**
+`create_tool_from_function` emits FLAT types: a `dict` parameter reaches the
+model as `{"type": "object"}` with no `properties`, a `list` as an array with no
+`items`. Asked for a mapping of typed slots through a tool, a model was told
+"an object" and invented — `witness` as a plain sentence on a `given` slot,
+refused, retried, a different wrong shape each time. It had never been shown one,
+so refusing again could not teach it.
+
+The draft is a **structured answer** now, not a tool call. `methods/
+draft_schema.yaml` describes it AS DATA — a Python class would be a second
+definition of a format `model.py` already owns — `schema_from_yaml` (copied from
+lara-hpc, self-contained) turns it into a pydantic model, and its JSON Schema is
+the distiller's `output_schema:`. The trip survives because agent-slapsci's
+`schema_to_pydantic` keeps nesting now; while it flattened, every link undid the
+one before.
+
+Two consequences worth keeping. The transfer shape is **flat and list-based**
+because no structured schema expresses a free-key mapping of a discriminated
+union — so `to_method` is where it meets the strict model, and what the schema
+cannot forbid it **reports**: a `witness_value` on a `given` slot is dropped
+loudly. And the distiller has **no tools at all** — the session digest and the
+run's own files are in the message — so there is no loop that can fail to
+converge.
+
 **`pack_kit.panels` is for a LIBRARY'S OWN interface, not for platform pages.**
 The contract exists so always-on-memory's graph UI and agent-slapsci's transcript
 are composed rather than rewritten. A page the platform itself serves — Methods,
@@ -380,6 +597,12 @@ actually computed.
 ## Where things are
 
 ```
+method_library/        THE LIBRARY — the method files themselves, and a separate
+                       directory from the package below. Merged, `template.md`
+                       and every `.md` under `src/`/`tests/` were indexed as
+                       methods and a head agent planned from placeholders. A
+                       leading `_` means "not a method" (`_template.md`), the
+                       convention `packs/_template/` already uses.
 methods/               the method format — its own package, like provenance/.
                        A method is a first-class object here, not a pack detail:
                        three kinds of slot (given/derived/fixed) as a
@@ -434,11 +657,11 @@ Sibling repositories, all editable: `agent-slapsci`, `slapsci`,
 ## Testing
 
 ```bash
-uv run python -m pytest -q                              # 359 here
-(cd ../agent-slapsci && uv run python -m pytest -q)     # 404 there
+uv run python -m pytest -q                              # 424 here
+(cd ../agent-slapsci && uv run python -m pytest -q)     # 419 there
 (cd platform-server/frontend && npx tsc --noEmit)
 uv run agent-slapsci --validate -c packs/<name>/config.yaml   # must exit 0
-uv run python -m methods methods/                             # method files
+uv run python -m methods method_library/                      # method files
 #   add --packs-root packs on real methods; the template names placeholders
 uv run python -m provenance.replay <capsule>                  # empty $HOME
 ```
@@ -453,10 +676,10 @@ Not visible in a diff of this repo, and nothing is committed anywhere:
 
 | repository | change |
 |---|---|
-| `agent-slapsci` | `AgentPool.attach_agent()`, retained wiring, LLM overrides on pools, CLI overrides reaching pools, delegation memory, `alias` on delegate tools, **`.tool-out` no longer a capped scroller** in `gui/transcript/transcript.css`, **`EventType.USAGE`** (`UsageInfo`, `from_step` keeps LLM_END for its tokens, session totals on the controller, `usage` handled in `transcript.js`), **an interrupted turn is closed in the history** (`_mark_interrupted`) |
+| `agent-slapsci` | **`schema_to_pydantic` keeps nesting** — arrays of objects, nested objects, `enum` as `Literal`, `anyOf` for `Optional`, `$ref` against `$defs` — so `output_schema:` finally hands a provider a shape instead of the word "object"; `AgentPool.attach_agent()`, retained wiring, LLM overrides on pools, CLI overrides reaching pools, delegation memory, `alias` on delegate tools, **`.tool-out` no longer a capped scroller** in `gui/transcript/transcript.css`, **`EventType.USAGE`** (`UsageInfo`, `from_step` keeps LLM_END for its tokens, session totals on the controller, `usage` handled in `transcript.js`), **an interrupted turn is closed in the history** (`_mark_interrupted`), **`output_schema:` binds `Agent.run()`** and not only `run_as_tool` — a schema declared for a controller-driven agent was built and never passed to the provider |
 | `always-on-memory-slapsci` | import-time config capture, `purge_source`, triplet dedup, `MEMORY_COREFERENCE`, `run_coreference`, **capabilities** (`memory_agent/capabilities.py`, `--capabilities`, `/capabilities`, gated background tasks), `MEMORY_`-prefixed env names accepted by the server, SPA derives its API base from its own URL |
 | `tools_for_agent` | `triplet_mode` passed through (it was silently dropped) |
-| `slapsci` | `create_tool_from_function` resolves annotations through `get_type_hints` and unwraps `Optional`, so a tool schema stops declaring every parameter a string |
+| `slapsci` | `create_tool_from_function` resolves annotations through `get_type_hints` and unwraps `Optional`, so a tool schema stops declaring every parameter a string. **Still emits FLAT types**: a `dict` parameter is `{"type": "object"}` with no `properties`, a `list` is an array with no `items` — so "the signature is the schema" holds for scalars and for nothing else |
 
 **A pack's container is declared once**, in the `container:` block of its own
 `config.yaml` — image, measured digest, code version. It used to be declared

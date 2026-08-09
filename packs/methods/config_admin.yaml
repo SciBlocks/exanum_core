@@ -68,7 +68,7 @@ agents:
         - file: "{here}/tools/method_tools.py"
           functions: [list_methods, find_method, read_method, check_method, similar_methods]
           env:
-            METHODS_ROOT: "{here}/../../methods"
+            METHODS_ROOT: "{here}/../../method_library"
             METHODS_PACKS_ROOT: "{here}/.."
       options:
         show_tool_calls: true

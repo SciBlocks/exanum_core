@@ -151,3 +151,80 @@ def test_registering_never_raises_on_a_broken_state_dir(tmp_path, monkeypatch):
 
     execution.register(_apptainer(), tmp_path / "ws")      # must not raise
     execution.unregister("pack-quantum_espresso")          # nor must this
+
+
+# ---------------------------------------------------------------------------
+# What the head agent can see
+# ---------------------------------------------------------------------------
+
+
+def test_the_head_agent_reads_the_machine_the_host_declared(state, tmp_path) -> None:
+    """Mounting already made it the default; the head agent could not see it.
+
+    It had to attach `remote_execution` and delegate just to find out whether
+    anything could run — so it planned against a target it could not name, and
+    could not tell the user to mount one because it did not know none was there.
+    `hpc_check_machine` is wired into `packs/conversation` for exactly this, and
+    this test is that the two sides read the same file: the host writes
+    machines.yaml, the agent's module object reads it.
+    """
+    import importlib.util
+    import sys
+
+    execution.register(_apptainer(name="pack-python", status="running"), tmp_path)
+    assert _read(state).get("default") == "pack-python"
+
+    # Loaded the way the conversation pack loads it — its own module object,
+    # `file:` at the same source, as agent-slapsci gives every native entry.
+    source = (
+        Path(__file__).resolve().parents[3]
+        / "packs"
+        / "remote_execution"
+        / "tools"
+        / "hpc_remote"
+        / "hpc_remote.py"
+    )
+    name = "hpc_remote_as_the_head_agent_sees_it"
+    sys.modules.pop(name, None)
+    spec = importlib.util.spec_from_file_location(name, source)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    try:
+        answer = module.hpc_check_machine()
+    finally:
+        sys.modules.pop(name, None)
+
+    # It names the target rather than shrugging. Whether the container answers
+    # is another matter — nothing is running here — but the DECLARATION is what
+    # the head agent needs before it plans anything.
+    assert "pack-python" in answer
+
+
+def test_with_nothing_mounted_the_answer_is_no_default(state) -> None:
+    """The sentence the head agent is told to relay, and the state it relays it
+    from. Guessing a machine name instead is how a calculation quietly runs
+    somewhere the user did not choose."""
+    import importlib.util
+    import sys
+
+    source = (
+        Path(__file__).resolve().parents[3]
+        / "packs"
+        / "remote_execution"
+        / "tools"
+        / "hpc_remote"
+        / "hpc_remote.py"
+    )
+    name = "hpc_remote_empty_registry"
+    sys.modules.pop(name, None)
+    spec = importlib.util.spec_from_file_location(name, source)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    try:
+        answer = module.hpc_check_machine()
+    finally:
+        sys.modules.pop(name, None)
+
+    assert "no default" in answer.lower() or "ERROR" in answer

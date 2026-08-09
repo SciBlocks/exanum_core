@@ -191,6 +191,33 @@ def test_an_unvalidated_draft_warns_and_does_not_fail() -> None:
     assert any(p.where == "validated_by" for p in problems)
 
 
+def test_freezing_the_machine_warns() -> None:
+    """A target is not part of a method.
+
+    The same container on another centre is the normal case, not an exception —
+    running on Jean Zay instead of a laptop must not require a new method. The
+    CONTAINER is the opposite: it fixes the code version, which is what the
+    results depend on, so it belongs in the file.
+    """
+    with_target = GOOD.replace(
+        "  pseudo_dir:\n    kind: fixed\n    value: ./",
+        "  machine:\n    kind: fixed\n    value: jean-zay-cpu",
+    )
+    problems = validate(parse(with_target))
+
+    assert errors(problems) == []
+    machine = next(p for p in problems if p.where == "inputs.machine")
+    assert "execution target" in machine.message and "given" in machine.message
+
+
+def test_the_same_slot_as_given_does_not_warn() -> None:
+    as_given = GOOD.replace(
+        "  pseudo_dir:\n    kind: fixed\n    value: ./\n    why: the capsule carries the UPFs beside the deck",
+        "  machine:\n    kind: given\n    type: string",
+    )
+    assert not any(p.where == "inputs.machine" for p in validate(parse(as_given)))
+
+
 def test_no_post_check_warns() -> None:
     problems = validate(parse(GOOD.replace("  post: [the result is positive]", "  post: []")))
     assert any(p.where == "checks.post" for p in problems)
@@ -259,7 +286,7 @@ def test_a_pathed_requirement_is_refused_before_anything_resolves_it(
 
 
 def test_the_template_parses_and_has_no_errors() -> None:
-    template = Path(__file__).resolve().parents[1] / "template.md"
+    template = Path(__file__).resolve().parents[2] / "method_library" / "_template.md"
     method = load(template)
     problems = validate(method)
 
@@ -302,8 +329,41 @@ def test_the_template_is_generic_and_therefore_refused(tmp_path) -> None:
     behind. So `--packs-root` fails here until `requires:` is filled in.
     """
     root = Path(__file__).resolve().parents[2]
-    method = load(root / "methods" / "template.md")
+    method = load(root / "method_library" / "_template.md")
 
     assert all(name.startswith("<") for name in method.requires)
     refused = refusal(method, root / "packs")
     assert refused and "not installed" in refused
+
+
+def test_a_placeholder_naming_no_slot_is_an_error() -> None:
+    """Nothing else can fill one, so it cannot render — and finding that out at
+    instantiation means finding it out in front of somebody computing."""
+    from methods.model import Method, Run, Step
+    from methods.validate import validate
+
+    method = Method(
+        id="devuser/x",
+        version="0.1.0",
+        run=Run(steps=[Step(command="python3 run.py {job_handle}")]),
+    )
+
+    problem = next(p for p in validate(method) if "job_handle" in p.message)
+    assert problem.level == "error"
+    assert problem.where == "run.steps[0].command"
+
+
+def test_a_tool_call_in_a_step_is_flagged() -> None:
+    """`hpc_submit(...)` is how an agent submits; a step is what runs inside the
+    job. A method carrying the submission would submit a submission."""
+    from methods.model import Method, Run, Step
+    from methods.validate import validate
+
+    method = Method(
+        id="devuser/x",
+        version="0.1.0",
+        run=Run(steps=[Step(command='hpc_submit(command="python3 run.py")')]),
+    )
+
+    problem = next(p for p in validate(method) if "tool call" in p.message)
+    assert problem.level == "warning"

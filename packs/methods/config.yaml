@@ -112,7 +112,7 @@ agents:
             # Absolute: a relative root resolves against whatever directory the
             # process stands in, and a library that turns up silently empty is
             # worse than one that is missing.
-            METHODS_ROOT: "{here}/../../methods"
+            METHODS_ROOT: "{here}/../../method_library"
             METHODS_PACKS_ROOT: "{here}/.."
       options:
         show_tool_calls: true

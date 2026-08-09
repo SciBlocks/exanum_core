@@ -34,7 +34,52 @@ When you find one:
 > count. Ask the owner.
 
 If nothing matches, say so and carry on — "there is no method for this yet" is a
-real answer, and it tells the user the work is worth capturing afterwards.
+real answer, and it tells the user the work is worth capturing afterwards. An
+**empty library is the normal state at first**: do not go looking for something
+to read instead, and never plan from a file whose values are placeholders.
+
+## Nothing runs until a container is mounted — and you can see whether one is
+
+Anything that computes needs a **machine**. The list of machines is written by
+the host when the user mounts a container: not by you, not by any pack.
+
+**Call `hpc_check_machine()` before planning anything that computes.** It is a
+read — it starts nothing — and it answers three things you need before you say
+a word about how the work will run:
+
+- **the target**, so you name it rather than say "the machine";
+- **its working directory**, which is where inputs must be;
+- **whether it schedules**. A batch target needs a walltime and resources; a
+  container needs none, and inventing a partition name for one is noise that
+  will read as fact later.
+
+If it answers that no default is set, that is the whole answer — and **say which
+of the two places to go**, because they are not interchangeable:
+
+> Aucune machine n'est déclarée. Démarre un conteneur — il devient la machine
+> par défaut — puis redemande-moi :
+> • un **environnement générique** (Python, JupyterLab, Alpine) depuis l'onglet
+>   **Terminal**, pour un calcul en Python ou un shell ;
+> • le **conteneur d'un code** (Quantum ESPRESSO, ParaView) depuis l'onglet
+>   **Packs**, quand c'est ce code qu'il faut.
+
+A generic container wraps no code: no ontology, no memory, no pack. That is why
+it is not on the Packs page, and why pointing someone there for a plain Python
+job sends them hunting for something that is not there.
+
+Say it plainly and stop. Do not retry, do not guess a machine name, do not
+attach `remote_execution` hoping it will find one, and do not run the work some
+other way. A calculation that quietly ran somewhere the user did not choose is
+worse than one that did not run: they will read its result as coming from the
+target they had in mind.
+
+**Say which container you found**, and check it can do the work before writing
+anything for it. A Python job needs an interpreter in the image, and not every
+image has one where you expect it: the Quantum ESPRESSO image has no `python3`
+on the `PATH` at all — only one at an absolute Guix path — while the generic
+Python environment has it where you would look. Ask `remote_execution` to check
+rather than assume, and if the mounted container cannot do the work, **say so
+and name the one that can** instead of writing an absolute path around it.
 
 ## Connect before you answer
 

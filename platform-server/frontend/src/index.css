@@ -2255,3 +2255,106 @@ code, pre, .status-badge, .nav-badge, .composer-hint, .tree-size, .viewer-meta,
 .capsule-failed ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
 .cmp-differ, .cmp-missing { color: var(--red); }
 .cmp-volatile { color: var(--muted); }
+
+/* The promotion dialog says what it is for before it shows anything. It used to
+ * open straight onto a YAML editor, which told a first-time reader nothing about
+ * what they were being asked to do. */
+.method-lede {
+  margin: 0 1.1rem 0.5rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.method-steps {
+  display: flex;
+  gap: 1.2rem;
+  list-style: none;
+  margin: 0 1.1rem 0.6rem;
+  padding: 0 0 0.6rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.method-steps li { display: flex; align-items: center; gap: 0.4rem; }
+.method-steps span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.18);
+  font-weight: 600;
+}
+.method-steps .is-current { color: var(--text); font-weight: 600; }
+.method-steps .is-current span { background: var(--action); color: #fff; }
+.method-steps .is-done span { background: rgba(80, 160, 120, 0.35); }
+
+.method-stage { display: flex; flex-direction: column; gap: 0.6rem; }
+.method-stage > p { margin: 0; line-height: 1.55; }
+
+/* The distillation runs in its own session and is shown read-only: same
+ * renderer as the chat, no composer. Capped so the dialog keeps its footer on
+ * screen — the buttons are the reason the dialog is open. */
+.method-distill {
+  height: 320px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  position: relative;
+}
+.method-distill > iframe { width: 100%; height: 100%; border: 0; }
+
+.methods-verify {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0.7rem;
+  margin-bottom: 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.method-files { list-style: none; margin: 0.3rem 0; padding: 0; }
+.method-files li { margin: 0.2rem 0; }
+.method-files label { display: flex; align-items: center; gap: 0.45rem; cursor: pointer; }
+
+.methods-run {
+  padding: 0.7rem;
+  margin-bottom: 0.7rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.methods-run h3 { margin: 0; font-size: 0.9rem; text-transform: uppercase; color: var(--muted); }
+.methods-slots { border-collapse: collapse; width: 100%; }
+.methods-slots td { padding: 0.25rem 0.5rem 0.25rem 0; vertical-align: top; }
+.methods-slots td:first-child { white-space: nowrap; }
+.methods-slots td:first-child .slot-kind { margin-left: 0.4rem; }
+/* An unfilled slot is what stops the run, so it is what the eye should find. */
+.methods-slots .is-open input { border-color: var(--red); }
+.methods-run label { display: flex; flex-direction: column; gap: 0.2rem; }
+
+/* Starting a generic environment. On the Terminal tab and not on Packs: a
+ * generic container wraps no code — no ontology, no memory, no pack — and the
+ * reason anyone wants one is a shell. Starting it also declares it as the
+ * default machine, which is what lets the head agent run anything. */
+.env-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  padding: 0.35rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+.env-label {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  cursor: help;
+}

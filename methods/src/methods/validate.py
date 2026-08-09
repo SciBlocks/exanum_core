@@ -26,7 +26,26 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from methods.model import ID, USES, VERSION, DerivedSlot, Method
+import re
+
+from methods.model import ID, USES, VERSION, DerivedSlot, FixedSlot, Method
+
+#: Names that usually mean "where this ran" rather than "how it is done".
+#: Heuristic and over-reporting on purpose, like a capsule's external
+#: references: it feeds a warning a human reads, not a decision anything takes.
+_TARGET_WORDS = re.compile(
+    r"machine|cluster|host|centre|center|partition|queue|scheduler|account",
+    re.IGNORECASE,
+)
+
+#: The same placeholder grammar `instantiate.render` substitutes on. Duplicated
+#: rather than imported so `validate` stays readable on its own; if one moves,
+#: this one has to move with it.
+_PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+#: `name(arg=...)` — a Python call, which is how an agent talks to a tool and
+#: not how a job runs a code.
+_A_CALL = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\(.*\)$", re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -98,6 +117,53 @@ def validate(method: Method) -> list[Problem]:
                     "pack that owns the rule will not be attached, so the slot "
                     "looks like a decision someone will make and is a number "
                     "nobody will ever re-decide",
+                )
+            )
+
+    for name, slot in method.inputs.items():
+        if isinstance(slot, FixedSlot) and _TARGET_WORDS.search(name):
+            found.append(
+                Problem(
+                    "warning",
+                    f"inputs.{name}",
+                    "this looks like an execution target, and a target is not "
+                    "part of a method. Freezing it makes the method unusable "
+                    "anywhere else — the same container on another centre is "
+                    "the normal case, not an exception. Make it `given`. The "
+                    "CONTAINER does belong to the method: it fixes the code "
+                    "version, which is what the results depend on.",
+                )
+            )
+
+    # Every `{placeholder}` must name a slot. Nothing else can fill one — not
+    # the environment, not a path, not a value a tool returned mid-run — so a
+    # command holding `{job_handle}` cannot render, and finding that out at
+    # instantiation means finding it out in front of somebody trying to compute
+    # something. `render()` raises there; this says it here.
+    for index, step in enumerate(method.run.steps if method.run else []):
+        for name in sorted(set(_PLACEHOLDER.findall(step.command))):
+            if name not in method.inputs:
+                found.append(
+                    Problem(
+                        "error",
+                        f"run.steps[{index}].command",
+                        f"{{{name}}} names no slot, so nothing can fill it. A "
+                        f"placeholder is replaced by a slot's resolved value and "
+                        f"by nothing else — a handle a tool returned mid-run is "
+                        f"not a value this method holds",
+                    )
+                )
+        # A tool call is not a command line. `hpc_submit(...)` is how an AGENT
+        # submits; what belongs here is what runs INSIDE the job, and a method
+        # carrying the submission would submit a submission.
+        if _A_CALL.match(step.command.strip()):
+            found.append(
+                Problem(
+                    "warning",
+                    f"run.steps[{index}].command",
+                    "this reads as a tool call rather than a command line. The "
+                    "steps are what runs inside the job; submitting, polling and "
+                    "fetching are how a run is driven, not part of what it does",
                 )
             )
 

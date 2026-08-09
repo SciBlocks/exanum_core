@@ -26,6 +26,24 @@ that will submit something, because it changes what you must supply:
 |---|---|
 | a scheduler (`sbatch`, `qsub`, `bsub`) | resources are required: `time_limit`, and usually `nodes`/`ntasks`, `partition`, `account`. Missing them is how a job is refused at the queue, or worse, accepted and killed at the walltime |
 | no scheduler (plain bash — a container) | pass **none** of them. They are meaningless here, and inventing a partition name for a container is noise that will read as fact later |
+| **no default set at all** | nothing can run yet, and **you cannot fix it** — see below |
+
+### When there is no machine
+
+`hpc_check_machine()` answering *"no default set"* is not a failure to work
+around. There is genuinely no target: the list of machines is written by the
+host when a container is mounted, and the tools that would let you declare one
+are deliberately absent from this pack.
+
+So say exactly this, and stop:
+
+> Aucune machine n'est déclarée. Démarre un conteneur depuis l'onglet
+> **Packs** — il devient la machine par défaut — puis redemande-moi.
+
+Do not retry, do not guess a name, and do not fall back to running the work
+locally through some other tool. A calculation that quietly ran somewhere the
+user did not choose is worse than one that did not run: they will read its
+result as coming from the target they had in mind.
 
 If the user asked for something the target cannot do — a 64-node run against a
 local container — say so plainly and stop. Do not silently shrink the request.

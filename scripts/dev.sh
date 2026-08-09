@@ -45,6 +45,13 @@ export PLATFORM_AUTH_MODE="$AUTH_MODE"
 # what lets a pack hand a file to another agent.
 export PLATFORM_WORKSPACE_ROOT="$RUNNER_WORKSPACE_ROOT"
 export PLATFORM_PACKS_ROOT="${PLATFORM_PACKS_ROOT:-$ROOT/packs}"
+# Absolute, like the two above and for the same reason: the backend runs from
+# platform-server/backend, the agents read these paths too, and a relative
+# default makes the two look at different directories without saying so.
+export PLATFORM_METHODS_ROOT="${PLATFORM_METHODS_ROOT:-$ROOT/method_library}"
+export PLATFORM_CAPSULE_ROOT="${PLATFORM_CAPSULE_ROOT:-$ROOT/capsule_store}"
+export PLATFORM_OBJECT_ROOT="${PLATFORM_OBJECT_ROOT:-$ROOT/object_store}"
+export PLATFORM_PROVENANCE_ROOT="${PLATFORM_PROVENANCE_ROOT:-$ROOT/provenance_store}"
 
 pids=()
 cleanup() {

@@ -639,6 +639,123 @@ better to bring them back holding a number than holding a question.
 `## What did not work` is §11 at the scale of one method. A script cannot carry
 it, which is most of why a script is not enough.
 
+### A workflow is one method with several steps, each carrying its directory
+
+**Designed, not built.** What follows is the target form; the current code holds
+the first half of it and refuses the second, on purpose.
+
+The problem is measured, on the first real method this repository produced. A
+Simpson integration to a stated tolerance is *two* runs — a convergence sweep
+that fixes the interval count, then the integration itself — and the platform
+recorded both, with their real commands:
+
+```
+python-convergence_check-…  → ['convergence_check.py']   /usr/local/bin/python3 convergence_check.py
+python-simpson-integration-… → ['params.txt','integrate.py']  python3 integrate.py
+```
+
+Three walls stand there at once. `run.files` is a **flat** map, so the method
+cannot say which file belongs to which step. A capsule freezes **one** job, so
+`reference.capsule` can never furnish both steps — whichever run is frozen, the
+other step's file is "not among the frozen run's inputs". And `instantiate`
+**refuses** two steps in two containers with a 501, because chaining them means
+waiting for a job and submitting the next elsewhere, which is a background task
+and not a request.
+
+All three have the same root: steps share one run directory, so the link between
+them is the filesystem and is written nowhere.
+
+**The target form makes the step the unit.** Each step carries its own run
+directory, its own files, and the edges it needs — and the edges are what the
+shared directory used to hide:
+
+```yaml
+run:
+  steps:
+    - name: convergence
+      container: python/3.11@sha256:…       # the method's, unless it says otherwise
+      files: {convergence_check.py: sha256:…}
+      command: "{interpreter} convergence_check.py"
+      outputs: [n_intervals.txt]
+    - name: integrate
+      files: {params.txt: sha256:…, integrate.py: sha256:…}
+      needs:                                 # the edge, declared
+        - from: convergence
+          take: [n_intervals.txt]
+      command: "{interpreter} integrate.py"
+      outputs: [result.txt]
+```
+
+Four rules fall out of it, and each is a decision rather than a detail.
+
+**The container belongs to the step; the machine never does.** §7's rule stands
+unchanged — the image fixes the code version, which is what the results depend
+on, so it is written in the method; *where* it runs is chosen at every
+instantiation. A workflow whose steps run on different machines therefore
+resolves a target **per step** at instantiation, from a `given` slot or from the
+mounted default. A method naming its machines works at one desk.
+
+**An edge is a transfer, and a no-op when it does not have to be one.** Two
+steps on the same machine and the same container may keep one directory, and
+`needs` then costs nothing. Across machines it is a pull to the host and a push
+onward — which is what remotemanager's transports already do, and why the
+identity bind matters: rsync addresses a host path, never a container's.
+
+**One capsule per step.** This is what dissolves the second wall rather than
+patching it: each step is a run that was given files and produced results, which
+is exactly what a capsule is. A workflow's reference is then the ordered set of
+its steps' capsules, and replaying **one** step becomes possible for the first
+time, because its inputs are named instead of inherited from whatever the
+previous step left lying around.
+
+**The orchestrator is a resumable sequencer, not a DAG engine.** It holds one
+state machine per step, persisted, so a backend restart resumes instead of
+losing the thread; the HTTP request never waits for a calculation. What stays
+refused is the rest of a workflow language: no conditionals, no loops, no
+fan-out. A method is a list of steps with declared edges — the thing a physicist
+corrects. Running the same method over twenty values is **instantiating it
+twenty times**, a separate feature with a separate name, and letting it into the
+format would turn the document back into a pipeline nobody reads.
+
+### Why the engine is ours, having looked
+
+Checked, because "there must be a library for this" is usually right:
+
+- **remotemanager already chains** — `dataset/dependency.py` holds a real
+  parent/child network — but the whole chain is staged through `ds_list[0].url`
+  as one master script, with the child's run line written **inside the parent's
+  jobscript**. That is same-machine, self-submitting chaining: excellent on a
+  cluster, and not what a cross-machine workflow needs. We keep it for what it
+  is good at — submit, poll, transfer, per machine.
+- **jobflow-remote** does exactly the cross-machine thing, with a runner daemon
+  and a per-job worker. Its price is a **MongoDB**, a daemon, and *matching
+  Python environments on runner and worker*, because it serialises a Python Job
+  and re-executes it remotely. Our steps are not Python functions; they are
+  commands **inside a container** whose digest is the thing we freeze. We would
+  be adopting a Python-function engine to run shell lines, and standing a second
+  provenance store beside our own. Its **state machine** is worth borrowing
+  though — uploaded, submitted, run-finished, downloaded, completed — because
+  that is what makes a restart resumable and a UI honest.
+- **PSI/J** is a submission abstraction only. We have that layer.
+- **Snakemake, Nextflow, Parsl, Airflow, Maestro** each *own the workflow
+  definition*. Adopting one means the method's `run:` block stops being the
+  source of truth or becomes a compilation target — which is §1's line exactly:
+  we **produce** what those engines run, we are not written in one.
+- **AiiDA** was not checked to the end. From what is known it is provenance-first
+  with its own daemon, database and broker, and its own provenance graph, which
+  would duplicate `provenance/` and the capsule rather than serve them.
+
+So: a few hundred lines of sequencer over remotemanager's transports, with
+jobflow-remote's states as the vocabulary. The reason is not "not invented here"
+— it is that every candidate wants to own either the definition or the
+provenance, and those two are the only things this repository actually has.
+
+**Owed before any of it.** A guard at publication: a method may not enter the
+library naming files it does not carry. Publishing without a capsule currently
+skips the copy and keeps the digests, so the library can hold a method whose
+first instantiation fails on a missing file — which is how this whole question
+surfaced.
+
 ### The capsule, and the rule that governs it
 
 > **The agent is never in the replay path.**
@@ -1175,7 +1292,7 @@ through the review.
 
 `methods/`, its own package beside `provenance/`, because a method is a
 first-class object of this architecture and not a detail of pack-kit.
-`methods/template.md` is the reference — copy it, do not edit it.
+`method_library/_template.md` is the reference — copy it, do not edit it. The library is a **separate directory from the package**: merged, the template and every `.md` under `src/` and `tests/` were indexed as methods, and a head agent looking for existing work planned from placeholders. A leading `_` means "not a method", as `packs/_template/` already does.
 
 **The three kinds of slot are a discriminated union, not one model with optional
 fields.** A `derived` slot with no `owner` and no `rule` is therefore a *parse*
@@ -1324,7 +1441,8 @@ before the frontend answers it would hang every write.
 | **the promotion gesture** | a **Capitaliser** button that adds a message and no capability: the agent distils a draft into its own workspace, the platform promotes it. The review screen is a **diff editor** — the previous version fetched and shown line by line when the id exists — with the neighbours *above* the editor, because the most frequent correct outcome is enriching a method rather than creating one. Errors refuse and warnings do not; the validator is stamped from the session, never read from the draft; a version is never replaced without an explicit act. **Not** bound to a capsule yet, since nothing builds one — §8 |
 | **the capsule's trigger** | `POST /capsules` fetches a job's run directory **server-side** and freezes it; `/capsules/jobs` lists what could be; `/capsules/{id}/replay` runs the acceptance. Idempotent per job, and the handle is named rather than guessed. The review screen offers the frozen runs and chooses none, and `reference.capsule` is stamped by the platform at promotion — so a method stops being a claim. Verified through the routes on real localhost jobs, the trapped one included — §8 |
 | **the Methods page** | the library and the frozen runs, in the sidebar after Packs. **Not** a `pack_kit.panels` panel — that contract embeds a library's own UI, and this one has none — so `Packs.tsx` is untouched. Rows say *sans capsule — une affirmation* and *non validée* where those hold; opening a method returns the file verbatim; each capsule carries a **Rejouer** button running the acceptance and showing the per-result comparison rather than the exit code — §8 |
-| tests | 411 in agent-slapsci, **359** here, frontend typecheck clean |
+| **instantiation** | `methods/instantiate.py` + `POST /methods/{id}/plan` and `/instantiate`. `run:` is a list of steps sharing one run directory; the files are `name → sha256` beside the method, taken from the capsule at promotion and verified to *cover* what ran. A witness is offered only while the givens have not moved, and how each value was resolved (`typed`/`carried`/`witness`/`pack:…`) travels into the capsule. **A method with no `derived` slot runs with no model anywhere** — measured end to end. Steps in different containers are refused rather than half-run — §8 |
+| tests | **421** in agent-slapsci, **441** here, frontend typecheck clean |
 
 ### Designed, owed
 
@@ -1343,6 +1461,15 @@ before the frontend answers it would hang every write.
   **A session bound to what it granted** — `refusal()` says whether a method's
   packs are attachable at all, not whether *this* conversation may attach them.
   **`code_artifact_hash`**, still written by nobody. Then the **fingerprint**.
+- **the workflow form** — §8, *a workflow is one method with several steps*. In
+  order: the **publication guard** (a method may not name files it does not
+  carry — today, publishing without a capsule keeps the digests and copies
+  nothing, so the library can hold a method whose first instantiation fails);
+  then `files` and `needs` moving onto the **step**, with one capsule per step;
+  then the **sequencer** — a persisted state machine per step over
+  remotemanager's transports, which is what turns `instantiate`'s 501 into an
+  execution. No conditionals, no loops, no fan-out: a parametric sweep is one
+  method instantiated N times and must stay a separate feature.
 - **`ontologies/container.ttl`**, which `observations.ttl` already writes against
   under `cnt:` with no schema defining it. It was owed together with
   `packs/local_execution`; that pack landed as `packs/remote_execution` and the

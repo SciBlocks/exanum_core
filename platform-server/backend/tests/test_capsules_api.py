@@ -32,6 +32,11 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("PLATFORM_CAPSULE_ROOT", str(tmp_path / "capsules"))
     monkeypatch.setenv("PLATFORM_WORKSPACE_ROOT", str(tmp_path / "workspace"))
     monkeypatch.setenv("PLATFORM_OBJECT_ROOT", str(tmp_path / "objects"))
+    # Pinned explicitly: `methods_root` now DERIVES from `packs_root`, and this
+    # fixture points that at the real repository — so without this the test
+    # publishes into the actual library. Deriving one root from another means
+    # pinning one no longer isolates the other.
+    monkeypatch.setenv("PLATFORM_METHODS_ROOT", str(tmp_path / "library"))
     # Absolute, because `machine` below chdirs and `packs_root` defaults to the
     # relative `./packs`. Same trap as `hpc_remote_module`, met a third time.
     monkeypatch.setenv(
@@ -140,6 +145,33 @@ def test_the_jobs_listing_says_what_is_already_frozen(client, auth, machine) -> 
     assert jobs[pending]["machine"] == "local"
 
 
+def test_a_job_is_marked_as_belonging_to_this_session_or_not(
+    client, auth, machine
+) -> None:
+    """The capsule must be the run that ESTABLISHED the method.
+
+    Freezing one afterwards is not the same thing: it may come from another
+    session, after something changed, and the method would point at a run that
+    did not produce it. So the review offers this session's runs, and the link
+    is drawn from provenance rather than left to whoever is clicking.
+    """
+    hpc, deck = machine
+    handle = _run(hpc, deck, "true", name="elsewhere")
+
+    # No provenance record ties this handle to any session — it was submitted
+    # here rather than through a turn — so nothing may claim it.
+    jobs = client.get(
+        "/capsules/jobs", headers=auth, params={"session_id": "sess-devuser-0001"}
+    ).json()["jobs"]
+
+    assert {j["handle"] for j in jobs} == {handle}
+    assert jobs[0]["this_session"] is False
+
+    # And with no session named, the question is not asked at all.
+    loose = client.get("/capsules/jobs", headers=auth).json()["jobs"]
+    assert loose[0]["this_session"] is False
+
+
 def test_jobs_is_not_read_as_a_capsule_id(client, auth) -> None:
     """FastAPI matches in declaration order, so `/jobs` has to come first."""
     assert client.get("/capsules/jobs", headers=auth).status_code == 200
@@ -238,6 +270,10 @@ inputs:
     type: structure
 checks:
   post: [the count is positive]
+run:
+  steps:
+    - command: "wc -l < pw.in"
+      outputs: [energy.out]
 reference:
   case: H2
 ---
@@ -246,6 +282,88 @@ reference:
 
 1. wc -l
 """
+
+
+def test_the_method_carries_what_actually_ran(client, auth, machine, tmp_path) -> None:
+    """The run files come from the CAPSULE, not from the workspace.
+
+    After a freeze, `replay/inputs/` holds the exact bytes that ran. The
+    workspace may have moved on — an agent rewriting a script between two
+    attempts is the normal case — so taking the selection from the capsule is
+    what makes a method carry what produced its reference result.
+    """
+    from methods.model import load
+
+    hpc, deck = machine
+    handle = _run(hpc, deck, "wc -l < pw.in > energy.out", name="carry")
+    capsule_id = client.post("/capsules", headers=auth, json={"handle": handle}).json()[
+        "capsule_id"
+    ]
+
+    offered = client.get(f"/capsules/{capsule_id}/inputs", headers=auth).json()
+    assert [i["name"] for i in offered["inputs"]] == ["pw.in"]
+
+    # The workspace copy is edited AFTER the run — the case this defends against.
+    deck.write_text("&control\n  calculation = 'nscf'  ! edited afterwards\n/\n")
+
+    workspace = Path(os.environ["PLATFORM_WORKSPACE_ROOT"]) / "devuser"
+    workspace.mkdir(parents=True, exist_ok=True)
+    (workspace / "method_draft.md").write_text(DRAFT)
+    (workspace / "NOTES.md").write_text("# Why 128 intervals\n\nSimpson error bound.\n")
+
+    resp = client.post(
+        "/methods/promotion/promote",
+        headers=auth,
+        json={
+            "content": DRAFT,
+            "capsule": capsule_id,
+            "run_files": ["pw.in"],
+            "docs": ["NOTES.md"],
+        },
+    )
+    assert resp.status_code == 200, resp.text
+
+    published = Path(resp.json()["path"])
+    beside = published.with_suffix("")
+    method = load(published)
+
+    # What ran, not what the workspace holds now.
+    assert (beside / "pw.in").read_text() == "&control\n  calculation = 'scf'\n/\n"
+    assert "nscf" not in (beside / "pw.in").read_text()
+    assert method.run.files["pw.in"].startswith("sha256:")
+
+    # And the note travels for a reader without becoming an input of anything.
+    assert (beside / "NOTES.md").is_file()
+    assert "NOTES.md" in method.run.docs
+    assert "NOTES.md" not in method.run.files
+
+
+def test_a_file_the_command_names_cannot_be_deselected(
+    client, auth, machine, tmp_path
+) -> None:
+    """Nothing would put it in the run directory, and the method would fail on
+    its first instantiation — better said here than there."""
+    hpc, deck = machine
+    handle = _run(hpc, deck, "wc -l < pw.in > energy.out", name="deselect")
+    capsule_id = client.post("/capsules", headers=auth, json={"handle": handle}).json()[
+        "capsule_id"
+    ]
+
+    resp = client.post(
+        "/methods/promotion/promote",
+        headers=auth,
+        json={
+            "content": DRAFT.replace(
+                "reference:",
+                "run:\n  files:\n    pw.in: sha256:x\n  steps:\n    - command: wc -l < pw.in\nreference:",
+            ),
+            "capsule": capsule_id,
+            "run_files": [],
+        },
+    )
+
+    assert resp.status_code == 400
+    assert "not selected" in resp.json()["detail"]["message"]
 
 
 def test_a_frozen_run_can_be_attached_to_a_method(

@@ -117,6 +117,41 @@ def test_dot_directories_are_not_anybodys_library(tmp_path) -> None:
     assert lib.broken == []
 
 
+def test_a_template_is_not_a_method(tmp_path) -> None:
+    """Measured, and it reached a user.
+
+    With `_template.md` indexed, a head agent told to look for existing methods
+    found `owner/what-this-computes`, read it, and started planning from a file
+    whose every value is a placeholder. A template is machinery; the `_` prefix
+    is the convention `packs/_template/` already uses.
+    """
+    _write(tmp_path, "yopla/real")
+    (tmp_path / "_template.md").write_text(
+        (Path(__file__).resolve().parents[2] / "method_library" / "_template.md").read_text()
+    )
+
+    lib = load_library(tmp_path)
+    assert [m.id for m in lib.methods] == ["yopla/real"]
+    assert lib.broken == []
+
+
+def test_the_shipped_library_never_indexes_its_template(tmp_path) -> None:
+    """The repository's own library, whatever else it holds.
+
+    Asserted against the template rather than against emptiness: the library
+    fills up as people capitalise, and a test that demanded it stay empty would
+    fail the day the feature started working. What must never change is that
+    `_template.md` is not offered as something to run.
+    """
+    root = Path(__file__).resolve().parents[2] / "method_library"
+    lib = load_library(root)
+
+    assert (root / "_template.md").is_file()
+    assert all(m.id != "owner/what-this-computes" for m in lib.methods)
+    assert all("_template" not in str(p) for p in lib.paths.values())
+    assert lib.broken == []
+
+
 def test_latest_picks_the_highest_version(library) -> None:
     latest = library.latest("yopla/converged-total-energy-qe")
     assert latest is not None and latest.version == "1.1.0"

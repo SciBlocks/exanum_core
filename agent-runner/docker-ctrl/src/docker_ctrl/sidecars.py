@@ -417,16 +417,29 @@ class SidecarManager:
         provenance_dir.mkdir(parents=True, exist_ok=True)
 
         volumes: dict = {
-            str(workspace_dir): {"bind": "/workspace", "mode": "rw"},
-            str(provenance_dir): {"bind": "/provenance", "mode": "rw"},
+            # THE IDENTITY BIND. The workspace is mounted at its own path, not
+            # renamed to /workspace — the rule `apptainer.py` states and docker
+            # used to break.
+            #
+            # A renaming bind gives one directory two names, and anything
+            # crossing the boundary then has to know which one it holds. Two
+            # things do. `platform_backend.execution` declares this directory as
+            # the machine's workdir, and it can only know the HOST path — under
+            # the old bind a job then tried `mkdir /home/<user>/…` inside the
+            # container and got "Permission denied", which reads as a rights
+            # problem and is a naming one. And `hpc_fetch` rsyncs on the host,
+            # because rsync cannot address a container: it would pull from a
+            # host /workspace that does not exist.
+            str(workspace_dir): {"bind": str(workspace_dir), "mode": "rw"},
+            str(provenance_dir): {"bind": str(provenance_dir), "mode": "rw"},
         }
         environment: dict[str, str] = {
             "USER_ID": user_id,
             "SESSION_ID": session_id,
             "SIDECAR_NAME": name,
             # Running as host UID means no passwd entry and HOME defaults to /
-            # (not writable). Point it at /workspace for pip --user etc.
-            **({"HOME": "/workspace"} if spec.user_mode == "host" else {}),
+            # (not writable). Point it at the workspace for pip --user etc.
+            **({"HOME": str(workspace_dir)} if spec.user_mode == "host" else {}),
         }
         labels: dict[str, str] = {
             "bigdft.user_id": user_id,
@@ -444,7 +457,7 @@ class SidecarManager:
             stdin_open=True,
             volumes=volumes,
             environment=environment,
-            working_dir="/workspace",
+            working_dir=str(workspace_dir),
             mem_limit=self._settings.container_memory,
             nano_cpus=int(self._settings.container_cpus * 1_000_000_000),
             network_mode="bridge",
@@ -750,14 +763,15 @@ class SidecarManager:
             command=command,
             detach=True,
             volumes={
-                str(workspace_dir): {"bind": "/workspace", "mode": "rw"},
+                # The identity bind, as above and for the same reasons.
+                str(workspace_dir): {"bind": str(workspace_dir), "mode": "rw"},
             },
             environment={
                 "USER_ID": user_id,
                 "SESSION_ID": session_id,
-                **({"HOME": "/workspace"} if spec.user_mode == "host" else {}),
+                **({"HOME": str(workspace_dir)} if spec.user_mode == "host" else {}),
             },
-            working_dir="/workspace",
+            working_dir=str(workspace_dir),
             mem_limit=self._settings.container_memory,
             nano_cpus=int(self._settings.container_cpus * 1_000_000_000),
             network_mode="bridge",

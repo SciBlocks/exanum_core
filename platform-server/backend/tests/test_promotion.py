@@ -88,10 +88,111 @@ def test_the_prompt_is_served_not_written_in_the_frontend(client) -> None:
     body = client.get("/methods/promotion/prompt").json()
 
     assert body["draft_name"] == promotion.DRAFT_NAME
-    assert promotion.DRAFT_NAME in body["prompt"]
-    # The two instructions the draft's quality actually depends on.
+    # The three instructions the draft's quality actually depends on.
     assert "given" in body["prompt"] and "derived" in body["prompt"]
     assert "accident" in body["prompt"]
+    # And it asks for the typed tool rather than for a hand-written file: the
+    # schema belongs in a signature, not in something a model reproduces.
+    assert "propose_method" in body["prompt"]
+
+
+def test_the_session_is_rebuilt_from_provenance_not_from_the_conversation(
+    client, auth, tmp_path
+) -> None:
+    """What the object store was for.
+
+    The distiller reads the session reconstructed from records and bytes, so the
+    live conversation is never handed to it — which is what used to pollute the
+    context with machinery and re-send it on every later turn.
+    """
+    from provenance import ObjectStore
+
+    client.post(
+        "/chat", headers=auth, json={"message": "calcule l'intégrale de Simpson"}
+    )
+
+    digest = promotion.session_digest(
+        tmp_path / "provenance",
+        tmp_path / "objects",
+        "devuser",
+        "sess-devuser-0001",
+    )
+
+    assert "calcule l'intégrale de Simpson" in digest
+    assert "**Assistant:**" in digest
+    # And it resolves through the store rather than re-reading the YAML's hashes.
+    assert len(ObjectStore(tmp_path / "objects" / "devuser")) >= 2
+
+
+def test_the_library_root_follows_the_packs_root(tmp_path, monkeypatch) -> None:
+    """One library, not two — and by construction rather than by convention.
+
+    Measured, and it split the system in half: the backend runs from
+    `platform-server/backend`, so a cwd-relative default published into a
+    directory there while every agent read `<repo>/method_library` through
+    `METHODS_ROOT: "{here}/../../method_library"`. The review screen showed a
+    method `find_method` could not see. `<packs_root>/../method_library` is
+    literally the packs' own expression.
+    """
+    from platform_backend.config import Settings
+
+    monkeypatch.delenv("PLATFORM_METHODS_ROOT", raising=False)
+    settings = Settings(packs_root=tmp_path / "somewhere" / "packs")
+
+    assert settings.methods_root == tmp_path / "somewhere" / "method_library"
+
+    # And an explicit value still wins, for a deployment that puts it elsewhere.
+    monkeypatch.setenv("PLATFORM_METHODS_ROOT", str(tmp_path / "elsewhere"))
+    assert Settings(packs_root=tmp_path / "packs").methods_root == tmp_path / "elsewhere"
+
+
+def test_a_session_with_nothing_recorded_says_so(tmp_path) -> None:
+    """Rather than an empty string a distiller would read as an empty session."""
+    digest = promotion.session_digest(
+        tmp_path / "nowhere", tmp_path / "objects", "devuser", "sess-1"
+    )
+    assert "nothing to distil" in digest
+
+
+def test_only_the_staged_files_reach_the_distiller(tmp_path) -> None:
+    """A workspace is a desk, not a run.
+
+    Listing it shipped two empty notebooks and an unrelated fractal script into
+    the distiller's context and left it to work out which files the calculation
+    had used. What the run was GIVEN is what `hpc_submit` staged, and only the
+    tool that staged it knows.
+    """
+    (tmp_path / "params.txt").write_text("0.0 3.0 64\n")
+    (tmp_path / "integrate.py").write_text("print(1)\n")
+    (tmp_path / "Untitled.ipynb").write_text('{"cells": []}\n')
+    (tmp_path / "fractal.py").write_text("import numpy\n")
+
+    shown = promotion.run_inputs(
+        tmp_path,
+        ["params.txt", str(tmp_path / "integrate.py"), "params.txt"],
+    )
+
+    assert "params.txt" in shown and "integrate.py" in shown
+    assert "Untitled.ipynb" not in shown and "fractal.py" not in shown
+    # Named twice — staged by two runs of the session — and shown once.
+    assert shown.count("### params.txt") == 1
+
+
+def test_a_run_that_staged_nothing_offers_nothing(tmp_path) -> None:
+    """Rather than falling back to the workspace: a list to guess from is worse
+    than no list, because a guess reaches the method as a run file."""
+    (tmp_path / "fractal.py").write_text("import numpy\n")
+
+    assert promotion.run_inputs(tmp_path, []) == ""
+
+
+def test_a_staged_path_outside_the_workspace_is_not_read(tmp_path) -> None:
+    outside = tmp_path.parent / "secret.txt"
+    outside.write_text("nope\n")
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+
+    assert promotion.run_inputs(workspace, ["../secret.txt"]) == ""
 
 
 def test_no_draft_yet_is_a_state_not_an_error(client, auth) -> None:

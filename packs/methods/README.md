@@ -5,8 +5,13 @@ for which class of systems — and which attempts failed.
 
 A **method** is a reusable procedure generalised from one run that worked, kept
 as a Markdown file with a machine-readable front matter. The format lives in
-`methods/` at the repository root (`methods/template.md` is the reference); this
-pack is what makes it *findable*.
+`methods/` at the repository root — that is the PACKAGE. The **library** is
+`method_library/`, a separate directory, and the separation is not cosmetic: with
+the two merged, `template.md` and every `.md` under `src/` and `tests/` were
+indexed as methods, and a head agent asked to look for existing work found
+`owner/what-this-computes` and planned from placeholders. `_template.md` is the
+reference to copy; a leading `_` means "not a method", as `packs/_template/`
+already does.
 
 ---
 
@@ -79,12 +84,12 @@ corrects it on the review screen, and the platform ingests what was validated.
 
 **Nothing has been ingested; the graph is empty.** `learn.sh` came from the
 scaffold and reads `sources.yaml`, which declares no source — correctly, since
-this pack learns from `methods/` and not from the web. The renderer that turns a
-method file into what the extractor reads is **not written**, and that is
-deliberate rather than forgotten: there are no methods yet. The promotion gesture
-does not exist, so the library holds one template, and building an ingestion
-against zero input would mean guessing at the extraction quality with nothing to
-measure it against — the `dead_letters = 0` problem before the first row.
+this pack learns from `method_library/` and not from the web. The renderer that
+turns a method file into what the extractor reads is **not written**, and that is
+deliberate rather than forgotten: the library starts empty, and building an
+ingestion against zero input would mean guessing at the extraction quality with
+nothing to measure it against — the `dead_letters = 0` problem before the first
+row.
 
 Until then `query_memory` answers nothing and the file tools answer everything,
 which is the honest state and not a broken one: `find_method` reads the directory

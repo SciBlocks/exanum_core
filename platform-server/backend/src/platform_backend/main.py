@@ -11,6 +11,7 @@ from platform_backend.catalog import router as catalog_router
 from platform_backend.chat import router as chat_router
 from platform_backend.config import Settings, get_settings
 from platform_backend.capsules_api import router as capsules_router
+from platform_backend.instantiate_api import router as instantiate_router
 from platform_backend.methods_api import router as methods_router
 from platform_backend.pack_install import router as pack_install_router
 from platform_backend.panels import router as panels_router, shutdown_all as shutdown_panels
@@ -66,6 +67,7 @@ def create_app() -> FastAPI:
     app.include_router(pack_install_router)    # POST /packs/install (cf. pack_install.py)
     app.include_router(methods_router)         # /methods + le geste de promotion
     app.include_router(capsules_router)        # /capsules : geler un run, le rejouer
+    app.include_router(instantiate_router)     # /methods/{id}/plan + /instantiate
     return app
 
 

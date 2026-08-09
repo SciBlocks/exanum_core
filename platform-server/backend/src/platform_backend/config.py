@@ -44,9 +44,21 @@ class Settings(BaseSettings):
     capsule_root: Path = Path("./capsule_store")
     # The method library. NOT per user: a method is meant to be shared, and the
     # namespaced id (`owner/name`) is what keeps two people's apart rather than
-    # a directory. It is also the shape that will need revisiting the day methods
-    # become personal before they become communal — see packs/methods/README.md.
-    methods_root: Path = Path("./methods")
+    # a directory.
+    #
+    # DERIVED FROM `packs_root`, and that is a fix rather than a convenience.
+    # Every other root here is written and read by this process alone, so a
+    # cwd-relative default merely puts it wherever the backend was launched —
+    # `.gitignore` says as much. This one is different: the packs read it too,
+    # through `METHODS_ROOT: "{here}/../../method_library"`. Left relative, the
+    # backend published into `platform-server/backend/method_library/` while
+    # every agent read the one at the repository root — two libraries, and
+    # `find_method` could not see what the review screen had just written.
+    #
+    # `<packs_root>/../method_library` is literally the expression the packs
+    # use, so the two now agree by construction. An explicit
+    # PLATFORM_METHODS_ROOT still wins.
+    methods_root: Path | None = None
     # Préférences utilisateur : quels outils sont activés, quelles fonctions, options non-secrètes.
     preferences_root: Path = Path("./preferences_store")
     # Secrets (clés API). Séparé des prefs : mode 0600, jamais re-servi en clair au frontend.
@@ -71,6 +83,11 @@ class Settings(BaseSettings):
     # MVP "tout sur la même machine" → localhost. À remplacer par l'URL du daemon
     # local user en multi-machine (BYOC distribué).
     docker_ctrl_url: str = "http://127.0.0.1:9001"
+
+
+    def model_post_init(self, _context: object) -> None:
+        if self.methods_root is None:
+            self.methods_root = self.packs_root.parent / "method_library"
 
 
 def get_settings() -> Settings:

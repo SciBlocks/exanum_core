@@ -36,7 +36,7 @@ from methods.validate import validate as _validate
 #: Captured at import — see the module docstring. Resolved, because a relative
 #: root is read against whatever directory the process happens to stand in, and
 #: a library that silently turns up empty is worse than one that is missing.
-METHODS_ROOT = Path(os.environ.get("METHODS_ROOT", "methods")).resolve()
+METHODS_ROOT = Path(os.environ.get("METHODS_ROOT", "method_library")).resolve()
 
 #: The packs a method's `requires:` is checked against, when it is checked.
 PACKS_ROOT = Path(os.environ.get("METHODS_PACKS_ROOT", "packs")).resolve()

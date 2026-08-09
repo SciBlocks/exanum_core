@@ -139,6 +139,13 @@ def freeze(
     # The handle, so a second click finds this capsule instead of making another.
     manifest = load_manifest(directory)
     manifest.extra["job_handle"] = request.handle
+    if record is not None and record.session_id:
+        manifest.extra["session_id"] = record.session_id
+    instantiation = capsules.find_instantiation(
+        _workspace(settings, user), request.handle
+    )
+    if instantiation is not None:
+        manifest.extra["instantiation"] = instantiation
     import yaml
 
     (directory / "manifest.yaml").write_text(
@@ -162,15 +169,26 @@ def freeze(
 # `jobs` would otherwise be read as a capsule id.
 @router.get("/jobs")
 def list_jobs(
+    session_id: str = "",
     user: AuthenticatedUser = Depends(require_user),
     settings: Settings = Depends(get_settings),
 ) -> dict:
-    """What has been submitted, and what has already been frozen.
+    """What has been submitted, what is already frozen, and what belongs here.
 
     The freeze route takes a handle rather than "the last job", so somebody has
     to see the list — picking the last one silently would pick the wrong one the
     moment two ran.
+
+    `this_session` is the field that matters when capitalising. A method's
+    capsule must be the run that ESTABLISHED it; a run from another session may
+    postdate a change and would make the method point at something that did not
+    produce it.
     """
+    mine = (
+        capsules.handles_of_session(settings.provenance_root, user.user_id, session_id)
+        if session_id
+        else set()
+    )
     hpc = runs.hpc_remote_module()
     registry = {}
     if hpc is not None:
@@ -191,6 +209,7 @@ def list_jobs(
                 "submitted": job.get("submitted"),
                 "job_id": job.get("jobid"),
                 "frozen": handle in frozen,
+                "this_session": handle in mine,
             }
             for handle, job in sorted(
                 registry.items(),
@@ -210,6 +229,34 @@ def read_capsule(
     directory = _capsule_dir(settings, user, capsule_id)
     manifest = load_manifest(directory)
     return {"path": str(directory), **manifest.model_dump(mode="json")}
+
+
+@router.get("/{capsule_id}/inputs")
+def capsule_inputs(
+    capsule_id: str,
+    user: AuthenticatedUser = Depends(require_user),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    """What this run was given — the candidates a method carries.
+
+    Read from the capsule rather than from the workspace: these are the bytes
+    that actually ran, hashed, while the workspace may have moved on. An agent
+    rewriting a script between two attempts is the normal case, not an edge one.
+    """
+    directory = _capsule_dir(settings, user, capsule_id)
+    manifest = load_manifest(directory)
+    return {
+        "capsule_id": capsule_id,
+        "inputs": [
+            {
+                "name": Path(e.path).name,
+                "size": e.size,
+                "sha256": e.sha256,
+                "origin": e.origin,
+            }
+            for e in manifest.inputs
+        ],
+    }
 
 
 @router.post("/{capsule_id}/replay")

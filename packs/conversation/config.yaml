@@ -71,8 +71,27 @@ agents:
         - file: "{here}/../methods/tools/method_tools.py"
           functions: [find_method, read_method, list_methods]
           env:
-            METHODS_ROOT: "{here}/../../methods"
+            METHODS_ROOT: "{here}/../../method_library"
             METHODS_PACKS_ROOT: "{here}/.."
+
+        # ── Where work runs, READ ONLY ───────────────────────────────────
+        #
+        # `hpc_check_machine` and nothing else from that module. It reads
+        # machines.yaml — the file the HOST writes when a container is mounted —
+        # and reports the target, its working directory and whether it
+        # schedules. It starts nothing.
+        #
+        # Why the head agent needs it: mounting a container already declares the
+        # machine and makes it the default, but the head agent had no way to
+        # know. It had to attach `remote_execution` and delegate just to find
+        # out whether anything could run at all — so it planned calculations
+        # against a target it could not see, and could not tell the user to
+        # mount one because it did not know none was there.
+        #
+        # This is a read, not the four verbs. Submitting stays in the pack, with
+        # its `surface: privileged` and its refusal to invent a machine name.
+        - file: "{here}/../remote_execution/tools/hpc_remote/hpc_remote.py"
+          functions: [hpc_check_machine]
       options:
         show_tool_calls: true
         max_tool_iterations: 50

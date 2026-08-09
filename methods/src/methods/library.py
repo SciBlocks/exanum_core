@@ -32,15 +32,26 @@ SUFFIX = ".md"
 def method_files(root: Path | str) -> list[Path]:
     """Every candidate under `root`, skipping what is not anybody's library.
 
-    Dot-directories are excluded — `.git`, `.pytest_cache`, `.venv` all carry
-    Markdown, and reporting `.pytest_cache/README.md` as a malformed method is
-    how a check that runs on a directory stops being run on a directory.
+    Two exclusions, both learned the hard way.
+
+    **Dot-directories.** `.git`, `.pytest_cache` and `.venv` all carry Markdown,
+    and reporting `.pytest_cache/README.md` as a malformed method is how a check
+    that runs on a directory stops being run on a directory.
+
+    **Names beginning with `_`.** A template is not a method. Measured: with
+    `_template.md` indexed, a head agent asked to look for existing methods
+    found `owner/what-this-computes`, read it, and started planning from a file
+    whose every value is the string `<a placeholder>`. The convention is the one
+    `packs/_template/` already uses.
     """
     base = Path(root)
     return sorted(
         path
         for path in base.rglob(f"*{SUFFIX}")
-        if not any(part.startswith(".") for part in path.relative_to(base).parts)
+        if not any(
+            part.startswith(".") or part.startswith("_")
+            for part in path.relative_to(base).parts
+        )
     )
 
 
@@ -88,6 +99,18 @@ class Library:
 
     def path_of(self, method: Method) -> Path | None:
         return self.paths.get(method.qualified)
+
+    def files_dir(self, method: Method) -> Path | None:
+        """Where a method's run files live: beside it, named after it.
+
+        `devuser__simpson-1.0.0.md` -> `devuser__simpson-1.0.0/`. Beside rather
+        than inlined, because a fifty-line script inside the front matter costs
+        the format its first property — that a person reads and corrects it —
+        and beside rather than in a content store, because the library is one
+        directory and a method must travel with what it runs.
+        """
+        path = self.path_of(method)
+        return path.with_suffix("") if path else None
 
     def unresolved_uses(self) -> list[tuple[str, str]]:
         """(method, dependency) for every `uses:` this library cannot satisfy.
