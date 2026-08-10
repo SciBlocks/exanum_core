@@ -106,14 +106,16 @@ def _runs_of_session(
 
 def _selection(
     request: "PromoteRequest", settings: Settings, user: AuthenticatedUser
-) -> promotion.Selection | None:
-    """What travels with the method, if the caller chose.
+) -> promotion.Selection:
+    """What travels with the method.
 
-    None when no capsule is attached: without a frozen run there is nothing
-    authoritative to copy from, and the draft's own staging stands.
+    Always a selection, never `None`. It used to return `None` without a
+    capsule — "nothing authoritative to copy from" — and `promote` then copied
+    nothing at all while keeping the draft's digests, so a method could enter the
+    library naming files it did not carry. Without a capsule the draft's own
+    staging is the source: those bytes were read off the disk from the run's
+    recorded uploads, which is one degree less attested and not nothing.
     """
-    if request.run_files is None or not request.capsule:
-        return None
     workspace = _workspace(settings, user)
     inputs = (
         Path(settings.capsule_root)
@@ -121,6 +123,8 @@ def _selection(
         / request.capsule
         / "replay"
         / "inputs"
+        if request.capsule
+        else None
     )
     docs = []
     for entry in request.docs:
@@ -134,7 +138,10 @@ def _selection(
         docs.append(candidate)
     return promotion.Selection(
         capsule_inputs=inputs,
-        run_files=list(request.run_files),
+        # None means "everything the method names", resolved in `collect` where
+        # the parsed method is. The client only sends a list when a person ticked
+        # boxes over a frozen run's inputs.
+        run_files=None if request.run_files is None else list(request.run_files),
         docs=docs,
         draft_files=promotion.draft_path(workspace).with_suffix(""),
     )
@@ -290,6 +297,59 @@ def promotion_draft(
             settings.methods_root,
             capsules.list_capsules(settings.capsule_root, user.user_id),
             session_id=session_id,
+            # Where the draft staged its files. Their BYTES are what says
+            # whether a slot decides anything: a file with no {placeholder} is
+            # frozen on the reference case, and nothing else can see that.
+            files_dir=promotion.draft_path(_workspace(settings, user)).with_suffix(""),
+        ),
+    }
+
+
+class SlotEdit(BaseModel):
+    #: The draft as it stands in the editor — unsaved edits included. The route
+    #: is pure: text in, text out, nothing written. `promote` takes the content
+    #: the same way, so there is one story about where the draft lives while it
+    #: is being corrected.
+    content: str
+    name: str
+    kind: str
+    fields: dict = {}
+
+
+@router.post("/promotion/draft/slot")
+def promotion_edit_slot(
+    request: SlotEdit = Body(...),
+    session_id: str = "",
+    user: AuthenticatedUser = Depends(require_user),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    """Correct one slot through the model rather than through the YAML.
+
+    The review screen is where a person fixes what the distiller got wrong, and
+    the two mistakes it actually makes — a `derived` slot with no owner, a
+    `fixed` slot with no value — are both *shape* mistakes. Editing them by hand
+    in a textarea means retyping YAML under a validator's error message; editing
+    them as a form means the shape cannot be wrong. Doing that in the browser
+    would need a second implementation of the format, so it happens here.
+    """
+    try:
+        content = promotion.apply_slot(
+            request.content, request.name, request.kind, request.fields
+        )
+    except promotion.PromotionRefused as exc:
+        raise HTTPException(400, {"message": str(exc), "problems": []}) from exc
+
+    return {
+        "content": content,
+        **promotion.review(
+            content,
+            settings.methods_root,
+            capsules.list_capsules(settings.capsule_root, user.user_id),
+            session_id=session_id,
+            # Where the draft staged its files. Their BYTES are what says
+            # whether a slot decides anything: a file with no {placeholder} is
+            # frozen on the reference case, and nothing else can see that.
+            files_dir=promotion.draft_path(_workspace(settings, user)).with_suffix(""),
         ),
     }
 

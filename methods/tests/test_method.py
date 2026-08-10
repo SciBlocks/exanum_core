@@ -50,6 +50,7 @@ checks:
 reference:
   case: H2
   capsule: capsule-7f3a11
+  given: {system: H2}
 validated_by: yopla
 validated_on: 2026-08-08
 ---

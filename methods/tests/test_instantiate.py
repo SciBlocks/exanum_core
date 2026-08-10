@@ -294,3 +294,47 @@ def test_deterministic_means_no_derived_slot(files_dir) -> None:
     r = resolve(plain, REFERENCE_GIVEN)
     assert r.unsettled == [] and r.needs_a_pack == []
     assert render(plain, r.values, files_dir)["steps"][0]["command"] == "/usr/bin/python3 integrate.py"
+
+
+def test_a_files_own_braces_survive_rendering() -> None:
+    """A run file has braces of its own, and they are not slots.
+
+    `integrate.py` writes its result with `f"{result:.8f}"`. `vformat` parsed
+    every field it found, looked `result` up among the slots, missed, and killed
+    the rendering of a method that was perfectly well formed — while the check a
+    line above, which uses the `{slot}` grammar, had just reported nothing
+    missing. One grammar now, for both halves.
+    """
+    import hashlib
+
+    from methods.instantiate import render
+    from methods.model import Method, Run, Step
+
+    body = 'v = {a}\nwith open("r","w") as f: f.write(f"{result:.8f}")\n'
+    digest = "sha256:" + hashlib.sha256(body.encode()).hexdigest()
+
+    method = Method(
+        id="devuser/x",
+        version="0.1.0",
+        run=Run(files={"go.py": digest}, steps=[Step(command="python3 go.py")]),
+    )
+
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "go.py").write_text(body)
+        rendered = render(method, {"a": 3}, tmp)
+
+    assert rendered["files"]["go.py"] == (
+        'v = 3\nwith open("r","w") as f: f.write(f"{result:.8f}")\n'
+    )
+
+
+def test_uncovered_names_the_fragment_that_did_not_match() -> None:
+    """The reason, not the verdict: it is what tells a person whether the script
+    was edited after the run or the templating replaced the wrong thing."""
+    from methods.instantiate import uncovered
+
+    assert uncovered("a = {x}\nb = 2\n", "a = 1\nb = 2\n") is None
+    assert uncovered("a = {x}\nb = 9\n", "a = 1\nb = 2\n") == "\nb = 9\n"

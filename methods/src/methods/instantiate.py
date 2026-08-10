@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-import string
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -188,6 +187,20 @@ def render(
         )
 
     def fill(template: str, where: str) -> str:
+        """Substitute the slots and **nothing else**.
+
+        A run file has braces of its own. `integrate.py` writes its result with
+        `f"{result:.8f}"`, and `string.Formatter().vformat` parses every field
+        it finds — so it looked `result` up among the slots, missed, and the
+        rendering died on a method that was perfectly well formed. Worse, the
+        two halves of this function disagreed: the check above uses
+        `_PLACEHOLDER`, which matches bare identifiers only, so it reported
+        nothing missing a line before `vformat` exploded.
+
+        One grammar now, used by both: `{slot}` with a bare identifier is
+        substituted, every other brace passes through untouched. A Python
+        f-string, a LaTeX macro and a JSON body all survive being a run file.
+        """
         missing = sorted(
             {n for n in _PLACEHOLDER.findall(template) if n not in values}
         )
@@ -195,7 +208,7 @@ def render(
             raise Unrendered(
                 f"{where} needs {', '.join(missing)}, which nothing resolved."
             )
-        return string.Formatter().vformat(template, (), _Safe(values))
+        return _PLACEHOLDER.sub(lambda m: str(values[m.group(1)]), template)
 
     files: dict[str, str] = {}
     for name, digest in method.run.files.items():
@@ -235,6 +248,24 @@ def render(
     }
 
 
+def uncovered(template: str, concrete: str) -> str | None:
+    """The first literal of `template` that is not in `concrete`, in order.
+
+    The *reason*, not the verdict. "its literal parts are not in it, in order"
+    states a conclusion nobody can act on; the fragment that failed to match is
+    what tells a person whether the script was edited after the run or the
+    templating went wrong — two different problems with two different fixes.
+    """
+    literals = [part for part in _PLACEHOLDER.split(template)[::2] if part]
+    position = 0
+    for literal in literals:
+        found = concrete.find(literal, position)
+        if found < 0:
+            return literal
+        position = found + len(literal)
+    return None
+
+
 def covers(template: str, concrete: str) -> bool:
     """Whether `template` could have produced `concrete` by substitution.
 
@@ -248,14 +279,7 @@ def covers(template: str, concrete: str) -> bool:
     trying to: what it catches is a template edited into something else, which
     is the failure that would otherwise reach a reader as a working method.
     """
-    literals = [part for part in _PLACEHOLDER.split(template)[::2] if part]
-    position = 0
-    for literal in literals:
-        found = concrete.find(literal, position)
-        if found < 0:
-            return False
-        position = found + len(literal)
-    return True
+    return uncovered(template, concrete) is None
 
 
 def command_files(method: Method) -> set[str]:
@@ -272,10 +296,3 @@ def command_files(method: Method) -> set[str]:
         found |= {w for w in words if w in method.run.files}
     return found
 
-
-class _Safe(dict):
-    """Values only. A template reaching for anything else is a mistake, and an
-    attribute or an index in a placeholder is how one would."""
-
-    def __missing__(self, key: str) -> str:  # pragma: no cover - guarded above
-        raise Unrendered(f"no slot named {key!r}")

@@ -18,6 +18,7 @@ lost a field is a draft that says something nobody wrote.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +35,9 @@ from methods.model import (
 from methods.schema_from_yaml import load_models_from_yaml_file
 
 SCHEMA_PATH = Path(__file__).with_name("draft_schema.yaml")
+
+#: A slot name, and the same grammar `instantiate._PLACEHOLDER` substitutes on.
+_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 #: Built once, from the YAML. `MethodDraft` is what a provider is held to;
 #: `json_schema()` below is what reaches an agent's `output_schema:`.
@@ -161,14 +165,39 @@ def to_method(
     return method, notes
 
 
+def placeholder(slot: str) -> str:
+    """`{name}` from whatever the model answered.
+
+    It writes the bare name about as often as the braced one — measured:
+    `slot: "integrand_expression"`, which replaced `math.exp(-x * x)` with the
+    WORD `integrand_expression` in a Python file. Nothing after that could tell
+    the difference between a templated file and a frozen one: the staged file
+    had no placeholders at all, so `render` substituted nothing and the method
+    would have computed from the literal text. Only `covers` caught it, one
+    screen later, with a message about literal parts.
+
+    A name that is not a bare identifier is refused rather than braced: `{a.b}`
+    and `{0}` are not slots, and a placeholder nothing can fill is the failure
+    this normalisation exists to prevent.
+    """
+    name = str(slot).strip().strip("{}").strip()
+    if not _IDENTIFIER.match(name):
+        raise ValueError(
+            f"{slot!r} does not name a slot. A substitution replaces a literal "
+            f"with one slot, written `{{name}}` — nothing else can be filled."
+        )
+    return "{" + name + "}"
+
+
 def substitutions_by_file(draft: Any) -> dict[str, dict[str, str]]:
     """`{file: {literal: slot}}` — the shape the file stager wants.
 
     A list of triples in the schema and a nested mapping here, because a
     free-key map of free-key maps is what no structured schema expresses and
-    what every stager wants.
+    what every stager wants. The slot is normalised on the way through: see
+    `placeholder`.
     """
     grouped: dict[str, dict[str, str]] = {}
     for entry in draft.substitutions or []:
-        grouped.setdefault(entry.file, {})[entry.literal] = entry.slot
+        grouped.setdefault(entry.file, {})[entry.literal] = placeholder(entry.slot)
     return grouped

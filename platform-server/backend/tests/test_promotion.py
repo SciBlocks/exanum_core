@@ -260,6 +260,181 @@ def test_the_validator_is_stamped_from_the_session_not_the_draft(
     assert promoted.validated_on is not None
 
 
+#: A draft that carries files, as the distiller writes one: digests in the front
+#: matter, bytes in the directory beside it.
+SCRIPT = "print('hello')\n"
+WITH_FILES = DRAFT.replace(
+    """reference:
+  case: H2""",
+    """run:
+  files:
+    run.py: sha256:c4f4e2f2e7bc0f38ad9d2ad1a3b7e8b4a4bd05b6b3d0f4c0dd6c1b8f0f6ad8e1
+  steps:
+    - name: compute
+      command: python3 run.py
+reference:
+  case: H2""",
+)
+
+
+def _staged(tmp_path: Path, name: str, body: str) -> str:
+    """Put a file where the distiller stages one, and return its digest."""
+    import hashlib
+
+    beside = tmp_path / "workspace" / "devuser" / "method_draft"
+    beside.mkdir(parents=True, exist_ok=True)
+    (beside / name).write_bytes(body.encode())
+    return "sha256:" + hashlib.sha256(body.encode()).hexdigest()
+
+
+def test_a_method_published_without_a_capsule_still_carries_its_files(
+    client, auth, tmp_path
+) -> None:
+    """The draft's own staging is a source; "no capsule" is not "no bytes".
+
+    Publishing without a capsule used to copy nothing while keeping the draft's
+    digests, so the library held a method whose first instantiation died on a
+    missing file — measured, on the first method ever published here.
+    """
+    digest = _staged(tmp_path, "run.py", SCRIPT)
+    content = WITH_FILES.replace(
+        "sha256:c4f4e2f2e7bc0f38ad9d2ad1a3b7e8b4a4bd05b6b3d0f4c0dd6c1b8f0f6ad8e1",
+        digest,
+    )
+
+    resp = client.post(
+        "/methods/promotion/promote", headers=auth, json={"content": content}
+    )
+    assert resp.status_code == 200, resp.text
+
+    written = Path(resp.json()["path"])
+    beside = written.with_suffix("")
+    assert (beside / "run.py").read_text() == SCRIPT
+    # And the digest still describes the bytes that landed: `render` re-hashes.
+    assert load(written).run.files["run.py"] == digest
+
+
+def test_a_method_may_not_name_a_file_nothing_carries(client, auth, tmp_path) -> None:
+    """Neither a frozen run nor the draft's staging holds it, so it is refused
+    here rather than at an instantiation, in front of somebody computing."""
+    resp = client.post(
+        "/methods/promotion/promote", headers=auth, json={"content": WITH_FILES}
+    )
+
+    assert resp.status_code == 400
+    assert "nothing holds the bytes" in resp.json()["detail"]["message"]
+    assert not (tmp_path / "library" / "yopla__converged-total-energy-qe-1.0.0").exists()
+
+
+def test_promote_refuses_a_selection_of_nothing_for_a_method_with_files() -> None:
+    """The invariant, stated once at the only moment anything can be done: a
+    method carries what it names. `promote` is a library function and its other
+    callers get the same refusal."""
+    with pytest.raises(promotion.PromotionRefused, match="nothing would carry them"):
+        promotion.promote(WITH_FILES, "/tmp/nowhere-at-all", selection=None)
+
+
+# ---------------------------------------------------------------------------
+# Correcting a slot as a form
+# ---------------------------------------------------------------------------
+
+
+def _edit(client, auth, content: str, name: str, kind: str, **fields):
+    return client.post(
+        "/methods/promotion/draft/slot",
+        headers=auth,
+        json={"content": content, "name": name, "kind": kind, "fields": fields},
+    )
+
+
+def test_a_slot_changes_kind_through_the_model(client, auth) -> None:
+    """The rewrite is Python's. A form that wrote YAML in the browser would be a
+    second implementation of the format — and the first thing it would lose is
+    the body, which this format keeps byte for byte."""
+    resp = _edit(
+        client, auth, DRAFT, "ecutwfc", "given", type="float", unit="Ry",
+        note="the cutoff, in Ry",
+    )
+    assert resp.status_code == 200, resp.text
+
+    body = resp.json()
+    assert body["slots"]["ecutwfc"]["kind"] == "given"
+    assert body["slots"]["ecutwfc"]["unit"] == "Ry"
+    # The prose is untouched — it is what a person corrects.
+    assert "A cutoff of 30 Ry left the energy drifting" in body["content"]
+    # And the review comes back with it, so the problems follow the edit.
+    assert parse(body["content"]).inputs["ecutwfc"].kind == "given"
+
+
+def test_a_derived_slot_without_an_owner_is_refused_at_the_edit(client, auth) -> None:
+    """Rather than written and reported one screen later. `owner: ''` is what a
+    model writes when asked to remember a name, and it is an error every time."""
+    resp = _edit(client, auth, DRAFT, "ecutwfc", "derived", rule="8-12x the UPF")
+
+    assert resp.status_code == 400
+    assert "owner" in resp.json()["detail"]["message"]
+
+
+def test_a_fixed_slot_needs_a_value(client, auth) -> None:
+    """A frozen slot with nothing frozen is a name — and it used to be written,
+    then serialised away by `exclude_none`, leaving a file nobody could read."""
+    resp = _edit(client, auth, DRAFT, "ecutwfc", "fixed", why="measured once")
+
+    assert resp.status_code == 400
+    assert "value" in resp.json()["detail"]["message"].lower()
+
+
+def test_leaving_given_drops_the_reference_value(client, auth) -> None:
+    """The reference case records what the run was GIVEN. A value left under a
+    slot a pack now decides is the witness trap one level up."""
+    with_reference = DRAFT.replace(
+        """reference:
+  case: H2""",
+        """reference:
+  case: H2
+  given: {system: H2, ecutwfc: '60'}""",
+    )
+
+    resp = _edit(
+        client, auth, with_reference, "ecutwfc", "derived",
+        owner="quantum_espresso", rule="8-12x the cutoff the UPF suggests",
+    )
+    assert resp.status_code == 200, resp.text
+
+    reference = parse(resp.json()["content"]).reference
+    assert "ecutwfc" not in reference.given
+    assert reference.given["system"] == "H2"      # the others stay
+
+
+def test_the_review_shows_what_the_draft_chose_to_run(client, auth) -> None:
+    """Which runs make up the method is the distiller's one judgement, and the
+    screen showed none of it — so retaining an exploratory attempt instead of
+    the run that established the result reached the library unseen."""
+    with_run = DRAFT.replace(
+        """reference:
+  case: H2""",
+        """run:
+  steps:
+    - name: scf
+      command: pw.x -i scf.in
+reference:
+  case: H2""",
+    )
+    _write_draft(client_tmp_path(client), with_run)
+
+    body = client.get("/methods/promotion/draft", headers=auth).json()
+
+    assert [s["command"] for s in body["steps"]] == ["pw.x -i scf.in"]
+    assert body["requires"] == ["quantum_espresso"]
+
+
+def client_tmp_path(client) -> Path:
+    """The workspace root the client fixture pinned, back from the settings."""
+    from platform_backend.config import get_settings
+
+    return get_settings().workspace_root.parent
+
+
 def test_a_draft_with_errors_is_refused_with_its_reasons(client, auth) -> None:
     """A derived slot naming a pack that will not be attached is a number
     nobody will re-decide, and it must not reach the library."""
@@ -366,3 +541,42 @@ def test_reading_an_unknown_method_is_a_404_not_a_path(client) -> None:
     """The id is resolved through the library and never joined to a path."""
     assert client.get("/methods/yopla/nothing-here").status_code == 404
     assert client.get("/methods/../../etc/passwd").status_code in (404, 400)
+
+
+def test_a_run_file_with_no_slot_is_flagged(client, auth, tmp_path) -> None:
+    """The one mechanical signal that a draft describes a CASE, not a method.
+
+    Measured: a distiller handed a full session — the derivation, the error
+    bound, the convergence check — answered with one slot and left `params.txt`
+    holding `0.0 3.0 200` verbatim. Nothing refused it: the file is valid, the
+    digests match, the method publishes, and instantiating it for another
+    integral would silently recompute this one.
+    """
+    concrete = "0.0 3.0 200\n"
+    digest = _staged(tmp_path, "params.txt", concrete)
+    content = WITH_FILES.replace("run.py", "params.txt").replace(
+        "sha256:c4f4e2f2e7bc0f38ad9d2ad1a3b7e8b4a4bd05b6b3d0f4c0dd6c1b8f0f6ad8e1",
+        digest,
+    )
+    _write_draft(client_tmp_path(client), content)
+
+    problems = client.get("/methods/promotion/draft", headers=auth).json()["problems"]
+    flagged = [p for p in problems if p["where"] == "run.files.params.txt"]
+
+    assert len(flagged) == 1
+    assert flagged[0]["level"] == "warning"
+    assert "frozen to the reference case" in flagged[0]["message"]
+
+
+def test_a_templated_run_file_is_not_flagged(client, auth, tmp_path) -> None:
+    """A file carrying `{slot}` is what a method is for."""
+    digest = _staged(tmp_path, "params.txt", "{a} {b} {n}\n")
+    content = WITH_FILES.replace("run.py", "params.txt").replace(
+        "sha256:c4f4e2f2e7bc0f38ad9d2ad1a3b7e8b4a4bd05b6b3d0f4c0dd6c1b8f0f6ad8e1",
+        digest,
+    )
+    _write_draft(client_tmp_path(client), content)
+
+    problems = client.get("/methods/promotion/draft", headers=auth).json()["problems"]
+
+    assert not [p for p in problems if p["where"].startswith("run.files.")]

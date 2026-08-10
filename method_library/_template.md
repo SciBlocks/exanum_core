@@ -148,7 +148,8 @@ checks:
 reference:
   case: <the system this was established on>
   capsule: null
-  given: {}
+  given:
+    <the-system>: <what that run was given for this slot>
   result: null
   literature: null
 

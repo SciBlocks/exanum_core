@@ -379,6 +379,45 @@ default nobody agreed to that `extra="forbid"` exists to refuse. The capsule
 still outranks it: a manifest is a measurement, `reference.given` is a model's
 reading of a transcript.
 
+**A run file has braces of its own, and they are not slots.** `integrate.py`
+writes its result with `f"{result:.8f}"`. `render`'s `fill` checked for missing
+slots with `_PLACEHOLDER` — bare identifiers only, so `{result:.8f}` is not one
+— and then substituted with `string.Formatter().vformat`, which parses **every**
+field it finds: it looked `result` up among the slots, missed, and killed the
+rendering of a well-formed method one line after reporting nothing missing. Two
+grammars in one function. Now `_PLACEHOLDER.sub` does the substituting too, so a
+Python f-string, a LaTeX macro and a JSON body all survive being run files. Any
+`{bare_name}` a file holds is still a slot by construction — that ambiguity is
+unavoidable and it fails honestly, at instantiation, naming what it could not
+resolve.
+
+**A model writes a slot's name without the braces about as often as with them.**
+Measured: `slot: "integrand_expression"`, which replaced `math.exp(-x * x)` with
+the WORD `integrand_expression` in a Python file. Nothing downstream could tell
+a templated file from a frozen one — the staged file had no placeholders at all,
+so `render` would substitute nothing and the method would compute from the
+literal text. `methods.draft.placeholder` normalises to `{name}` and refuses
+anything that is not a bare identifier. Only `covers` had caught it, one screen
+later, and its message stated a conclusion — *"its literal parts are not in it,
+in order"* — which nobody can act on: `uncovered` returns the **fragment** that
+failed to match, because a script edited after the run and a substitution that
+replaced the wrong thing are two different problems with two different fixes.
+
+**A file with no `{slot}` is the one mechanical proof that a draft describes a
+CASE.** Measured: a distiller handed 24 000 characters of session — the
+derivation of `f⁗`, the error bound, the convergence check, three job lines to
+choose from — answered with **one** slot and left `params.txt` holding
+`0.0 3.0 200` verbatim. Nothing refused it: the file is valid, the digests
+match, the method publishes, and instantiating it for another integral would
+silently recompute this one. `promotion.frozen_on_its_own_case` warns per file,
+and it cannot live in `methods.validate` — that judges a `Method`, which holds
+digests and not bytes. Two things learned with it: the **most important field
+had the thinnest description** (`inputs` was four words while every other field
+had three lines, and field descriptions are what a structured-output model
+actually reads), and a method whose `reference.given` is empty is now flagged
+too, because the instantiation form then opens on empty fields and every witness
+is stale by construction.
+
 **Never ask a model for what the platform already holds.** The distiller was
 asked for the whole method, and every field that was a *fact* came back
 paraphrased: `hpc_submit(command=…)` as a step's command with a `{job_handle}`

@@ -64,9 +64,36 @@ type Draft = {
   problems?: Problem[];
   neighbours?: Neighbour[];
   slots?: Record<string, { kind: string } & Record<string, unknown>>;
+  //: The packs a `derived` slot may name — offered as a choice, because
+  //: `owner: ''` is what a model writes when asked to remember a name.
+  requires?: string[];
+  //: What the draft chose to execute. The commands and files come from the
+  //: platform's record; WHICH runs make up the method is the distiller's
+  //: judgement, and it is the one thing this screen never showed.
+  steps?: { name: string; command: string; container: string | null }[];
+  files?: Record<string, string>;
   capsule?: string | null;
   available_capsules?: Capsule[];
 };
+
+/** The fields each kind of slot carries, and what to call them in French.
+ *  Mirrors `promotion.SLOT_FIELDS`; the backend is what enforces it. */
+const SLOT_FIELDS: Record<string, { key: string; label: string; hint: string }[]> = {
+  given: [
+    { key: "type", label: "type", hint: "structure, float, path…" },
+    { key: "unit", label: "unité", hint: "Ry, eV, Å…" },
+    { key: "note", label: "note", hint: "ce que la personne doit fournir" },
+  ],
+  derived: [
+    { key: "rule", label: "règle", hint: "comment on décide, jamais le nombre de ce run" },
+  ],
+  fixed: [
+    { key: "value", label: "valeur", hint: "ce qui est gelé" },
+    { key: "why", label: "pourquoi", hint: "ce qui l'a vérifié, ce qui l'invaliderait" },
+  ],
+};
+
+const KIND_ORDER = ["given", "derived", "fixed"] as const;
 
 /** Line-level diff, longest common subsequence. Small on purpose: a dependency
  *  for this would be a dependency to keep, and the shape below is what the
@@ -112,6 +139,119 @@ const KIND_HELP: Record<string, string> = {
     "re-décidé à l'instanciation par le pack propriétaire. Le témoin est ce qu'a utilisé le run d'origine — jamais une valeur par défaut.",
   fixed: "vérifié une fois et gelé. En changer un fait une nouvelle version.",
 };
+
+/** One slot, as a form.
+ *
+ * The kind is three buttons and not a text field, and `owner` is a select over
+ * `requires` and not a text field, because those are the two mistakes a
+ * distiller actually makes: `owner: ''` on a `derived` slot, and `fixed` with
+ * nothing frozen. A shape you cannot express is a shape you cannot get wrong.
+ *
+ * Local state for the text, committed on blur — sending every keystroke through
+ * the model would rewrite the whole draft on each letter and fight the cursor.
+ */
+function SlotCard({
+  name,
+  slot,
+  requires,
+  problems,
+  onChange,
+}: {
+  name: string;
+  slot: { kind: string } & Record<string, unknown>;
+  requires: string[];
+  problems: Problem[];
+  onChange: (kind: string, fields: Record<string, unknown>) => void;
+}) {
+  const fieldsOf = (s: Record<string, unknown>) => {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(s)) {
+      if (key !== "kind" && s[key] !== null && s[key] !== undefined) out[key] = s[key];
+    }
+    return out;
+  };
+  const [draftFields, setDraftFields] = useState<Record<string, unknown>>(fieldsOf(slot));
+
+  useEffect(() => setDraftFields(fieldsOf(slot)), [slot]);
+
+  const commit = (over: Record<string, unknown> = {}, kind = slot.kind) =>
+    onChange(kind, { ...draftFields, ...over });
+
+  return (
+    <div className={`slot-card${problems.length ? " has-problem" : ""}`}>
+      <div className="slot-card-head">
+        <code>{name}</code>
+        <div className="slot-kinds">
+          {KIND_ORDER.map((k) => (
+            <button
+              key={k}
+              type="button"
+              className={`slot-kind slot-${k}${slot.kind === k ? " is-current" : ""}`}
+              // Changing the kind drops the fields of the old one: they belong
+              // to it. The backend refuses the ones that do not fit anyway.
+              onClick={() => slot.kind !== k && onChange(k, {})}
+            >
+              {k}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="method-because">{KIND_HELP[slot.kind] ?? ""}</p>
+
+      {slot.kind === "derived" && (
+        <label className="slot-field">
+          <span>décidé par</span>
+          <select
+            value={String(slot.owner ?? "")}
+            onChange={(e) => commit({ owner: e.target.value })}
+          >
+            <option value="">— aucun pack —</option>
+            {requires.map((pack) => (
+              <option key={pack} value={pack}>
+                {pack}
+              </option>
+            ))}
+          </select>
+          {!slot.owner && (
+            <span className="method-because">
+              Aucun pack ne possède cette règle&nbsp;? Alors ce créneau est{" "}
+              <strong>given</strong>&nbsp;: personne ne la re-décidera.
+            </span>
+          )}
+        </label>
+      )}
+
+      {(SLOT_FIELDS[slot.kind] ?? []).map((f) => (
+        <label className="slot-field" key={f.key}>
+          <span>{f.label}</span>
+          <textarea
+            rows={f.key === "rule" || f.key === "note" ? 2 : 1}
+            spellCheck={false}
+            placeholder={f.hint}
+            value={String(draftFields[f.key] ?? "")}
+            onChange={(e) =>
+              setDraftFields((cur) => ({ ...cur, [f.key]: e.target.value }))
+            }
+            onBlur={() => commit()}
+          />
+        </label>
+      ))}
+
+      {slot.kind === "derived" && slot.witness != null && (
+        <p className="method-because">
+          Témoin&nbsp;: <code>{JSON.stringify(slot.witness)}</code> — un relevé,
+          jamais une valeur par défaut.
+        </p>
+      )}
+
+      {problems.map((p, i) => (
+        <p key={i} className={`problem-${p.level}`}>
+          {p.message}
+        </p>
+      ))}
+    </div>
+  );
+}
 
 export function MethodReview({
   open,
@@ -282,6 +422,35 @@ export function MethodReview({
   );
 
   const blocking = problems.filter((p) => p.level === "error");
+
+  /** Correct one slot, through the model.
+   *
+   * The two mistakes a distiller actually makes — a `derived` slot with no
+   * owner, a `fixed` slot with no value — are SHAPE mistakes, and a form is
+   * what makes a shape impossible to get wrong. The rewrite happens on the
+   * server because doing it here would need a YAML writer that preserves the
+   * body byte for byte: a second implementation of a format `methods/model.py`
+   * already owns. */
+  async function editSlot(name: string, kind: string, fields: Record<string, unknown>) {
+    setError(null);
+    try {
+      const resp = await apiFetch("/methods/promotion/draft/slot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content, name, kind, fields }),
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        setError(body?.detail?.message ?? `HTTP ${resp.status}`);
+        return;
+      }
+      setContent(body.content as string);
+      setDraft((cur) => (cur ? { ...cur, ...(body as Draft) } : cur));
+      setProblems((body.problems as Problem[]) ?? []);
+    } catch (err) {
+      setError(String(err));
+    }
+  }
 
   /** Fetch a job's run directory and freeze it. The server does the fetch —
    *  "the agent may have fetched it somewhere" is not a closure. */
@@ -489,6 +658,40 @@ export function MethodReview({
                 </div>
               )}
 
+              {/* WHAT THE DRAFT CHOSE TO RUN, before the slots. A session
+                  contains attempts; which of its runs make up the method is the
+                  distiller's judgement, and until now nothing on this screen
+                  showed it — so retaining the exploratory attempt instead of the
+                  run that established the result reached the library unseen.
+                  The commands themselves are read from the platform's record,
+                  so they are evidence and not a paraphrase. */}
+              {draft?.steps && draft.steps.length > 0 && (
+                <div className="method-runs">
+                  <h3>Ce que la méthode exécute</h3>
+                  <p className="method-hint">
+                    Repris du registre des jobs, mot pour mot. Ce que l'agent a
+                    choisi, c'est <em>lesquels</em> de vos runs constituent la
+                    méthode — vérifiez qu'il n'a pas retenu un essai.
+                  </p>
+                  <ol className="method-steps-list">
+                    {draft.steps.map((s, i) => (
+                      <li key={i}>
+                        <strong>{s.name || `étape ${i + 1}`}</strong>
+                        <code className="method-command">{s.command}</code>
+                        {s.container && (
+                          <span className="method-because"> · {s.container}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                  {draft.files && Object.keys(draft.files).length > 0 && (
+                    <p className="method-because">
+                      Emporte&nbsp;: {Object.keys(draft.files).join(", ")}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {draft?.slots && Object.keys(draft.slots).length > 0 && (
                 <div className="method-slots">
                   <h3>Les points de décision</h3>
@@ -500,25 +703,24 @@ export function MethodReview({
                     corrigez-le&nbsp;: c'est lui qui donnera un résultat faux et
                     plausible sur le système suivant.
                   </p>
-                  <table>
-                    <tbody>
-                      {Object.entries(draft.slots).map(([name, slot]) => (
-                        <tr key={name}>
-                          <td><code>{name}</code></td>
-                          <td>
-                            <span className={`slot-kind slot-${slot.kind}`}>
-                              {slot.kind}
-                            </span>
-                          </td>
-                          <td className="method-because">{KIND_HELP[slot.kind] ?? ""}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  {Object.entries(draft.slots).map(([name, slot]) => (
+                    <SlotCard
+                      key={name}
+                      name={name}
+                      slot={slot}
+                      requires={draft.requires ?? []}
+                      problems={problems.filter((p) => p.where === `inputs.${name}`)}
+                      onChange={(kind, fields) => void editSlot(name, kind, fields)}
+                    />
+                  ))}
                 </div>
               )}
 
-              {problems.length > 0 && (
+              {/* What is left: the problems that belong to no slot. The ones
+                  that do are shown on their own card, where the field that
+                  causes them is — a list at the top made a person match a name
+                  against a form by eye. */}
+              {problems.filter((p) => !p.where.startsWith("inputs.")).length > 0 && (
                 <div className="method-problems">
                   <h3>
                     {blockingCount > 0
@@ -526,11 +728,13 @@ export function MethodReview({
                       : "Signalé — n'empêche pas de publier"}
                   </h3>
                   <ul>
-                    {problems.map((p, i) => (
-                      <li key={i} className={`problem-${p.level}`}>
-                        <code>{p.where}</code> — {p.message}
-                      </li>
-                    ))}
+                    {problems
+                      .filter((p) => !p.where.startsWith("inputs."))
+                      .map((p, i) => (
+                        <li key={i} className={`problem-${p.level}`}>
+                          <code>{p.where}</code> — {p.message}
+                        </li>
+                      ))}
                   </ul>
                 </div>
               )}
@@ -739,7 +943,11 @@ export function MethodReview({
             {step === 2 && (
               <button
                 className="btn btn-primary"
-                disabled={!draft?.found || blockingCount > 0}
+                // A draft that does not parse has NO problems — `review` returns
+                // none, because it never got a method to validate. So the count
+                // was zero and this button was enabled, walking the person to
+                // step 3 to be refused there instead of here.
+                disabled={!draft?.found || blockingCount > 0 || draft?.parsed === false}
                 onClick={() => setStep(3)}
               >
                 Suivant — geler le run

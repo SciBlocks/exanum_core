@@ -2055,6 +2055,60 @@ code, pre, .status-badge, .nav-badge, .composer-hint, .tree-size, .viewer-meta,
 .slot-derived { background: rgba(220, 150, 40, 0.22); }
 .slot-fixed { background: rgba(80, 160, 120, 0.20); }
 
+/* ── One slot, as a form ──────────────────────────────────────────────────
+ * The card exists so a shape cannot be got wrong: the kind is three buttons,
+ * `owner` is a select over `requires`. Those are the two mistakes a distiller
+ * actually makes, and both are unexpressible here. */
+.slot-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.55rem 0.7rem;
+  margin: 0.5rem 0;
+  background: var(--bg);
+}
+.slot-card.has-problem { border-color: var(--red); }
+.slot-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.slot-kinds { display: flex; gap: 0.25rem; }
+/* The unselected kinds are quiet: this is a correction, not a menu. */
+.slot-kinds .slot-kind {
+  border: 1px solid transparent;
+  cursor: pointer;
+  opacity: 0.45;
+  font-family: inherit;
+}
+.slot-kinds .slot-kind.is-current { opacity: 1; border-color: var(--border); }
+
+.slot-field { display: block; margin: 0.4rem 0 0; }
+.slot-field > span { display: block; font-size: 0.8rem; color: var(--muted); }
+.slot-field textarea,
+.slot-field select {
+  width: 100%;
+  font-family: inherit;
+  font-size: 0.85rem;
+  padding: 0.3rem 0.45rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel, var(--bg));
+  color: var(--text);
+  resize: vertical;
+}
+
+/* What the draft chose to execute — commands read from the job registry, so
+ * they are shown as evidence rather than as prose. */
+.method-steps-list { margin: 0.3rem 0; padding-left: 1.2rem; }
+.method-steps-list li { margin: 0.3rem 0; }
+.method-command {
+  display: block;
+  font-size: 0.82rem;
+  padding: 0.15rem 0;
+  word-break: break-all;
+}
+
 .method-editor-head {
   display: flex;
   align-items: baseline;

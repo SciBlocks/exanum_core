@@ -125,7 +125,15 @@ MethodDraft:
 
   inputs:
     type: 'List[DraftSlot]'
-    description: "every decision point of the method"
+    description: >-
+      EVERY value somebody would have to change to run this for another case —
+      the system, the bounds, the tolerance, the precision asked for, the target
+      machine. Walk the input files you were shown, line by line, and ask of
+      each number and each expression: would it be the same for a different
+      question? If not, it is a slot, and the file must carry a {placeholder}
+      where it stood. A method with one or two slots is not a method: it is a
+      transcript of one case, and the next person will edit the files by hand —
+      which is exactly the work this format exists to remove.
   run_handles:
     type: 'List[str]'
     description: >-

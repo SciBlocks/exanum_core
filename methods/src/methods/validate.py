@@ -206,6 +206,21 @@ def validate(method: Method) -> list[Problem]:
             )
         )
 
+    given = method.slots("given")
+    if given and method.reference is not None and not method.reference.given:
+        missing = ", ".join(sorted(set(given) - set(method.reference.given)))
+        found.append(
+            Problem(
+                "warning",
+                "reference.given",
+                f"the reference case records no value for {missing}. The "
+                f"instantiation form then opens on empty fields, and — worse — "
+                f"every `derived` witness is stale by construction, because "
+                f"staleness is decided by comparing the givens against the "
+                f"reference's and there is nothing to compare with",
+            )
+        )
+
     found.sort(key=lambda p: (p.level != "error", p.where))
     return found
 

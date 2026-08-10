@@ -33,10 +33,20 @@ from pathlib import Path
 
 from dataclasses import dataclass, field
 
-from methods.instantiate import covers, command_files
+from methods.instantiate import _PLACEHOLDER, command_files, uncovered
 from methods.library import load_library, neighbours
+from pydantic import ValidationError
+
 from provenance import ObjectStore, digest_bytes, load_yaml
-from methods.model import Method, Run, dumps, parse
+from methods.model import (
+    DerivedSlot,
+    FixedSlot,
+    GivenSlot,
+    Method,
+    Run,
+    dumps,
+    parse,
+)
 from methods.validate import Problem, errors, refusal, validate
 
 log = logging.getLogger(__name__)
@@ -229,15 +239,45 @@ class Selection:
     capsule, and muddy the input/output split.
     """
 
-    capsule_inputs: Path
-    run_files: list[str] = field(default_factory=list)
+    #: The frozen run's inputs, when a capsule is attached. **None means no
+    #: capsule**, and the bytes then come from the draft's own staging — which
+    #: `distiller._stage` read off the disk from the run's recorded uploads, so
+    #: they are still what ran, one degree less attested. It used to be required,
+    #: and the no-capsule path was therefore given no source at all: `promote`
+    #: skipped the copy, kept the draft's digests, and published a method naming
+    #: three files it did not carry. Nothing noticed until an instantiation
+    #: failed on a missing file, in front of somebody trying to compute.
+    capsule_inputs: Path | None = None
+    #: Which files travel. **None means everything the method names** — resolved
+    #: in `collect`, which is where the parsed method is. A list is what a person
+    #: ticked over a frozen run's inputs.
+    run_files: list[str] | None = None
     docs: list[Path] = field(default_factory=list)
     #: Where the draft staged its templated versions, when it did.
     draft_files: Path | None = None
 
+    def _ran(self, name: str) -> bytes | None:
+        """The bytes that ran, from the capsule if there is one."""
+        if self.capsule_inputs is None:
+            return None
+        candidate = self.capsule_inputs / name
+        return candidate.read_bytes() if candidate.is_file() else None
+
+    def _staged(self, name: str) -> bytes | None:
+        """What the draft staged — the templated version, when it made one."""
+        if self.draft_files is None:
+            return None
+        candidate = self.draft_files / name
+        return candidate.read_bytes() if candidate.is_file() else None
+
     def collect(self, method: Method) -> tuple[dict[str, bytes], dict[str, bytes]]:
+        entries = (
+            list(self.run_files)
+            if self.run_files is not None
+            else sorted(method.run.files) if method.run else []
+        )
         named = command_files(method) if method.run else set()
-        chosen = {Path(n).name for n in self.run_files}
+        chosen = {Path(n).name for n in entries}
         absent = sorted(named - chosen)
         if absent:
             raise PromotionRefused(
@@ -247,30 +287,47 @@ class Selection:
             )
 
         files: dict[str, bytes] = {}
-        for entry in self.run_files:
+        for entry in entries:
             name = Path(entry).name
-            ran = self.capsule_inputs / name
-            if not ran.is_file():
+            concrete = self._ran(name)
+            if concrete is None and self.capsule_inputs is not None:
                 raise PromotionRefused(
                     f"{name!r} is not among the frozen run's inputs. A method "
                     f"carries what actually ran, and the capsule is what says "
                     f"what that was."
                 )
-            concrete = ran.read_bytes()
-            templated = None
-            if self.draft_files is not None:
-                candidate = self.draft_files / name
-                if candidate.is_file():
-                    templated = candidate.read_bytes()
+            if concrete is None:
+                # No capsule: the draft's staging is the only source, and a name
+                # it does not hold either is a file nothing would carry.
+                staged = self._staged(name)
+                if staged is None:
+                    raise PromotionRefused(
+                        f"nothing holds the bytes of {name!r} — neither a frozen "
+                        f"run nor the draft's own staging. A method may not name "
+                        f"a file it does not carry: the first instantiation would "
+                        f"fail on it, and the failure would surface far from here."
+                    )
+                files[name] = staged
+                continue
+            templated = self._staged(name)
             if templated is None or templated == concrete:
                 files[name] = concrete
                 continue
             try:
-                if not covers(templated.decode("utf-8"), concrete.decode("utf-8")):
+                missed = uncovered(
+                    templated.decode("utf-8"), concrete.decode("utf-8")
+                )
+                if missed is not None:
+                    # The fragment, not the verdict. It is what says which of two
+                    # different problems this is: a script edited after the run,
+                    # or a templating that replaced the wrong thing.
+                    shown = missed.strip().splitlines()[0][:120] if missed.strip() else missed
                     raise PromotionRefused(
                         f"the template for {name!r} could not have produced the "
-                        f"file that ran: its literal parts are not in it, in "
-                        f"order. The method would ship a file that never ran."
+                        f"file that ran. Nothing in the frozen file matches "
+                        f"{shown!r}. Either the script changed after the run — "
+                        f"then re-run it and freeze that — or a substitution "
+                        f"replaced something it should not have."
                     )
             except UnicodeDecodeError:
                 files[name] = concrete
@@ -354,11 +411,119 @@ def run_inputs(
     return "\n\n## The files these runs were given\n\n" + "\n\n".join(parts) + "\n"
 
 
+#: What each kind of slot may carry, on the way in from a form. The strict
+#: models own the truth; this is the whitelist that keeps a field belonging to
+#: one kind from being written onto another — the same job `methods.draft`
+#: does for the distiller's answer, at the other end of the screen.
+SLOT_FIELDS = {
+    "given": ("type", "unit", "note"),
+    "derived": ("owner", "rule", "witness"),
+    "fixed": ("value", "why"),
+}
+
+
+def apply_slot(content: str, name: str, kind: str, fields: dict) -> str:
+    """One corrected slot, back into the draft's text.
+
+    **The edit goes through the model, in Python.** A form that rewrote YAML in
+    the browser would be a second implementation of a format `methods/model.py`
+    already owns — and the first thing it would lose is the body, which this
+    format keeps byte for byte through a load/dump cycle on purpose.
+
+    Raises `PromotionRefused` rather than writing something that will not
+    re-read: a `fixed` slot with no value, a kind that does not exist. The
+    screen shows the reason beside the field it came from.
+    """
+    try:
+        method = parse(content)
+    except Exception as exc:
+        raise PromotionRefused(
+            f"the draft is not a method, so its slots cannot be edited as a "
+            f"form: {str(exc).split(chr(10))[0]}"
+        ) from exc
+
+    if kind not in SLOT_FIELDS:
+        raise PromotionRefused(f"{kind!r} is not a kind of slot")
+
+    kept = {
+        key: value
+        for key, value in (fields or {}).items()
+        if key in SLOT_FIELDS[kind] and value not in ("", None)
+    }
+    try:
+        slot = {"given": GivenSlot, "derived": DerivedSlot, "fixed": FixedSlot}[
+            kind
+        ](**kept)
+    except ValidationError as exc:
+        # Named fields and their reasons, not pydantic's last line — which is a
+        # documentation URL, and this message lands beside a form field where a
+        # person has to know WHICH one to fill.
+        said = "; ".join(
+            f"{'.'.join(str(part) for part in error['loc']) or kind}: {error['msg']}"
+            for error in exc.errors()
+        )
+        raise PromotionRefused(f"{name} cannot be `{kind}` — {said}") from exc
+
+    method.inputs[name] = slot
+    # A `given` slot that stops being `given` takes its reference value with it:
+    # the reference case records what the run was GIVEN, and a value under a
+    # slot a pack now decides would be the witness trap one level up.
+    if kind != "given" and method.reference is not None:
+        method.reference.given.pop(name, None)
+    return dumps(method)
+
+
+def frozen_on_its_own_case(content: str, files_dir: Path | str | None) -> list[Problem]:
+    """Run files carrying no `{slot}` — every value in them is this case's.
+
+    The one mechanical signal that a draft describes a *case* rather than a
+    method. Measured: a distiller given a full session — the derivation, the
+    error bound, the convergence check — answered with **one** slot and left
+    `params.txt` holding `0.0 3.0 200` verbatim. Nothing refused it: the file is
+    valid, the digests match, the method publishes. Instantiating it for another
+    integral would silently recompute this one.
+
+    It cannot live in `methods.validate`: that judges a `Method`, which holds
+    digests and not bytes. Here the staged directory is at hand.
+    """
+    if files_dir is None:
+        return []
+    try:
+        method = parse(content)
+    except Exception:
+        return []
+    if method.run is None:
+        return []
+
+    found: list[Problem] = []
+    for name in sorted(method.run.files):
+        path = Path(files_dir) / Path(name).name
+        if not path.is_file():
+            continue
+        try:
+            body = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        if _PLACEHOLDER.search(body):
+            continue
+        found.append(
+            Problem(
+                "warning",
+                f"run.files.{name}",
+                f"{name} carries no {{slot}}: every value in it is frozen to the "
+                f"reference case. Instantiating this method for another case "
+                f"would re-run this one, with the slots deciding nothing",
+            )
+        )
+    return found
+
+
 def review(
     content: str,
     methods_root: Path | str,
     capsules: list[dict] | None = None,
     session_id: str = "",
+    files_dir: Path | str | None = None,
 ) -> dict:
     """Everything the review screen needs, from the draft's text.
 
@@ -395,7 +560,7 @@ def review(
         "existing_versions": [m.version for m in existing],
         "problems": [
             {"level": p.level, "where": p.where, "message": p.message}
-            for p in validate(method)
+            for p in validate(method) + frozen_on_its_own_case(content, files_dir)
         ],
         "neighbours": [
             {
@@ -411,6 +576,23 @@ def review(
             name: {"kind": slot.kind, **slot.model_dump(exclude={"kind"})}
             for name, slot in method.inputs.items()
         },
+        # The packs a `derived` slot may name. Sent so the form offers a choice
+        # instead of a text field: `owner: ''` is what a model writes when it is
+        # asked to remember a name, and it is an error every time.
+        "requires": list(method.requires),
+        # WHAT THE DRAFT CHOSE TO EXECUTE. Which runs make up the method is the
+        # one judgement the distiller makes that nothing on this screen showed —
+        # so a wrong choice (the exploratory attempt instead of the run that
+        # established the result) reached the library unseen.
+        "steps": [
+            {
+                "name": step.name,
+                "command": step.command,
+                "container": step.container,
+            }
+            for step in (method.run.steps if method.run else [])
+        ],
+        "files": dict(method.run.files) if method.run else {},
         "capsule": method.reference.capsule if method.reference else None,
         # Offered, never chosen for them: which run a draft describes is a
         # judgement, and attaching the wrong one would make the method's own
@@ -483,6 +665,20 @@ def promote(
         stamped = True
     if stamped:
         content = dumps(method)
+
+    # A METHOD CARRIES WHAT IT NAMES. Without a selection nothing copies bytes
+    # and nothing writes the directory beside the method — but `run.files` keeps
+    # the draft's digests, so the library ends up holding a method whose first
+    # instantiation dies on `the run file 'x.py' is missing from …`. Measured,
+    # on the first method ever published here. The invariant is stated once, at
+    # the only moment anything can still be done about it.
+    if selection is None and method.run is not None and method.run.files:
+        raise PromotionRefused(
+            f"{method.qualified} names {len(method.run.files)} run file(s) and "
+            f"nothing would carry them into the library. Attach the frozen run, "
+            f"or publish a method with no `run.files`: a method that names a file "
+            f"it does not carry fails at its first instantiation, far from here."
+        )
 
     files: dict[str, bytes] = {}
     docs: dict[str, bytes] = {}

@@ -245,3 +245,31 @@ def test_a_namespace_in_the_name_is_dropped_for_the_publisher_s() -> None:
 
     assert method.qualified == "devuser/simpson@0.1.0"
     assert any("dropped the namespace" in note for note in notes)
+
+
+def test_a_bare_slot_name_is_braced_rather_than_pasted() -> None:
+    """Measured: `slot: "integrand_expression"`, which replaced
+    `math.exp(-x * x)` with the WORD `integrand_expression` in a Python file.
+
+    The staged file then had no placeholders at all, so it was frozen on its own
+    case while claiming to be a template — and only `covers` noticed, one screen
+    later, with a message about literal parts.
+    """
+    draft = MethodDraft.model_validate({**ANSWER, "substitutions": [
+        {"file": "integrate.py", "literal": "math.exp(-x * x)", "slot": "f_expression"},
+    ]})
+
+    assert substitutions_by_file(draft) == {
+        "integrate.py": {"math.exp(-x * x)": "{f_expression}"}
+    }
+
+
+def test_a_substitution_onto_something_that_is_not_a_slot_is_refused() -> None:
+    """A placeholder nothing can fill is the failure this normalisation exists
+    to prevent."""
+    draft = MethodDraft.model_validate({**ANSWER, "substitutions": [
+        {"file": "integrate.py", "literal": ":.8f", "slot": "result.precision"},
+    ]})
+
+    with pytest.raises(ValueError, match="does not name a slot"):
+        substitutions_by_file(draft)
