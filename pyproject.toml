@@ -10,13 +10,19 @@ members = [
     "methods",
     "platform-server/backend",
     "agent-runner/docker-ctrl",
-    "pack-kit",
 ]
 
 [tool.uv.sources]
 provenance = { workspace = true }
 methods = { workspace = true }
-pack-kit = { workspace = true }
+# pack-kit LEFT this repository: it is the machinery a pack maintainer needs —
+# scaffold, learn, serve, the registry, the panel contract — and needing the
+# whole platform to touch a pack was the thing that made a pack unmaintainable
+# from anywhere else. It is a sibling checkout now, like every other l_sim
+# package, and this repository is one of its consumers rather than its home.
+# The pack TEMPLATES went with it (packs/_template is a symlink into it), and
+# every pack's learn.sh / serve.sh symlink now crosses over to ../pack-kit.
+pack-kit = { path = "../pack-kit", editable = true }
 agent-slapsci = { path = "../agent-slapsci", editable = true }
 slapsci = { path = "../slapsci", editable = true }
 tools-for-agent = { path = "../tools_for_agent", editable = true }

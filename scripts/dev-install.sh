@@ -62,7 +62,7 @@ mods = [
     "memory_agent",       # always-on-memory-agent
     "triplet_extractor",  # triplet-extractor-slapsci  — KG mode needs it
     "nary_extractor",     # nary-extractor-slapsci
-    "pack_kit",           # this repo
+    "pack_kit",           # pack-kit — a SIBLING checkout since the split, not this repo
 ]
 ok = True
 for name in mods:

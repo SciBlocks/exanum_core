@@ -580,6 +580,42 @@ miss logs a **warning** naming the resolved path and the cwd, because the
 symptom ("no default set") points nowhere near the cause. Every other root in
 `Settings` is relative too.
 
+**A root derived from `__file__` is a bet on where the code lives, and moving
+the code collects it.** The same failure one layer up, found while splitting
+pack-kit out: `packs_root()` and `scaffold.REPO_TEMPLATE_DIR` both read
+`Path(__file__).parents[3]`, which was the monorepo root while the package sat
+in `pack-kit/`. As a sibling library it is whatever directory happens to sit
+above the checkout — or above `site-packages` — so `list_installed()` returns an
+empty list, no pack is found and nothing raises. "There are no packs" is the
+same shape as "no default set": a true sentence pointing nowhere near its cause.
+Both now take an explicit root, an env var, then the cwd, with a warning on the
+last. And the templates a library **cannot run without** moved inside the
+package, because data reached through `parents[n]` does not survive being
+installed — `packs/_template` here is a symlink into it, kept because
+`template_dir` reads the output root first and a copy would silently win.
+
+**What a library EXPORTS is what sits inside its package, and everything else
+is a checkout requirement nobody wrote down.** always-on-memory shipped
+`include = ["memory_agent*"]`, so its wheel carried the library and not the two
+files a consumer actually runs: `memory_tools.py` — the wrapper every pack names
+in its `native:` block — and `agent.py`, the server behind `serve.sh`, which sat
+at the ROOT of the source tree. Both were one directory outside the package, and
+that directory is the difference between `pip install` and `git clone`. A pack
+maintainer therefore had to clone a library they had already installed, and the
+`config.yaml` had to name a path — `{here}/../../../always-on-memory-slapsci/…`
+— which is a bet on how somebody else's disk is arranged.
+
+Three fixes, and the third is the one that generalises. The wheel now ships both
+files plus `web/index.html` (read through `parents[3]`, so an installed server
+answered **404 on `/`** and looked like a broken UI). And a pack now writes
+`file: "{module:memory_tools}"`: agent-slapsci locates the module with
+`find_spec` and then loads it **by path**, because the two branches are not
+interchangeable — `file:` builds a fresh module object per entry, which is what
+makes the `MEMORY_*` capture-at-import per pack, while `module:` returns the
+process-wide singleton. Adding a spelling inside `file:` rather than changing
+`module:` is why the five existing `module:` entries — `pack_kit.tools` among
+them, which is `use_pack` — did not move at all.
+
 **The capsule's honesty rules, each of which is a decision and not a detail.**
 `job.sh` is evidence and `run.sh` is a reconstruction — the jobscript carries an
 absolute `cd <rundir>` that exists nowhere else, so exactly one `sed` stands
@@ -652,7 +688,15 @@ methods/               the method format — its own package, like provenance/.
                        a hand-edited format has. `template.md` is the reference;
                        `python -m methods <file> --packs-root packs` checks one.
 packs/
-  _template/            copy this to start a pack; its README is the reference
+  _template/            copy this to start a pack; its README is the reference.
+                        A SYMLINK into ../../pack-kit — the templates ship with
+                        that library, because `create_pack` refuses to run
+                        rather than fall back on strings baked into Python and
+                        must therefore work from an installed wheel. Kept here
+                        as a link and not a copy for the usual reason, and
+                        because `scaffold.template_dir` reads the output root
+                        FIRST: a second copy would silently win over the one
+                        everybody edits
   conversation/         the head agent
   quantum_espresso/     code specialist — memory built from INPUT_PW.html
   hpc_infrastructure/   infrastructure specialist — memory inherited, already full
@@ -678,10 +722,10 @@ packs/
                         `tests/check_*.py`, not `test_*.py`: they run their work
                         at import and print a transcript for a human, so pytest
                         collecting them would execute the whole thing
-pack-kit/               registry, learn pipeline, maintainer UI, LLM policy
-  panels.py             the panel contract + the capability vocabulary
-  panels_aom.py         the first provider; entry point `pack_kit.panels`
-  containers.py         a pack's container spec, read from its `container:` block
+tests/                  what THIS repository ships, as opposed to what pack-kit
+                        does: the packs' own content (a digest, a version, the
+                        description a head agent routes on) and that no pack
+                        symlink dangles
 ontologies/             core schemas, UNINSTANTIATED — a design spec, not yet wired
 platform-server/        backend (FastAPI) + frontend (React)
 agent-runner/           docker-ctrl + gateway-node, the BYOC side
@@ -691,12 +735,24 @@ brouillon/              superseded design docs — read, never update
 
 Sibling repositories, all editable: `agent-slapsci`, `slapsci`,
 `always-on-memory-slapsci`, `tools_for_agent`, `Triplet_extractor_slapsci`,
-`Nary_extractor_slapsci`.
+`Nary_extractor_slapsci`, and **`pack-kit`**.
+
+`pack-kit` was `pack-kit/` here until it became a sibling of its own. It holds
+the machinery a pack maintainer needs and nothing this platform is made of —
+scaffold, learn, serve, the registry, `panels.py` (the panel contract and the
+capability vocabulary), `panels_aom.py` (the first provider), `containers.py`,
+`llm_policy.py`. This repository is now one of its consumers: the backend
+imports `pack_kit` in six modules, every pack's `learn.sh`/`serve.sh` symlink
+crosses over into it, and `packs/_template` is a link into it. The reason for
+the split is the one the pack model is built on — machinery travels, and needing
+a FastAPI backend checked out to fill a knowledge graph made a pack
+unmaintainable anywhere else.
 
 ## Testing
 
 ```bash
-uv run python -m pytest -q                              # 424 here
+uv run python -m pytest -q                              # 387 here
+(cd ../pack-kit && uv run --project ../The_big_one python -m pytest -q)   # 70 there
 (cd ../agent-slapsci && uv run python -m pytest -q)     # 419 there
 (cd platform-server/frontend && npx tsc --noEmit)
 uv run agent-slapsci --validate -c packs/<name>/config.yaml   # must exit 0
@@ -715,8 +771,8 @@ Not visible in a diff of this repo, and nothing is committed anywhere:
 
 | repository | change |
 |---|---|
-| `agent-slapsci` | **`schema_to_pydantic` keeps nesting** — arrays of objects, nested objects, `enum` as `Literal`, `anyOf` for `Optional`, `$ref` against `$defs` — so `output_schema:` finally hands a provider a shape instead of the word "object"; `AgentPool.attach_agent()`, retained wiring, LLM overrides on pools, CLI overrides reaching pools, delegation memory, `alias` on delegate tools, **`.tool-out` no longer a capped scroller** in `gui/transcript/transcript.css`, **`EventType.USAGE`** (`UsageInfo`, `from_step` keeps LLM_END for its tokens, session totals on the controller, `usage` handled in `transcript.js`), **an interrupted turn is closed in the history** (`_mark_interrupted`), **`output_schema:` binds `Agent.run()`** and not only `run_as_tool` — a schema declared for a controller-driven agent was built and never passed to the provider |
-| `always-on-memory-slapsci` | import-time config capture, `purge_source`, triplet dedup, `MEMORY_COREFERENCE`, `run_coreference`, **capabilities** (`memory_agent/capabilities.py`, `--capabilities`, `/capabilities`, gated background tasks), `MEMORY_`-prefixed env names accepted by the server, SPA derives its API base from its own URL |
+| `agent-slapsci` | **`schema_to_pydantic` keeps nesting** — arrays of objects, nested objects, `enum` as `Literal`, `anyOf` for `Optional`, `$ref` against `$defs` — so `output_schema:` finally hands a provider a shape instead of the word "object"; `AgentPool.attach_agent()`, retained wiring, LLM overrides on pools, CLI overrides reaching pools, delegation memory, `alias` on delegate tools, **`.tool-out` no longer a capped scroller** in `gui/transcript/transcript.css`, **`EventType.USAGE`** (`UsageInfo`, `from_step` keeps LLM_END for its tokens, session totals on the controller, `usage` handled in `transcript.js`), **an interrupted turn is closed in the history** (`_mark_interrupted`), **`output_schema:` binds `Agent.run()`** and not only `run_as_tool` — a schema declared for a controller-driven agent was built and never passed to the provider, **`file: "{module:name}"`** — an installed module named instead of a path, located by `find_spec` and then loaded BY PATH, so the fresh module object per entry survives (`module:` returns the process-wide singleton, which is a different contract and is left alone) |
+| `always-on-memory-slapsci` | import-time config capture, `purge_source`, triplet dedup, `MEMORY_COREFERENCE`, `run_coreference`, **capabilities** (`memory_agent/capabilities.py`, `--capabilities`, `/capabilities`, gated background tasks), `MEMORY_`-prefixed env names accepted by the server, SPA derives its API base from its own URL, **the wheel now carries what a consumer actually needs**: `memory_tools.py` as a py-module, the server moved from the source-tree root into `memory_agent/server.py` (with `agent.py` left as a three-line shim and a console script `always-on-memory`), and `web/index.html` moved into the package — it was read through `Path(__file__).parents[3]`, so an installed copy served a 404 on `/` |
 | `tools_for_agent` | `triplet_mode` passed through (it was silently dropped) |
 | `slapsci` | `create_tool_from_function` resolves annotations through `get_type_hints` and unwraps `Optional`, so a tool schema stops declaring every parameter a string. **Still emits FLAT types**: a `dict` parameter is `{"type": "object"}` with no `properties`, a `list` is an array with no `items` — so "the signature is the schema" holds for scalars and for nothing else |
 

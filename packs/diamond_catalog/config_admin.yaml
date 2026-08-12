@@ -38,7 +38,7 @@ agents:
       # the pages, so without search a crawl is unusable.
       builtin: [web, search, files]
       native:
-        - file: "{here}/../../../always-on-memory-slapsci/src/always-on-memory-slapsci/memory_tools.py"
+        - file: "{module:memory_tools}"
           # The full surface, including the destructive ones. purge_source is
           # what makes re-learning possible: a page that changed must have its
           # old memories dropped, or the graph asserts the old and the new facts

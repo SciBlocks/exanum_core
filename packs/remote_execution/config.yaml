@@ -164,7 +164,7 @@ agents:
         # while `memory/remote_execution.db` is still empty. When it fills — a
         # centre's partitions, a container's quirks — that entry needs a
         # distinct name, not a second copy of this one.
-        - file: "{here}/../../../always-on-memory-slapsci/src/always-on-memory-slapsci/memory_tools.py"
+        - file: "{module:memory_tools}"
           functions: [query_memory]      # read only — see the header
           env:
             MEMORY_DB: "{here}/../diamond_catalog/memory/diamond_catalog.db"

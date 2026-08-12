@@ -55,9 +55,15 @@ agents:
         # always-on-memory's OWN wrapper, not the copy in tools_for_agent: that
         # one is an older fork which never passed triplet_mode, so every ingest
         # silently fell back to flat binary extraction.
-        # `file:` and not `module:` — the directory name contains hyphens.
-        # The path assumes the l_sim repos are siblings.
-        - file: "{here}/../../../always-on-memory-slapsci/src/always-on-memory-slapsci/memory_tools.py"
+        # `file:` and not `module:`, even when the value below names a
+        # module: the `file:` branch builds a FRESH module object per entry,
+        # which is what makes this wrapper's capture-at-import of MEMORY_DB /
+        # MEMORY_ONTOLOGY / MEMORY_TRIPLET_MODE per pack. `module:` returns the
+        # process-wide singleton, and two packs would share whichever
+        # configuration was imported last.
+        # `{module:memory_tools}` names an INSTALLED always-on-memory — no bet
+        # on where the code sits on disk, so this file travels with the pack.
+        - file: "{module:memory_tools}"
           functions: [query_memory]      # read only — see the header
           env:
             MEMORY_DB: "{here}/memory/methods.db"
