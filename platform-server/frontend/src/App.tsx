@@ -115,7 +115,7 @@ function Shell() {
               procedure, so it reads next to the specialists rather than next to
               the shell. Browsing lives here; CAPITALISING lives beside the chat
               composer, because it is an action on a session. */}
-          <NavBtn id="methods" tab={tab} setTab={setTab} label="Méthodes">
+          <NavBtn id="methods" tab={tab} setTab={setTab} label="Methods">
             <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
             <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
             <line x1="9" y1="7" x2="16" y2="7" />
@@ -129,7 +129,7 @@ function Shell() {
             <path d="M3 7h18M3 12h18M3 17h18" />
           </NavBtn>
 
-          <div className="nav-section-label">Bientôt</div>
+          <div className="nav-section-label">Coming soon</div>
           <button className="nav-btn" disabled>
             <svg
               className="nav-icon"

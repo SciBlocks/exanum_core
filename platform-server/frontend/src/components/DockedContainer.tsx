@@ -96,15 +96,15 @@ export function DockedContainer({
         <div className="docked-resize" onMouseDown={onDragStart} />
         <div className="docked-bar">
           <span className="docked-name">{sidecarName}</span>
-          <span className="docked-state">démarrage…</span>
+          <span className="docked-state">starting…</span>
           <span className="header-spacer" />
           <button className="docked-btn" onClick={onClose}>
             ✕
           </button>
         </div>
         <div className="docked-body docked-waiting">
-          le conteneur est en cours de préparation — le premier lancement tire
-          l'image, ce qui peut être long.
+          the container is being prepared — the first launch pulls
+          the image, which can take a while.
         </div>
       </div>
     );
@@ -119,12 +119,12 @@ export function DockedContainer({
         className="docked-resize"
         onMouseDown={onDragStart}
         onDoubleClick={toggleSize}
-        title="glisser pour redimensionner — double-clic pour basculer"
+        title="drag to resize — double-click to toggle"
       />
       <div className="docked-bar">
         <span className="docked-name">{sidecar.sidecar_name}</span>
         <span className={`docked-state ${pulling ? "pulling" : "running"}`}>
-          {pulling ? "téléchargement de l'image…" : sidecar.status}
+          {pulling ? "pulling the image…" : sidecar.status}
         </span>
         <span className="docked-image" title={sidecar.image}>
           {sidecar.image.split("/").pop()}
@@ -132,20 +132,20 @@ export function DockedContainer({
         <span className="header-spacer" />
         <button
           className="docked-btn"
-          title={isLarge ? "réduire" : "agrandir"}
+          title={isLarge ? "shrink" : "enlarge"}
           onClick={toggleSize}
         >
-          {isLarge ? "▾ réduire" : "▴ agrandir"}
+          {isLarge ? "▾ shrink" : "▴ enlarge"}
         </button>
         <button
           className="docked-btn"
-          title="arrêter le conteneur"
+          title="stop the container"
           onClick={async () => {
             await stopSidecar(sidecar.sidecar_name).catch(() => undefined);
             onClose();
           }}
         >
-          arrêter
+          stop
         </button>
         <button className="docked-btn" title="masquer" onClick={onClose}>
           ✕
@@ -155,7 +155,7 @@ export function DockedContainer({
       <div className="docked-body">
         {pulling ? (
           <div className="docked-waiting">
-            téléchargement en cours. La vue s'ouvrira dès que l'image sera là.
+            pulling in progress. The view will open once the image is there.
           </div>
         ) : sidecar.web_proxy_url ? (
           <WebPane

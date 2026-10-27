@@ -10,7 +10,7 @@ export function Fallback({
       <div className="fallback-icon">?</div>
       <div className="fallback-name">{filename}</div>
       <div className="fallback-meta">
-        {formatSize(size)} — aucun aperçu disponible pour ce type de fichier
+        {formatSize(size)} — no preview available for this file type
       </div>
     </div>
   );

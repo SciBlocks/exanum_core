@@ -199,7 +199,8 @@ def build_agent_config(
         })
         config = {"agents": {"head": {}}, "pool": {"entry_agent": "head", "max_depth": 3}}
         agent_cfg = config["agents"]["head"]
-        agent_cfg["system_prompt"] = cfg.chat.system_prompt
+        if cfg.chat.system_prompt:
+            agent_cfg["system_prompt"] = cfg.chat.system_prompt
 
     tools_cfg = agent_cfg.setdefault("tools", {})
     options = tools_cfg.setdefault("options", {})

@@ -91,11 +91,11 @@ async function authedFetch(url: string, init: RequestInit = {}): Promise<Respons
 // dans lequel le backend liste les entries.
 const CATEGORY_ORDER: { id: string; label: string }[] = [
   { id: "packs", label: "Packs" },
-  { id: "materials", label: "Matériaux" },
-  { id: "ecosystem", label: "Mémoires écosystème" },
-  { id: "compute", label: "Apptainers (calcul)" },
+  { id: "materials", label: "Materials" },
+  { id: "ecosystem", label: "Ecosystem memories" },
+  { id: "compute", label: "Apptainers (compute)" },
   { id: "workspace", label: "Workspace" },
-  { id: "other", label: "Autres" },
+  { id: "other", label: "Other" },
 ];
 
 function groupByCategory(entries: CatalogEntry[]): Map<string, CatalogEntry[]> {
@@ -191,14 +191,14 @@ export function ToolsModal({ open, onClose, onActiveCountChange }: ToolsModalPro
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal tools-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>Outils disponibles</h2>
-          <button className="modal-close" onClick={onClose} aria-label="Fermer">
+          <h2>Available tools</h2>
+          <button className="modal-close" onClick={onClose} aria-label="Close">
             ×
           </button>
         </div>
 
         <div className="modal-body">
-          {loading && <div className="modal-loading">Chargement…</div>}
+          {loading && <div className="modal-loading">Loading…</div>}
           {error && <div className="modal-error">{error}</div>}
 
           {catalog && myTools && !loading && (
@@ -213,9 +213,9 @@ export function ToolsModal({ open, onClose, onActiveCountChange }: ToolsModalPro
 
         <div className="modal-footer">
           <span className="modal-hint">
-            Modifications sauvegardées automatiquement.
+            Changes are saved automatically.
           </span>
-          <button className="btn btn-ghost" onClick={onClose}>Fermer</button>
+          <button className="btn btn-ghost" onClick={onClose}>Close</button>
         </div>
 
         {settingsForId && catalog && myTools && (
@@ -338,7 +338,7 @@ function ToolRow({ entry, active, onToggle, onSettings }: ToolRowProps) {
       setApptainerStatus((s) => ({
         ...(s ?? { tool_id: entry.id, state: "unknown", progress: null, size_bytes: null, error: null }),
         state: "unknown",
-        error: "Install dédiée pas encore disponible — utilise le panneau Sidecars pour démarrer ce conteneur (l'image se téléchargera au premier lancement).",
+        error: "A dedicated install is not available yet — use the Sidecars panel to start this container (the image is downloaded on first launch).",
       }));
       return;
     }
@@ -363,7 +363,7 @@ function ToolRow({ entry, active, onToggle, onSettings }: ToolRowProps) {
           <span className="tool-desc">{entry.description}</span>
           {entry.kind === "memory" && entry.origin === "linked_to_apptainer" && (
             <span className="tool-badge linked">
-              ⚛ lié à {entry.linked_apptainer}
+              ⚛ linked to {entry.linked_apptainer}
             </span>
           )}
           {isApptainer && apptainerStatus && (
@@ -372,7 +372,7 @@ function ToolRow({ entry, active, onToggle, onSettings }: ToolRowProps) {
         </span>
       </label>
       {entry.kind !== "pack" && (
-        <button className="tool-settings-btn" onClick={onSettings} title="Paramètres">
+        <button className="tool-settings-btn" onClick={onSettings} title="Settings">
           ⚙
         </button>
       )}
@@ -389,27 +389,27 @@ function ApptainerStatusBadge({
   onInstall: () => void;
 }) {
   if (status.state === "ready") {
-    return <span className="tool-badge ready">✓ installé</span>;
+    return <span className="tool-badge ready">✓ installed</span>;
   }
   if (status.state === "downloading") {
     return (
       <span className="tool-badge downloading">
-        ⏳ téléchargement {status.progress ?? "?"}%
+        ⏳ downloading {status.progress ?? "?"}%
       </span>
     );
   }
   if (status.state === "failed") {
     return (
-      <span className="tool-badge failed" title={status.error || "échec"}>
-        ✗ échec install
+      <span className="tool-badge failed" title={status.error || "failed"}>
+        ✗ install failed
       </span>
     );
   }
   if (status.state === "not_installed") {
     return (
       <span className="apptainer-install-row">
-        <span className="tool-badge soon">non installé</span>
-        <button className="btn btn-ghost btn-tiny" onClick={onInstall}>Installer</button>
+        <span className="tool-badge soon">not installed</span>
+        <button className="btn btn-ghost btn-tiny" onClick={onInstall}>Install</button>
       </span>
     );
   }
@@ -417,7 +417,7 @@ function ApptainerStatusBadge({
   // ou endpoint dédié pas encore branché côté agent local).
   return (
     <span className="tool-badge soon" title={status.error || ""}>
-      état non déterminé
+      state unknown
       {status.error && <> — {status.error}</>}
     </span>
   );
@@ -521,7 +521,7 @@ function ToolSettingsModal({
           <h2>
             <span className="tool-icon">{entry.icon}</span> {entry.display_name}
           </h2>
-          <button className="modal-close" onClick={onClose} aria-label="Fermer">×</button>
+          <button className="modal-close" onClick={onClose} aria-label="Close">×</button>
         </div>
 
         <div className="modal-body">
@@ -529,13 +529,13 @@ function ToolSettingsModal({
 
           {!moduleEnabled && (
             <div className="modal-warning">
-              Active d'abord cet outil dans la liste pour configurer ses fonctions.
+              Enable this tool in the list first to configure its functions.
             </div>
           )}
 
           {entry.functions && entry.functions.length > 0 && moduleEnabled && (
             <section className="settings-section">
-              <h3>Fonctions actives</h3>
+              <h3>Active functions</h3>
               <ul className="functions-list">
                 {entry.functions.map((fn) => (
                   <li key={fn.name}>
@@ -553,7 +553,7 @@ function ToolSettingsModal({
               </ul>
               {selectedFns.length === 0 && (
                 <div className="modal-warning">
-                  Aucune fonction sélectionnée → l'outil sera désactivé à l'enregistrement.
+                  No function selected → the tool will be disabled on save.
                 </div>
               )}
             </section>
@@ -561,20 +561,20 @@ function ToolSettingsModal({
 
           {entry.config_schema?.api_keys && entry.config_schema.api_keys.length > 0 && (
             <section className="settings-section">
-              <h3>Clés API</h3>
+              <h3>API keys</h3>
               <ul className="api-keys-list">
                 {entry.config_schema.api_keys.map((k) => (
                   <li key={k.name}>
                     <div className="api-key-label">
                       {k.label || k.name}
                       {apiKeysStatus[k.name] && (
-                        <span className="api-key-set-badge">✓ définie</span>
+                        <span className="api-key-set-badge">✓ set</span>
                       )}
                     </div>
                     <div className="api-key-input-row">
                       <input
                         type="password"
-                        placeholder={apiKeysStatus[k.name] ? "•••••••• (laisser vide pour conserver)" : "valeur"}
+                        placeholder={apiKeysStatus[k.name] ? "•••••••• (leave empty to keep)" : "value"}
                         value={apiKeyInputs[k.name] || ""}
                         onChange={(e) =>
                           setApiKeyInputs({ ...apiKeyInputs, [k.name]: e.target.value })
@@ -585,7 +585,7 @@ function ToolSettingsModal({
                         onClick={() => saveApiKey(k.name)}
                         disabled={saving || !apiKeyInputs[k.name]}
                       >
-                        Enregistrer
+                        Save
                       </button>
                     </div>
                   </li>
@@ -598,14 +598,14 @@ function ToolSettingsModal({
         </div>
 
         <div className="modal-footer">
-          <button className="btn btn-ghost" onClick={onClose}>Annuler</button>
+          <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
           {moduleEnabled && entry.functions && entry.functions.length > 0 && (
             <button
               className="btn btn-primary"
               onClick={saveFunctions}
               disabled={saving}
             >
-              {saving ? "Enregistrement…" : "Enregistrer fonctions"}
+              {saving ? "Saving…" : "Save functions"}
             </button>
           )}
         </div>

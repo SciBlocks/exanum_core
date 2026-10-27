@@ -229,7 +229,7 @@ export function Methods() {
 
   return (
     <section className="methods-page">
-      <div className="panel-title">Méthodes</div>
+      <div className="panel-title">Methods</div>
 
       <div className="methods-toolbar">
         <div className="methods-halves">
@@ -237,14 +237,14 @@ export function Methods() {
             className={`btn btn-ghost ${half === "methods" ? "is-active" : ""}`}
             onClick={() => setHalf("methods")}
           >
-            Bibliothèque
+            Library
             {library && <span className="composer-tools-count">{library.methods.length}</span>}
           </button>
           <button
             className={`btn btn-ghost ${half === "capsules" ? "is-active" : ""}`}
             onClick={() => setHalf("capsules")}
           >
-            Runs gelés
+            Frozen runs
             <span className="composer-tools-count">{capsules.length}</span>
           </button>
         </div>
@@ -252,12 +252,12 @@ export function Methods() {
           <input
             className="methods-search"
             value={query}
-            placeholder="Filtrer — quantité, code, pack requis"
+            placeholder="Filter — quantity, code, required pack"
             onChange={(e) => setQuery(e.target.value)}
           />
         )}
         <button className="btn btn-ghost" onClick={() => void load()}>
-          Rafraîchir
+          Refresh
         </button>
       </div>
 
@@ -268,8 +268,8 @@ export function Methods() {
           <div className="methods-list">
             {library?.methods.length === 0 && (
               <p className="method-hint">
-                Aucune méthode. Une méthode naît d'une session réussie&nbsp;:
-                bouton <strong>★ Capitaliser</strong> dans le chat, puis la revue.
+                No method yet. A method comes from a successful session&nbsp;:
+                the <strong>★ Capitalize</strong> button in the chat, then the review.
               </p>
             )}
             {library?.methods.map((m) => (
@@ -298,12 +298,12 @@ export function Methods() {
                   {m.capsule ? (
                     <span className="methods-ok">capsule {m.capsule}</span>
                   ) : (
-                    <span className="methods-warn">sans capsule — une affirmation</span>
+                    <span className="methods-warn">no capsule — an assertion</span>
                   )}
                   {m.validated_by ? (
-                    <span className="methods-ok">validée par {m.validated_by}</span>
+                    <span className="methods-ok">validated by {m.validated_by}</span>
                   ) : (
-                    <span className="methods-warn">non validée</span>
+                    <span className="methods-warn">not validated</span>
                   )}
                 </div>
               </button>
@@ -311,7 +311,7 @@ export function Methods() {
 
             {library && library.broken.length > 0 && (
               <div className="methods-broken">
-                <h3>Fichiers qui ne sont pas des méthodes</h3>
+                <h3>Files that are not methods</h3>
                 {/* Reported, never hidden: hiding one answers "no such method"
                     for a method that exists and is broken. */}
                 <ul>
@@ -325,7 +325,7 @@ export function Methods() {
             )}
             {library && library.unresolved_uses.length > 0 && (
               <div className="methods-broken">
-                <h3>Dépendances introuvables</h3>
+                <h3>Missing dependencies</h3>
                 <ul>
                   {library.unresolved_uses.map((u, i) => (
                     <li key={i}>
@@ -349,8 +349,8 @@ export function Methods() {
                 {selected.capsule ? (
                   <>
                     <span>
-                      Établie par le run gelé <code>{selected.capsule}</code>.
-                      Le rejouer, c'est vérifier cette méthode au lieu de la croire.
+                      Established by the frozen run <code>{selected.capsule}</code>.
+                      Replaying it is verifying this method instead of trusting it.
                     </span>
                     <button
                       className="btn btn-ghost btn-inline"
@@ -362,10 +362,10 @@ export function Methods() {
                   </>
                 ) : (
                   <span className="methods-warn">
-                    Aucun run gelé ne l'établit — il n'y a donc rien à rejouer.
-                    Une méthode est une procédure&nbsp;; ce qui se rejoue est la
-                    capsule du run qui l'a produite. Attachez-en une en
-                    republiant une version depuis <strong>★ Capitaliser</strong>.
+                    No frozen run establishes it — so there is nothing to replay.
+                    A method is a procedure&nbsp;; what gets replayed is the
+                    capsule of the run that produced it. Attach one by
+                    republishing a version from <strong>★ Capitalize</strong>.
                   </span>
                 )}
               </div>
@@ -379,7 +379,7 @@ export function Methods() {
                 }
               >
                 {outcomes[selected.capsule].reproduced
-                  ? "REPRODUIT — chaque résultat enregistré est revenu identique"
+                  ? "REPRODUCED — every recorded result came back identical"
                   : `NON REPRODUIT (sortie ${outcomes[selected.capsule].returncode})`}
                 <ul>
                   {outcomes[selected.capsule].comparisons.map((cmp, i) => (
@@ -397,13 +397,13 @@ export function Methods() {
                 reusing it produces a number rather than an error. */}
             {selected && plan && plan.executable && (
               <section className="methods-run">
-                <h3>Lancer pour un autre cas</h3>
+                <h3>Run for another case</h3>
                 <p className="method-hint">
                   {plan.deterministic
-                    ? "Aucun créneau derived : cette méthode s'exécute sans modèle. Ce que vous lancez ici est un run « vérité »."
-                    : "Cette méthode a des créneaux derived. Renseignez-les vous-même — le run reste alors « vérité » — ou laissez le pack propriétaire décider (pas encore câblé)."}
+                    ? "No derived slot: this method runs without a model. What you launch here is a “ground truth” run."
+                    : "This method has derived slots. Fill them in yourself — the run then stays “ground truth” — or let the owning pack decide (not wired yet)."}
                   {plan.reference_case && (
-                    <> Référence&nbsp;: <code>{plan.reference_case}</code>.</>
+                    <> Reference&nbsp;: <code>{plan.reference_case}</code>.</>
                   )}
                 </p>
 
@@ -420,7 +420,7 @@ export function Methods() {
                         <td>
                           {slot.kind === "fixed" ? (
                             <span className="method-because">
-                              {String(slot.value)} — gelé
+                              {String(slot.value)} — frozen
                             </span>
                           ) : (
                             <input
@@ -433,10 +433,10 @@ export function Methods() {
                               }
                               placeholder={
                                 slot.kind === "derived"
-                                  ? "à décider"
+                                  ? "to decide"
                                   : slot.reference != null
                                     ? String(slot.reference)
-                                    : "à fournir"
+                                    : "to provide"
                               }
                               onChange={(e) => setSlot(selected, name, e.target.value)}
                             />
@@ -448,8 +448,8 @@ export function Methods() {
                           {slot.kind === "given" && slot.reference != null && (
                             <div className="method-because">
                               {given[name] === String(slot.reference)
-                                ? "valeur du cas de référence — remplacez-la par la vôtre"
-                                : `le run de référence utilisait ${String(slot.reference)}`}
+                                ? "reference case value — replace it with yours"
+                                : `the reference run used ${String(slot.reference)}`}
                             </div>
                           )}
                           {slot.kind === "derived" && (
@@ -457,10 +457,10 @@ export function Methods() {
                               {slot.rule}
                               {slot.witness && (
                                 <>
-                                  {" "}— le run d'origine utilisait{" "}
+                                  {" "}— the original run used{" "}
                                   <code>{String(slot.witness.value)}</code>
                                   {slot.witness.for ? ` pour ${String(slot.witness.for)}` : ""}.
-                                  {" "}Ce n'est pas une valeur par défaut.
+                                  {" "}It is not a default value.
                                 </>
                               )}
                             </div>
@@ -473,18 +473,18 @@ export function Methods() {
 
                 {plan.moved.length > 0 && (
                   <p className="methods-warn">
-                    {plan.moved.join(", ")} {plan.moved.length > 1 ? "ont" : "a"}{" "}
-                    changé par rapport au run de référence — les témoins des
-                    créneaux derived ne valent plus.
+                    {plan.moved.join(", ")} {plan.moved.length > 1 ? "have" : "has"}{" "}
+                    changed compared with the reference run — the witnesses of the
+                    derived slots no longer hold.
                   </p>
                 )}
 
                 <label className="method-hint">
-                  Machine (vide = celle que vous avez montée)
+                  Machine (empty = the one you mounted)
                   <input
                     className="methods-search"
                     value={runMachine}
-                    placeholder="par défaut"
+                    placeholder="default"
                     onChange={(e) => setRunMachine(e.target.value)}
                   />
                 </label>
@@ -504,14 +504,14 @@ export function Methods() {
                   onClick={() => void launch(selected)}
                 >
                   {plan.unsettled.length > 0
-                    ? `${plan.unsettled.length} créneau(x) à renseigner`
-                    : "Lancer"}
+                    ? `${plan.unsettled.length} slot(s) to fill in`
+                    : "Run"}
                 </button>
                 {launched && (
                   <div className="method-done">
-                    Soumis&nbsp;: <code>{launched}</code>. Gelez-le depuis
-                    l'onglet <strong>Runs gelés</strong> pour en faire une
-                    capsule citable.
+                    Submitted&nbsp;: <code>{launched}</code>. Freeze it from
+                    the <strong>Frozen runs</strong> tab to make it a citable
+                    capsule.
                   </div>
                 )}
               </section>
@@ -520,8 +520,8 @@ export function Methods() {
             {content !== null && <pre className="methods-file">{content}</pre>}
             {!selected && (
               <p className="method-hint">
-                Choisissez une méthode. Le fichier s'affiche tel quel — une
-                procédure résumée est une procédure fausse.
+                Choose a method. The file is shown as it is — a summarised
+                procedure is a wrong procedure.
               </p>
             )}
           </div>
@@ -532,9 +532,9 @@ export function Methods() {
         <div className="methods-capsules">
           {capsules.length === 0 && (
             <p className="method-hint">
-              Aucun run gelé. Geler rapatrie le répertoire d'exécution d'un job et
-              en fait une capsule&nbsp;: c'est ce qui rend une méthode
-              vérifiable au lieu d'être crue.
+              No frozen run. Freezing brings back a job's run directory and
+              turns it into a capsule&nbsp;: that is what makes a method
+              verifiable instead of merely believed.
             </p>
           )}
           {capsules.map((c) => {
@@ -551,21 +551,21 @@ export function Methods() {
                     className="btn btn-ghost btn-inline"
                     disabled={replaying !== null}
                     onClick={() => void replay(c.capsule_id)}
-                    title="Rejouer avec un $HOME vide et un environnement reconstruit, puis comparer les résultats enregistrés."
+                    title="Replay with an empty $HOME and a rebuilt environment, then compare the recorded results."
                   >
-                    {replaying === c.capsule_id ? "Rejeu…" : "Rejouer"}
+                    {replaying === c.capsule_id ? "Replaying…" : "Replay"}
                   </button>
                 </div>
                 {c.intent && <div className="capsule-intent">{c.intent}</div>}
                 <div className="method-because">
-                  {c.inputs ?? 0} entrée(s) · {c.results ?? 0} résultat(s)
+                  {c.inputs ?? 0} input(s) · {c.results ?? 0} result(s)
                   {c.job_id ? ` · job ${c.job_id}` : ""}
                 </div>
                 {c.replayable === false && (
                   <div className="methods-warn">
-                    Se déclare incomplète
+                    Declared incomplete
                     {c.external_references && c.external_references.length > 0 && (
-                      <> — manque&nbsp;: {c.external_references.join(" ; ")}</>
+                      <> — missing&nbsp;: {c.external_references.join(" ; ")}</>
                     )}
                   </div>
                 )}
@@ -580,8 +580,8 @@ export function Methods() {
                         reaching for a file the capsule never carried replays
                         with returncode 0 and a wrong result. */}
                     {outcome.reproduced
-                      ? "REPRODUIT — chaque résultat enregistré est revenu identique"
-                      : `NON REPRODUIT (sortie ${outcome.returncode}) — ce n'est pas le code de sortie qui tranche, ce sont les résultats`}
+                      ? "REPRODUCED — every recorded result came back identical"
+                      : `NOT REPRODUCED (exit ${outcome.returncode}) — the exit code is not the verdict, the results are`}
                     <ul>
                       {outcome.comparisons.map((cmp, i) => (
                         <li key={i} className={`cmp-${cmp.status}`}>

@@ -68,7 +68,8 @@ def _history_for(key: str, cfg: ServerConfig) -> ConversationHistory:
         history = _histories.get(key)
         if history is None:
             history = ConversationHistory(max_messages=cfg.chat.max_history_messages)
-            history.add_message("system", cfg.chat.system_prompt)
+            if cfg.chat.system_prompt:
+                history.add_message("system", cfg.chat.system_prompt)
             _histories[key] = history
         return history
 

@@ -126,7 +126,7 @@ export function Terminal() {
         const sep = t.webUrl.includes("?") ? "&" : "?";
         const url = `${t.webUrl}${sep}bigdft_token=${encodeURIComponent(token)}`;
         const w = window.open(url, "_blank", "popup=yes,width=1200,height=800");
-        if (!w) setDetachErr("fenêtre bloquée — autoriser les popups pour ce site");
+        if (!w) setDetachErr("window blocked — allow pop-ups for this site");
       } catch (e) {
         setDetachErr(String(e));
       }
@@ -152,7 +152,7 @@ export function Terminal() {
       <>
         <div className="panel-title">Terminal</div>
         <section className="terminal-panel">
-          <div className="terminal-empty">démarrage de la session…</div>
+          <div className="terminal-empty">starting the session…</div>
         </section>
       </>
     );
@@ -161,7 +161,7 @@ export function Terminal() {
     return (
       <>
         <div className="panel-title">Terminal</div>
-        <div className="alert error">{error ?? "pas de session active"}</div>
+        <div className="alert error">{error ?? "no active session"}</div>
       </>
     );
   }
@@ -182,10 +182,10 @@ export function Terminal() {
                 const isActive = active === t.id;
                 const tip =
                   t.kind === "web"
-                    ? "ouvrir dans une fenêtre navigateur dédiée"
+                    ? "open in a dedicated browser window"
                     : t.kind === "native"
-                      ? "relancer la fenêtre X11 sur votre bureau"
-                      : "ouvrir dans un terminal natif sur le bureau";
+                      ? "restart the X11 window on your desktop"
+                      : "open in a native terminal on the desktop";
                 return (
                   <div
                     key={t.id}
@@ -201,7 +201,7 @@ export function Terminal() {
                       className="term-tab-detach"
                       onClick={() => onDetach(t)}
                       title={tip}
-                      aria-label={`détacher ${t.label}`}
+                      aria-label={`detach ${t.label}`}
                     >
                       ↗
                     </button>
@@ -212,7 +212,7 @@ export function Terminal() {
             <span className="spacer" />
             {detachErr && (
               <span className="detach-error" title={detachErr}>
-                détachement impossible — {detachErr.slice(0, 60)}
+                detach failed — {detachErr.slice(0, 60)}
                 {detachErr.length > 60 ? "…" : ""}
               </span>
             )}
@@ -220,7 +220,7 @@ export function Terminal() {
           </div>
 
           <div className="env-bar">
-            <span className="env-label" title="Un environnement générique n'enveloppe aucun code : pas d'ontologie, pas de mémoire, pas de pack. Le démarrer le déclare comme machine par défaut.">
+            <span className="env-label" title="A generic environment wraps no code: no ontology, no memory, no pack. Starting it declares it as the default machine.">
               Environnements
             </span>
             {catalog
@@ -239,7 +239,7 @@ export function Terminal() {
                       .finally(() => setStarting(null));
                   }}
                 >
-                  {starting === spec.name ? "démarrage…" : `+ ${spec.display_name}`}
+                  {starting === spec.name ? "starting…" : `+ ${spec.display_name}`}
                 </button>
               ))}
             {startErr && (
@@ -315,23 +315,22 @@ function NativePane({
       style={{ display: visible ? "flex" : "none" }}
     >
       <div className="native-pane-card">
-        <div className="native-pane-title">Fenêtre X11 native</div>
+        <div className="native-pane-title">Native X11 window</div>
         <p>
-          La fenêtre apparaît <strong>sur votre bureau</strong>, pas dans le
-          navigateur. Fermer la fenêtre n'arrête pas le sidecar — relancez‑la à
-          tout moment.
+          The window appears <strong>on your desktop</strong>, not in the
+          browser. Closing the window does not stop the sidecar — restart it at
+          any time.
         </p>
         <div className="native-pane-hint">
           <p>
-            Rien ne s'affiche ? Le plus souvent, votre X server refuse la
-            connexion du conteneur (qui tourne souvent sous <code>root</code>).
-            Dans un terminal hôte, faites <strong>une seule</strong> de :
+            Nothing shows? Most often, your X server refuses the
+            container's connection (which often runs as <code>root</code>).
+            In a host terminal, run <strong>one</strong> of these:
           </p>
-          <pre><code>xhost +SI:localuser:root   # root local uniquement (recommandé)</code></pre>
-          <pre><code>xhost +local:              # tout client local (plus permissif)</code></pre>
+          <pre><code>xhost +SI:localuser:root   # local root only (recommended)</code></pre>
+          <pre><code>xhost +local:              # any local client (more permissive)</code></pre>
           <p>
-            Puis <strong>▶ Relancer la fenêtre</strong>. (Valide le temps de
-            votre session ; à refaire au prochain login.)
+            Then <strong>▶ Restart the window</strong>. (Valid for your session; redo it at the next login.)
           </p>
         </div>
         <div className="native-pane-actions">
@@ -340,11 +339,11 @@ function NativePane({
             onClick={relaunch}
             disabled={busy}
           >
-            {busy ? "lancement…" : "▶ Relancer la fenêtre"}
+            {busy ? "launching…" : "▶ Restart the window"}
           </button>
           {lastLaunchedAt && !busy && !err && (
             <span className="native-pane-ok">
-              lancée à {new Date(lastLaunchedAt).toLocaleTimeString()}
+              launched at {new Date(lastLaunchedAt).toLocaleTimeString()}
             </span>
           )}
         </div>
@@ -404,7 +403,7 @@ export function PtyPane({ target, visible }: { target: PtyTarget; visible: boole
         else term.write(new Uint8Array(ev.data));
       };
       ws.onclose = () => {
-        term.write("\r\n\x1b[31m[session terminée]\x1b[0m\r\n");
+        term.write("\r\n\x1b[31m[session ended]\x1b[0m\r\n");
       };
 
       term.onData((d) => {

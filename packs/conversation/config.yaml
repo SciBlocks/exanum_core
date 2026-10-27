@@ -27,10 +27,10 @@ pack:
 agents:
 
   head:
-    provider: anthropic
-    model: claude-sonnet-5
+    provider: claude_code
+    model: claude-sonnet-5-5
     prompt_file: "{here}/prompts/head.md"
-    max_history_messages: 50
+    max_history_messages: 100
     model_params:
       temperature: 0.3
     tools:

@@ -81,15 +81,15 @@ type Draft = {
 const SLOT_FIELDS: Record<string, { key: string; label: string; hint: string }[]> = {
   given: [
     { key: "type", label: "type", hint: "structure, float, path…" },
-    { key: "unit", label: "unité", hint: "Ry, eV, Å…" },
-    { key: "note", label: "note", hint: "ce que la personne doit fournir" },
+    { key: "unit", label: "unit", hint: "Ry, eV, Å…" },
+    { key: "note", label: "note", hint: "what the person must provide" },
   ],
   derived: [
-    { key: "rule", label: "règle", hint: "comment on décide, jamais le nombre de ce run" },
+    { key: "rule", label: "rule", hint: "how it is decided — never this run's number" },
   ],
   fixed: [
-    { key: "value", label: "valeur", hint: "ce qui est gelé" },
-    { key: "why", label: "pourquoi", hint: "ce qui l'a vérifié, ce qui l'invaliderait" },
+    { key: "value", label: "value", hint: "what is frozen" },
+    { key: "why", label: "why", hint: "what verified it, what would invalidate it" },
   ],
 };
 
@@ -134,10 +134,10 @@ function diffLines(before: string, after: string): Line[] {
 }
 
 const KIND_HELP: Record<string, string> = {
-  given: "fourni par l'utilisateur à l'instanciation",
+  given: "supplied by the user at instantiation",
   derived:
-    "re-décidé à l'instanciation par le pack propriétaire. Le témoin est ce qu'a utilisé le run d'origine — jamais une valeur par défaut.",
-  fixed: "vérifié une fois et gelé. En changer un fait une nouvelle version.",
+    "re-decided at instantiation by the owning pack. The witness is what the original run used — never a default value.",
+  fixed: "verified once and frozen. Changing it makes a new version.",
 };
 
 /** One slot, as a form.
@@ -200,12 +200,12 @@ function SlotCard({
 
       {slot.kind === "derived" && (
         <label className="slot-field">
-          <span>décidé par</span>
+          <span>decided by</span>
           <select
             value={String(slot.owner ?? "")}
             onChange={(e) => commit({ owner: e.target.value })}
           >
-            <option value="">— aucun pack —</option>
+            <option value="">— no pack —</option>
             {requires.map((pack) => (
               <option key={pack} value={pack}>
                 {pack}
@@ -214,8 +214,8 @@ function SlotCard({
           </select>
           {!slot.owner && (
             <span className="method-because">
-              Aucun pack ne possède cette règle&nbsp;? Alors ce créneau est{" "}
-              <strong>given</strong>&nbsp;: personne ne la re-décidera.
+              No pack owns this rule&nbsp;? Then this slot is{" "}
+              <strong>given</strong>&nbsp;: nobody will re-decide it.
             </span>
           )}
         </label>
@@ -239,8 +239,8 @@ function SlotCard({
 
       {slot.kind === "derived" && slot.witness != null && (
         <p className="method-because">
-          Témoin&nbsp;: <code>{JSON.stringify(slot.witness)}</code> — un relevé,
-          jamais une valeur par défaut.
+          Witness&nbsp;: <code>{JSON.stringify(slot.witness)}</code> — a recorded
+          measurement, never a default value.
         </p>
       )}
 
@@ -554,8 +554,8 @@ export function MethodReview({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal method-review" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>Capitaliser cette session</h2>
-          <button className="modal-close" onClick={onClose} aria-label="Fermer">
+          <h2>Capitalize this session</h2>
+          <button className="modal-close" onClick={onClose} aria-label="Close">
             ×
           </button>
         </div>
@@ -563,20 +563,20 @@ export function MethodReview({
         {/* What this dialog is for, in one sentence, before anything else. The
             gesture was unreadable when it opened on a YAML editor. */}
         <p className="method-lede">
-          Transformer ce que vous venez de faire en <strong>méthode</strong>&nbsp;:
-          une procédure réutilisable pour un autre système, que vous relisez et
-          signez avant qu'elle entre dans la bibliothèque.
+          Turn what you have just done into a <strong>method</strong>&nbsp;:
+          a reusable procedure for another system, which you review and
+          sign before it enters the library.
         </p>
 
         <ol className="method-steps">
           <li className={step === 1 ? "is-current" : step > 1 ? "is-done" : ""}>
-            <span>1</span> L'agent rédige un brouillon
+            <span>1</span> The agent drafts a version
           </li>
           <li className={step === 2 ? "is-current" : step > 2 ? "is-done" : ""}>
-            <span>2</span> Vous le corrigez
+            <span>2</span> You correct it
           </li>
           <li className={step === 3 ? "is-current" : ""}>
-            <span>3</span> Vous le validez
+            <span>3</span> You validate it
           </li>
         </ol>
 
@@ -584,8 +584,8 @@ export function MethodReview({
           {error && <div className="modal-error">{error}</div>}
           {done && (
             <div className="method-done">
-              Publiée&nbsp;: <code>{done}</code>. Vous en êtes le validateur —
-              elle est visible dans l'onglet <strong>Méthodes</strong>.
+              Published&nbsp;: <code>{done}</code>. You are its validator —
+              it is visible in the <strong>Methods</strong> tab.
             </div>
           )}
 
@@ -593,21 +593,19 @@ export function MethodReview({
           {step === 1 && (
             <section className="method-stage">
               <p>
-                L'agent va relire cette session — reconstruite depuis sa
-                provenance, pas depuis la conversation en cours — et en tirer un
-                brouillon. <strong>Cela se passe ici, dans sa propre session</strong>&nbsp;:
-                votre conversation n'est pas touchée.
+                The agent will re-read this session — rebuilt from its provenance, not from the current conversation — and draft a version from it. <strong>This happens here, in its own session</strong>&nbsp;:
+                your conversation is not touched.
               </p>
               <button
                 className="btn btn-primary"
                 disabled={distilling}
                 onClick={() => void distil()}
               >
-                {distilling ? "Rédaction…" : draft?.found ? "Refaire le brouillon" : "Rédiger le brouillon"}
+                {distilling ? "Drafting…" : draft?.found ? "Redo the draft" : "Draft the version"}
               </button>
               {draft?.found && !distilling && (
                 <button className="btn btn-ghost" onClick={() => setStep(2)}>
-                  Reprendre le brouillon existant
+                  Resume the existing draft
                 </button>
               )}
 
@@ -628,24 +626,23 @@ export function MethodReview({
             <section className="method-stage">
               {!draft?.found && (
                 <div className="method-empty">
-                  Aucun brouillon pour l'instant. Revenez à l'étape&nbsp;1.
+                  No draft yet. Go back to step&nbsp;1.
                 </div>
               )}
               {draft?.parsed === false && (
                 <div className="modal-error">
-                  Le brouillon n'est pas une méthode&nbsp;: {draft.reason}.
-                  Corrigez-le ci-dessous.
+                  The draft is not a method&nbsp;: {draft.reason}.
+                  Correct it below.
                 </div>
               )}
 
               {draft?.neighbours && draft.neighbours.length > 0 && (
                 <div className="method-neighbours">
-                  <h3>Avant tout&nbsp;: ceci existe déjà</h3>
+                  <h3>First of all&nbsp;: this already exists</h3>
                   <p className="method-hint">
-                    Enrichir une méthode existante la rend plus fiable. En créer
-                    une quasi-identique rend la bibliothèque illisible. Si l'une
-                    de celles-ci fait le même travail, reprenez son
-                    identifiant ci-dessous plutôt que d'en publier une nouvelle.
+                    Improving an existing method makes it more reliable. Creating a near-identical one
+                    makes the library unreadable. If one of these does the same work, reuse its
+                    identifier below rather than publishing a new one.
                   </p>
                   <ul>
                     {draft.neighbours.map((n) => (
@@ -667,16 +664,15 @@ export function MethodReview({
                   so they are evidence and not a paraphrase. */}
               {draft?.steps && draft.steps.length > 0 && (
                 <div className="method-runs">
-                  <h3>Ce que la méthode exécute</h3>
+                  <h3>What the method runs</h3>
                   <p className="method-hint">
-                    Repris du registre des jobs, mot pour mot. Ce que l'agent a
-                    choisi, c'est <em>lesquels</em> de vos runs constituent la
-                    méthode — vérifiez qu'il n'a pas retenu un essai.
+                    Taken word for word from the job registry. What the agent chose is <em>which</em> of your runs make up the
+                    method — check that it did not keep a trial run.
                   </p>
                   <ol className="method-steps-list">
                     {draft.steps.map((s, i) => (
                       <li key={i}>
-                        <strong>{s.name || `étape ${i + 1}`}</strong>
+                        <strong>{s.name || `step ${i + 1}`}</strong>
                         <code className="method-command">{s.command}</code>
                         {s.container && (
                           <span className="method-because"> · {s.container}</span>
@@ -694,14 +690,14 @@ export function MethodReview({
 
               {draft?.slots && Object.keys(draft.slots).length > 0 && (
                 <div className="method-slots">
-                  <h3>Les points de décision</h3>
+                  <h3>The decision points</h3>
                   <p className="method-hint">
-                    C'est ce qu'il faut relire. Un créneau{" "}
+                    This is what to re-read. A slot{" "}
                     <span className="slot-kind slot-derived">derived</span> doit
-                    porter <em>la règle</em> et le pack qui la décide — pas le
-                    nombre de ce run. Si vous voyez un nombre déguisé en règle,
-                    corrigez-le&nbsp;: c'est lui qui donnera un résultat faux et
-                    plausible sur le système suivant.
+                    must carry <em>the rule</em> and the pack that decides it — not this run's
+                    number. If you see a number disguised as a rule,
+                    correct it&nbsp;: it is what will give a wrong yet
+                    plausible result on the next system.
                   </p>
                   {Object.entries(draft.slots).map(([name, slot]) => (
                     <SlotCard
@@ -724,8 +720,8 @@ export function MethodReview({
                 <div className="method-problems">
                   <h3>
                     {blockingCount > 0
-                      ? "À corriger avant publication"
-                      : "Signalé — n'empêche pas de publier"}
+                      ? "To fix before publishing"
+                      : "Flagged — does not block publishing"}
                   </h3>
                   <ul>
                     {problems
@@ -753,7 +749,7 @@ export function MethodReview({
                           checked={showDiff}
                           onChange={(e) => setShowDiff(e.target.checked)}
                         />
-                        Comparer à la version précédente
+                        Compare with the previous version
                       </label>
                     )}
                   </div>
@@ -784,23 +780,23 @@ export function MethodReview({
           {/* ── Step 3 ─────────────────────────────────────────────── */}
           {step === 3 && (
             <section className="method-stage">
-              <h3>Geler le run qui l'établit</h3>
+              <h3>Freeze the run that establishes it</h3>
               {/* Leading with the freeze rather than with a dropdown, because
                   freezing afterwards is not the same thing: a run frozen later
                   may come from another session, after something changed, and
                   the method would point at a run that did not produce it. That
                   is why the list below is the runs OF THIS SESSION. */}
               <p>
-                Une méthode sans run gelé est une <strong>affirmation</strong>.
-                Avec, elle est reproductible&nbsp;: un lecteur la vérifie en la
-                rejouant, et c'est aussi son test quand l'image du conteneur
-                changera.
+                A method without a frozen run is an <strong>assertion</strong>.
+                With one, it is reproducible&nbsp;: a reader verifies it by
+                replaying it, and that is also its test when the container image
+                changes.
               </p>
               <p className="method-hint">
-                Le gel doit se faire <strong>maintenant</strong>, pas plus tard.
-                Un run gelé après coup peut venir d'une autre session, après que
-                quelque chose a changé — la méthode pointerait alors vers un run
-                qui ne l'a pas produite. Les runs proposés sont ceux de cette
+                Freezing must happen <strong>now</strong>, not later.
+                A run frozen afterwards may come from another session, after
+                something changed — the method would then point to a run that
+                did not produce it. The runs offered are those of this
                 session.
               </p>
 
@@ -826,36 +822,35 @@ export function MethodReview({
               ) : (
                 <p className="method-because">
                   {mine.length > 0
-                    ? "Tous les runs de cette session sont gelés — celui qui établit la méthode est à choisir ci-dessous."
+                    ? "All the runs of this session are frozen — the one that establishes the method is to be chosen below."
                     : jobs.length > 0
-                      ? `Cette session n'a soumis aucun run. Les ${jobs.length} runs connus viennent d'autres sessions : vous pouvez en attacher un ci-dessous, mais il n'a probablement pas produit cette méthode.`
-                      : "Aucun run n'a jamais été soumis — la méthode sera publiée sans capsule, et le restera."}
+                      ? `This session submitted no run. The ${jobs.length} known runs come from other sessions: you can attach one below, but it probably did not produce this method.`
+                      : "No run has ever been submitted — the method will be published without a capsule, and will stay so."}
                 </p>
               )}
 
               {draft?.available_capsules && draft.available_capsules.length > 0 && (
                 <>
-                  <h3>Attaché</h3>
+                  <h3>Attached</h3>
                   <select
                     className="method-capsule-select"
                     value={capsule}
                     onChange={(e) => setCapsule(e.target.value)}
                   >
-                    <option value="">— aucune —</option>
+                    <option value="">— none —</option>
                     {draft.available_capsules.map((c) => (
                       <option key={c.capsule_id} value={c.capsule_id}>
-                        {c.this_session ? "✓ cette session · " : "⚠ autre session · "}
+                        {c.this_session ? "✓ this session · " : "⚠ other session · "}
                         {c.capsule_id}
                         {c.machine ? ` · ${c.machine}` : ""}
-                        {c.replayable === false ? " · incomplète" : ""}
+                        {c.replayable === false ? " · incomplete" : ""}
                       </option>
                     ))}
                   </select>
                   {chosen && chosen.this_session === false && (
                     <p className="methods-warn">
-                      Cette capsule vient d'une autre session. Elle n'a
-                      probablement pas produit cette méthode&nbsp;— vérifiez
-                      avant de publier.
+                      This capsule comes from another session. It probably did not
+                      produce this method&nbsp;— check before publishing.
                     </p>
                   )}
                 </>
@@ -863,11 +858,10 @@ export function MethodReview({
 
               {capsule && inputs.length > 0 && (
                 <>
-                  <h3>Ce que la méthode emporte</h3>
+                  <h3>What the method carries</h3>
                   <p className="method-hint">
-                    Repris de la capsule&nbsp;: les octets qui ont réellement
-                    tourné, et non ce que votre espace de travail contient
-                    maintenant.
+                    Taken from the capsule&nbsp;: the bytes that actually ran,
+                    not what your workspace contains now.
                   </p>
                   <ul className="method-files">
                     {inputs.map((f) => (
@@ -891,17 +885,17 @@ export function MethodReview({
                     ))}
                   </ul>
                   <p className="method-hint">
-                    Décocher <strong>change ce qui s'exécute</strong>. Si une
-                    commande nomme le fichier, la publication sera refusée —
-                    rien ne le mettrait dans le répertoire d'exécution.
+                    Unticking <strong>changes what runs</strong>. If a
+                    command names the file, publication will be refused —
+                    nothing would put it in the run directory.
                   </p>
 
-                  <h3>Ce qui accompagne, pour le lecteur</h3>
+                  <h3>What accompanies it, for the reader</h3>
                   <p className="method-hint">
-                    Un README, une note sur la physique, un script de tracé.
-                    Chemins dans votre espace de travail, un par ligne. Ces
-                    fichiers <strong>ne changent rien à l'exécution</strong>&nbsp;:
-                    ils ne sont jamais mis dans le répertoire du run.
+                    A README, a note on the physics, a plotting script.
+                    Paths in your workspace, one per line. These
+                    files <strong>change nothing in the execution</strong>&nbsp;:
+                    they are never put in the run directory.
                   </p>
                   <textarea
                     className="method-textarea"
@@ -915,9 +909,9 @@ export function MethodReview({
               )}
 
               <p className="method-hint">
-                En publiant, <strong>vous signez</strong>&nbsp;: votre nom et la
-                date entrent dans le fichier. C'est le seul moment où un humain
-                valide une méthode.
+                By publishing, <strong>you sign</strong>&nbsp;: your name and the
+                date go into the file. This is the only moment a human
+                validates a method.
               </p>
             </section>
           )}
@@ -926,14 +920,14 @@ export function MethodReview({
         <div className="modal-footer">
           <span className="modal-hint">
             {step === 2 && blockingCount > 0
-              ? "Des erreurs empêchent la publication."
+              ? "Errors prevent publication."
               : step === 2
-                ? "Relisez surtout les créneaux derived."
+                ? "Re-read the derived slots in particular."
                 : ""}
           </span>
           <div className="method-actions">
             <button className="btn btn-ghost" onClick={onClose}>
-              Fermer
+              Close
             </button>
             {step > 1 && (
               <button className="btn btn-ghost" onClick={() => setStep((s) => (s - 1) as 1 | 2)}>
@@ -958,7 +952,7 @@ export function MethodReview({
                 className="btn btn-ghost"
                 disabled={loading || !content.trim()}
                 onClick={() => void promote(true)}
-                title="Remplacer la version existante. À n'utiliser que si personne ne l'a citée."
+                title="Replace the existing version. Use only if nobody has cited it."
               >
                 Remplacer
               </button>

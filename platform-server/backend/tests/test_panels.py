@@ -53,8 +53,10 @@ def test_installed_packs_expose_their_memory_panel(monkeypatch):
 
     by_name = {p["name"]: p for p in r.json()["packs"]}
     assert "hpc_infrastructure" in by_name
+    # Inclusion et non égalité : un pack peut aussi exposer le dialogue
+    # (`agent`), fourni par pack-kit. Ce qui compte ici est la mémoire.
     ids = [panel["id"] for panel in by_name["hpc_infrastructure"]["panels"]]
-    assert ids == ["memory"]
+    assert "memory" in ids
 
 
 def test_head_pack_is_not_listed():
@@ -86,10 +88,11 @@ def test_panel_listing_intersects_user_and_panel_capabilities():
         headers={"Authorization": f"Bearer {token}"},
     )
     assert r.status_code == 200
-    panel = r.json()["panels"][0]
+    panels_by_id = {p["id"]: p for p in r.json()["panels"]}
     # Le jeton de dev porte le rôle "numerician" : lecture seule.
-    assert panel["granted"] == ["read"]
-    assert panel["url"] == "/packs/hpc_infrastructure/panels/memory/app/"
+    memory = panels_by_id["memory"]
+    assert memory["granted"] == ["read"]
+    assert memory["url"] == "/packs/hpc_infrastructure/panels/memory/app/"
 
 
 def test_unknown_pack_is_404():

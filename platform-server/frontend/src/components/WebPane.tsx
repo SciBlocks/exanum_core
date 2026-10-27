@@ -31,7 +31,7 @@ export function WebPane({ webUrl, label, visible }: Props) {
         className="web-pane-empty"
         style={{ display: visible ? "flex" : "none" }}
       >
-        chargement de {label}…
+        loading {label}…
       </div>
     );
   }

@@ -57,8 +57,7 @@ interface PackSummary {
 // avec l'agent d'un pack contournerait la délégation par l'agent de tête, ce qui
 // est une décision de modèle de session et pas d'interface.
 const PLATFORM_TABS = [
-  { id: "chat", label: "Dialogue", enabled: false, why: "à venir — passe par l'agent de tête pour l'instant" },
-  { id: "config", label: "Configuration", enabled: false, why: "à venir" },
+  { id: "config", label: "Configuration", enabled: false, why: "coming soon" },
 ] as const;
 
 export function Packs({ onLaunched }: { onLaunched: (sidecarName: string) => void }) {
@@ -94,7 +93,7 @@ export function Packs({ onLaunched }: { onLaunched: (sidecarName: string) => voi
   if (err)
     return (
       <div className="packs-empty">
-        <p>Impossible de lire les packs : {err}</p>
+        <p>Could not read the packs: {err}</p>
         <button
           className="pack-back"
           style={{ marginTop: 12 }}
@@ -103,23 +102,28 @@ export function Packs({ onLaunched }: { onLaunched: (sidecarName: string) => voi
             void load();
           }}
         >
-          réessayer
+          retry
         </button>
       </div>
     );
-  if (!packs) return <div className="packs-empty">chargement…</div>;
+  if (!packs) return <div className="packs-empty">loading…</div>;
   if (packs.length === 0)
     return (
       <div className="packs-empty">
-        Aucun pack installé. Un pack est un spécialiste livré comme machinerie —
-        voir <code>packs/_template/</code>.
+        No pack installed. A pack is a specialist shipped as machinery —
+        see <code>packs/_template/</code>.
       </div>
     );
 
   if (installing) {
     return (
       <InstallPack
-        onBack={() => setInstalling(false)}
+        // Going back after an install must reread the list: the one on screen
+        // was loaded before the pack existed, and nothing else refreshes it.
+        onBack={() => {
+          setInstalling(false);
+          void load();
+        }}
         onInstalled={(name) => {
           setInstalling(false);
           void load().then(() => setSelected(name));
@@ -144,11 +148,10 @@ export function Packs({ onLaunched }: { onLaunched: (sidecarName: string) => voi
   return (
     <div className="packs-page">
       <div className="packs-head">
-        <h2>Packs installés</h2>
+        <h2>Installed packs</h2>
         <p>
-          Chacun connaît un code, une infrastructure, un métier. L'agent de tête
-          les connecte au fil de la conversation ; cette page est là pour les
-          regarder de près.
+          Each one knows a code, an infrastructure, a trade. The head agent
+          connects them as the conversation needs; this page is there to look at them closely.
         </p>
       </div>
       <div className="pack-grid">
@@ -367,7 +370,7 @@ function PackDetail({
         <div className="header-spacer" />
         {pack.container && (
           <button className="pack-launch" onClick={launch} disabled={launching}>
-            {launching ? "lancement…" : "Lancer le conteneur"}
+            {launching ? "launching…" : "Launch the container"}
           </button>
         )}
         <span className={`pack-caps ${readOnly ? "ro" : "rw"}`} title={capabilities.join(", ")}>
@@ -377,7 +380,7 @@ function PackDetail({
 
       <p className="pack-detail-desc">{pack.description}</p>
 
-      {launchErr && <div className="packs-empty">Lancement impossible : {launchErr}</div>}
+      {launchErr && <div className="packs-empty">Launch failed: {launchErr}</div>}
 
       {pack.container && (
         <div className="pack-container-line">
@@ -417,8 +420,7 @@ function PackDetail({
       {err && <div className="packs-empty">{err}</div>}
       {panels && panels.length === 0 && !err && (
         <div className="packs-empty">
-          Ce pack ne déclare aucun panneau. Rien ne manque : la détection n'a
-          simplement reconnu aucun composant qui sache se montrer.
+          This pack declares no panel. Nothing is missing: detection simply found no component able to show itself.
         </div>
       )}
 
@@ -599,8 +601,7 @@ function PanelFrame({
     return (
       <div className="panel-status">
         <span className="panel-spinner" />
-        démarrage de « {panel.label} »… le serveur charge ses modèles, cela prend
-        quelques dizaines de secondes la première fois.
+        starting “{panel.label}”… the server loads its models, which takes a few tens of seconds the first time.
       </div>
     );
   }
@@ -608,10 +609,10 @@ function PanelFrame({
   if (state === "failed") {
     return (
       <div className="panel-status failed">
-        <p>« {panel.label} » n'a pas démarré.</p>
+        <p>“{panel.label}” did not start.</p>
         <pre>{err}</pre>
         <button className="pack-back" onClick={open}>
-          réessayer
+          retry
         </button>
       </div>
     );

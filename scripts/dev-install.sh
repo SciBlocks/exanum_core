@@ -19,8 +19,13 @@ ROOT="$(cd .. && pwd)"
 
 uv sync --all-packages
 
+# The AOM bricks read by the memory panel and by query_memory. Their git sources
+# pin tags, so they are installed from the checkouts here, editable, --no-deps.
+# AOM_ingest (the write side) is deliberately not installed: it pulls the whole
+# extraction stack, and the read path does not need it.
 for pkg in agent-slapsci always-on-memory-slapsci \
-           Triplet_extractor_slapsci Nary_extractor_slapsci; do
+           Triplet_extractor_slapsci Nary_extractor_slapsci \
+           AOM_format AOM_query AOM_web; do
     if [ -d "$ROOT/$pkg" ]; then
         echo "→ $pkg (editable, --no-deps)"
         uv pip install -e "$ROOT/$pkg" --no-deps --quiet
@@ -39,7 +44,9 @@ done
 echo "→ knowledge-graph extraction dependencies"
 uv pip install --quiet \
     "rdflib>=7.0" "gliner>=0.2" "sentence-transformers>=2.2" \
-    "pdfminer.six>=20221105" "pydantic>=2" "pyyaml"
+    "pdfminer.six>=20221105" "pydantic>=2" "pyyaml" \
+    "onnxruntime>=1.17" "tokenizers>=0.15" "huggingface-hub>=0.20" \
+    "pandas" "plotly"   # tools of packs (Pack_BigDFT's visualizer) load them at import
 
 # always-on-memory's `server` extra, minus what is already above. Needed by the
 # maintainer UI (`python -m pack_kit.serve`), which is always-on-memory's own
@@ -63,6 +70,9 @@ mods = [
     "triplet_extractor",  # triplet-extractor-slapsci  — KG mode needs it
     "nary_extractor",     # nary-extractor-slapsci
     "pack_kit",           # pack-kit — a SIBLING checkout since the split, not this repo
+    "aom_format",         # the base contract — read by aom_web's status route
+    "aom_query",          # the read-only base — read by aom_web and query_memory
+    "aom_web",            # the memory panel every pack shows — pack-kit finds it via the entry point
 ]
 ok = True
 for name in mods:

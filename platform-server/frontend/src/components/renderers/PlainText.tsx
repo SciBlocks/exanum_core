@@ -21,9 +21,9 @@ export function PlainText({ text }: { text: string }) {
         <button
           className={`chip-btn ${wrap ? "on" : ""}`}
           onClick={() => setWrap((w) => !w)}
-          title="retour à la ligne"
+          title="wrap lines"
         >
-          retour à la ligne
+          wrap lines
         </button>
       </div>
       <pre className={`plain-pre ${wrap ? "wrap" : ""}`}>{text}</pre>

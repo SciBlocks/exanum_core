@@ -153,7 +153,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try {
         const r = await apiFetch("/sessions", { method: "POST" });
         if (!r.ok) {
-          setError(`échec de la session : ${await r.text()}`);
+          setError(`Session failed: ${await r.text()}`);
           setLoading(false);
           return;
         }

@@ -201,9 +201,13 @@ async def _ensure_running(
                 "panel %s/%s for %s: starting on :%d with %s",
                 pack_name, panel_id, user.user_id, port, sorted(granted),
             )
+            # The user's workspace, the same directory the head agent works in:
+            # a pack's agent writes where the user's other work is, not into the
+            # pack's own sandbox. Per user, because the panel process is per user.
+            workspace = (settings.workspace_root / user.user_id).resolve()
             process = subprocess.Popen(
                 launch.argv,
-                env={**os.environ, **launch.env},
+                env={**os.environ, **launch.env, "PACK_KIT_WORKSPACE": str(workspace)},
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 # Un panneau ne lit jamais l'entrée standard, et un enfant qui

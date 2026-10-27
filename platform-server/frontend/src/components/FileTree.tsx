@@ -81,7 +81,7 @@ export function FileTree({
         <span className="file-tree-title">/workspace</span>
         <button
           className="icon-btn"
-          title="rafraîchir"
+          title="refresh"
           onClick={() => bumpWorkspace()}
           disabled={loading}
         >
@@ -92,7 +92,7 @@ export function FileTree({
       <div className="file-tree-body">
         {children.length === 0 && !loading && !err && (
           <div className="file-tree-empty">
-            (vide — les outils du chat déposeront des fichiers ici)
+            (empty — the chat's tools will drop files here)
           </div>
         )}
         <Tree

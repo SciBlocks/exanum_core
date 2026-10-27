@@ -493,6 +493,20 @@ body.has-content .empty { display: none; }
   color: var(--text);
 }
 
+.say .table { overflow-x: auto; margin: 0 0 var(--step-3); }
+.say table { border-collapse: collapse; font-size: 13px; }
+.say th, .say td {
+  padding: var(--step-1) var(--step-3);
+  border-bottom: 1px solid var(--surface-2);
+  text-align: left;
+}
+.say th { color: var(--text); font-weight: 600; }
+
+/* Math. KaTeX sets its own face; only size and the overflow of a long
+   display equation are ours — it scrolls, it never widens the transcript. */
+.say .katex { font-size: 1.1em; }
+.say .katex-display { margin: var(--step-2) 0; overflow-x: auto; overflow-y: hidden; }
+
 /* The final answer of a turn is the point of the turn: give it air. */
 .say.is-final { margin-top: var(--step-4); }
 

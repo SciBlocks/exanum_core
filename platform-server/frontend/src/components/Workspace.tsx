@@ -105,7 +105,7 @@ export function Workspace() {
     return (
       <>
         <div className="panel-title">Workspace</div>
-        <div className="workspace-panel">démarrage de la session…</div>
+        <div className="workspace-panel">starting the session…</div>
       </>
     );
   }
@@ -113,7 +113,7 @@ export function Workspace() {
     return (
       <>
         <div className="panel-title">Workspace</div>
-        <div className="alert error">{error ?? "pas de session active"}</div>
+        <div className="alert error">{error ?? "no active session"}</div>
       </>
     );
   }
@@ -128,12 +128,12 @@ export function Workspace() {
         <div className="workspace-viewer">
           {!selected && (
             <div className="viewer-empty">
-              Sélectionnez un fichier à gauche pour l'ouvrir.
+              Select a file on the left to open it.
             </div>
           )}
           {fileErr && <div className="alert error">{fileErr}</div>}
           {fileLoading && (
-            <div className="viewer-empty">chargement de {selected?.name}…</div>
+            <div className="viewer-empty">loading {selected?.name}…</div>
           )}
           {loaded && !fileLoading && (
             <div className="viewer-content">
@@ -141,7 +141,7 @@ export function Workspace() {
                 <span className="viewer-name">{loaded.name}</span>
                 <span className="viewer-meta">
                   {loaded.size} o · {loaded.kind}
-                  {loaded.truncated && " · tronqué"}
+                  {loaded.truncated && " · truncated"}
                 </span>
               </div>
               <div className="viewer-body">{renderKind(loaded, onSelect)}</div>

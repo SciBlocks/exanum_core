@@ -100,20 +100,98 @@
 
   /* --- prose ------------------------------------------------------------- */
   // A deliberately small markdown subset: fenced code, inline code, bold,
-  // italic, links, headings, lists. Enough for what a coding agent writes, and
-  // small enough to audit — this renders text the model produced, so anything
-  // clever here is an injection surface. Everything is escaped first.
+  // italic, links, headings, lists, pipe tables, TeX math. Enough for what an
+  // agent writes, and small enough to audit — this renders text the model
+  // produced, so anything clever here is an injection surface. Everything is
+  // escaped first; math goes through KaTeX with `trust: false` (no \href, no
+  // \htmlClass), which emits its own escaped markup.
+  //
+  // Code spans and math are lifted out BEFORE escaping and emphasis, as
+  // NUL-delimited placeholders: `a_1 * b_2` would otherwise be italicised, and
+  // `$x$` inside backticks would be typeset.
+
+  var held = [];
+  function hold(html) { held.push(html); return "\u0000" + (held.length - 1) + "\u0000"; }
+  function unhold(html) {
+    return html.replace(/\u0000(\d+)\u0000/g, function (_, i) { return held[+i]; });
+  }
+
+  function tex(source, display, original) {
+    if (!window.katex) return esc(original);          // no bundle: show the source
+    try {
+      return window.katex.renderToString(source.trim(), {
+        displayMode: display, throwOnError: false, trust: false, strict: "ignore",
+      });
+    } catch (e) {
+      return esc(original);
+    }
+  }
+
+  function liftSpans(text) {
+    return text
+      .replace(/`([^`\n]+)`/g, function (_, c) { return hold("<code>" + esc(c) + "</code>"); })
+      .replace(/\$\$([\s\S]+?)\$\$/g, function (m, s) { return hold(tex(s, true, m)); })
+      .replace(/\\\[([\s\S]+?)\\\]/g, function (m, s) { return hold(tex(s, true, m)); })
+      .replace(/\\\(([\s\S]+?)\\\)/g, function (m, s) { return hold(tex(s, false, m)); })
+      // Pandoc's rule for $…$: no space just inside either dollar, no digit
+      // right after the closing one — so "$5 and $10" stays money.
+      .replace(/(^|[^\\$\w])\$(?=[^\s$])([^$\n]*?[^\s\\$])\$(?![\d$])/g, function (m, pre, s) {
+        return pre + hold(tex(s, false, m.slice(pre.length)));
+      });
+  }
 
   function inline(text) {
     return esc(text)
-      .replace(/`([^`]+)`/g, "<code>$1</code>")
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<em>$2</em>")
       .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2">$1</a>');
   }
 
+  /* Pipe tables. `| a | b |` rows around a `|---|:--:|` separator. */
+
+  var TABLE_ROW = /^\s*\|.*\|\s*$/;
+  var TABLE_SEP = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
+
+  function cells(row) {
+    return row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|")
+      .map(function (c) { return c.trim(); });
+  }
+
+  // Some models emit the whole table on ONE line: "| a | b | | :--- | :--- |
+  // | 1 | 2 |". Split it back into rows when — and only when — it chunks
+  // cleanly into the separator's column count with blank cells between rows.
+  function unflattenTable(line) {
+    if (!/^\s*\|.*\|\s*\|\s*:?-{3,}/.test(line)) return null;
+    var all = cells(line);
+    var n = all.indexOf("");
+    if (n < 1 || all.length % (n + 1) !== n) return null;
+    var rows = [];
+    for (var k = 0; k < all.length; k += n + 1) {
+      if (k + n < all.length && all[k + n] !== "") return null;
+      rows.push("| " + all.slice(k, k + n).join(" | ") + " |");
+    }
+    return rows.length >= 2 && TABLE_SEP.test(rows[1]) ? rows : null;
+  }
+
+  function table(rows) {
+    var align = cells(rows[1]).map(function (c) {
+      var l = c.charAt(0) === ":", r = c.charAt(c.length - 1) === ":";
+      return l && r ? "center" : r ? "right" : l ? "left" : "";
+    });
+    var row = function (r, tag) {
+      return "<tr>" + cells(r).map(function (c, j) {
+        var a = align[j] ? ' style="text-align:' + align[j] + '"' : "";
+        return "<" + tag + a + ">" + inline(c) + "</" + tag + ">";
+      }).join("") + "</tr>";
+    };
+    var html = '<div class="table"><table><thead>' + row(rows[0], "th") + "</thead><tbody>";
+    for (var k = 2; k < rows.length; k++) html += row(rows[k], "td");
+    return html + "</tbody></table></div>";
+  }
+
   function markdown(text) {
     var out = [];
+    held = [];
     var blocks = String(text).split(/```/);
     for (var b = 0; b < blocks.length; b++) {
       if (b % 2 === 1) {
@@ -121,10 +199,12 @@
         out.push("<pre><code>" + esc(body.replace(/\n$/, "")) + "</code></pre>");
         continue;
       }
-      var lines = blocks[b].split("\n");
+      var lines = liftSpans(blocks[b]).split("\n");
       var para = [], list = null;
       var flush = function () {
-        if (para.length) { out.push("<p>" + inline(para.join("\n")) + "</p>"); para = []; }
+        // A single newline is a line break: models lay out "Key : value" lists
+        // one per line without bullets, and CommonMark would run them together.
+        if (para.length) { out.push("<p>" + para.map(inline).join("<br>") + "</p>"); para = []; }
       };
       var closeList = function () {
         if (list) { out.push("</" + list + ">"); list = null; }
@@ -134,7 +214,17 @@
         var heading = /^(#{1,3})\s+(.*)$/.exec(line);
         var bullet = /^\s*[-*]\s+(.*)$/.exec(line);
         var numbered = /^\s*\d+[.)]\s+(.*)$/.exec(line);
-        if (heading) {
+        var flat = TABLE_ROW.test(line) ? unflattenTable(line) : null;
+        if (flat) {
+          flush(); closeList();
+          out.push(table(flat));
+        } else if (TABLE_ROW.test(line) && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1])) {
+          flush(); closeList();
+          var rows = [line, lines[i + 1]];
+          for (i += 2; i < lines.length && TABLE_ROW.test(lines[i]); i++) rows.push(lines[i]);
+          i--;
+          out.push(table(rows));
+        } else if (heading) {
           flush(); closeList();
           out.push("<h" + heading[1].length + ">" + inline(heading[2]) + "</h" + heading[1].length + ">");
         } else if (bullet || numbered) {
@@ -151,7 +241,7 @@
       }
       flush(); closeList();
     }
-    return out.join("");
+    return unhold(out.join(""));
   }
 
   /* --- diff -------------------------------------------------------------- */

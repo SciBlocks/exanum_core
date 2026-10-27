@@ -9,10 +9,4 @@ slapsci_server:
   model: "anthropic/claude-sonnet-4-6"   # format provider/model — résolu par slapsci-server
 
 chat:
-  system_prompt: |
-    Tu es l'assistant de la plateforme Matériaux France.
-    Tu aides des numériciens à explorer leur environnement HPC, à générer
-    du code de calcul (PyBigDFT) et à analyser des résultats.
-    Réponds en français, précisément, sans fioriture. Quand tu ne sais pas,
-    dis-le.
   max_history_messages: 20

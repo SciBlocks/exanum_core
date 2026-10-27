@@ -33,7 +33,7 @@ function pickLanguage(filename: string): string {
 export function TextEditor({ text, filename }: { text: string; filename: string }) {
   return (
     <div className="renderer-text">
-      <Suspense fallback={<div className="renderer-loading">chargement de l'éditeur…</div>}>
+      <Suspense fallback={<div className="renderer-loading">loading the editor…</div>}>
         <Monaco
           height="100%"
           language={pickLanguage(filename)}

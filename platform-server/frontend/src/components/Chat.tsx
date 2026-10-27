@@ -205,7 +205,7 @@ export function Chat() {
     } catch (err) {
       transcriptRef.current?.push({
         type: "error",
-        error: `L'arrêt n'a pas abouti (${String(err)}) — le tour continue peut-être côté serveur.`,
+        error: `Stop did not complete (${String(err)}) — the turn may still be running on the server.`,
       });
       abortRef.current?.abort();
     }
@@ -238,9 +238,9 @@ export function Chat() {
           <button
             className="btn btn-ghost composer-tools-btn"
             onClick={() => setToolsModalOpen(true)}
-            title="Gérer les outils disponibles dans le chat"
+            title="Manage the tools available in the chat"
           >
-            <span className="composer-tools-plus">+</span> Outils
+            <span className="composer-tools-plus">+</span> Tools
             {activeToolsCount !== null && (
               <span className="composer-tools-count">{activeToolsCount}</span>
             )}
@@ -252,9 +252,9 @@ export function Chat() {
             className="btn btn-ghost composer-tools-btn"
             onClick={() => setReviewOpen(true)}
             disabled={busy || !sessionId}
-            title="Transformer cette session en méthode réutilisable. La distillation se fait dans sa propre fenêtre : elle ne touche pas cette conversation."
+            title="Turn this session into a reusable method. Distillation runs in its own window and does not touch this conversation."
           >
-            ★ Capitaliser
+            ★ Capitalize
           </button>
         </div>
         <div className="composer-box">
@@ -262,7 +262,7 @@ export function Chat() {
             ref={textareaRef}
             value={input}
             rows={1}
-            placeholder="Décris ta tâche — Entrée pour envoyer, Shift+Entrée pour un saut de ligne"
+            placeholder="Describe your task — Enter to send, Shift+Enter for a new line"
             onChange={(e) => {
               setInput(e.target.value);
               autosize(e.target);
@@ -278,9 +278,9 @@ export function Chat() {
               className="btn btn-stop"
               onClick={() => void stop()}
               disabled={stopping}
-              title="Interrompre le tour en cours"
+              title="Interrupt the current turn"
             >
-              {stopping ? "Arrêt…" : "Arrêter"}
+              {stopping ? "Stopping…" : "Stop"}
             </button>
           ) : (
             <button
@@ -293,13 +293,13 @@ export function Chat() {
           )}
         </div>
         <div className="composer-hint">
-          <span>{sessionId ? `session ${sessionId}` : "prêt"}</span>
+          <span>{sessionId ? `session ${sessionId}` : "ready"}</span>
           {usage && (
             <span
               className="composer-usage"
-              title={`Tokens utilisés depuis le début de la session — ${groups.format(
+              title={`Tokens used since the start of the session — ${groups.format(
                 usage.input,
-              )} en entrée, ${groups.format(usage.output)} en sortie. Les entrées se recouvrent d'un appel à l'autre : un tour avec outils renvoie la conversation à chaque itération.`}
+              )} in, ${groups.format(usage.output)} out. Input counts overlap from one call to the next: a turn with tools resends the conversation at each iteration.`}
             >
               ↑ {groups.format(usage.input)} · ↓ {groups.format(usage.output)}
             </span>
