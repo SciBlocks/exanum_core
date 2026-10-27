@@ -356,8 +356,17 @@
     var result = event.tool_result || {};
     var node = rows[result.call_id];
     if (!node) {                     // a result whose call we never saw
+      // Same shape as a call card, so the output stays inside a collapsed
+      // <details>. A bare <pre> here showed every orphaned result open.
       node = step("tool");
-      node.appendChild(el("div", "tool-head", result.name || "tool"));
+      var orphan = el("details", null);
+      var orphanHead = el("summary", "tool-head");
+      orphanHead.appendChild(el("span", "tool-name", result.name || "tool"));
+      orphanHead.appendChild(el("span", "tool-arg", ""));
+      orphanHead.appendChild(el("span", "tool-meta", ""));
+      orphan.appendChild(orphanHead);
+      orphan.appendChild(el("div", "tool-body"));
+      node.appendChild(orphan);
       append(node);
     }
     node.classList.remove("is-running");
