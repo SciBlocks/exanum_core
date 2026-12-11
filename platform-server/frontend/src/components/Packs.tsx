@@ -107,13 +107,6 @@ export function Packs({ onLaunched }: { onLaunched: (sidecarName: string) => voi
       </div>
     );
   if (!packs) return <div className="packs-empty">loading…</div>;
-  if (packs.length === 0)
-    return (
-      <div className="packs-empty">
-        No pack installed. A pack is a specialist shipped as machinery —
-        see <code>packs/_template/</code>.
-      </div>
-    );
 
   if (installing) {
     return (
@@ -154,6 +147,12 @@ export function Packs({ onLaunched }: { onLaunched: (sidecarName: string) => voi
           connects them as the conversation needs; this page is there to look at them closely.
         </p>
       </div>
+      {packs.length === 0 && (
+        <p className="packs-none">
+          No pack installed yet. Download one below, or install one from a path
+          or an archive URL.
+        </p>
+      )}
       <div className="pack-grid">
         {packs.map((p) => (
           <button key={p.name} className="pack-card" onClick={() => setSelected(p.name)}>
@@ -194,8 +193,187 @@ export function Packs({ onLaunched }: { onLaunched: (sidecarName: string) => voi
         </button>
       </div>
 
+      <AvailablePacks
+        onInstalled={(name) => void load().then(() => setSelected(name))}
+      />
+
       <AvailableContainers onBuilt={load} />
     </div>
+  );
+}
+
+// ── Les packs publiés ──────────────────────────────────────────────────
+//
+// What the catalogues offer (GET /packs/available): one row per pack whose
+// repository has a release carrying an archive — the pack AND its memory. The
+// backend reads them at startup and hourly, in the background; this list only
+// shows its last reading, and asks again while that first reading is not in.
+// Download is the existing POST /packs/install with the archive's URL, so who
+// may install and what is checked on arrival are that route's rules.
+
+interface AvailablePack {
+  name: string;
+  description: string;
+  version: string;
+  prerelease: boolean;
+  archive_url: string;
+  archive_bytes: number;
+  published_at: string;
+  homepage: string;
+  source: string;
+  installed_version: string | null;
+}
+
+interface AvailableListing {
+  packs: AvailablePack[];
+  errors: string[];
+  fetched_at: number | null;
+  sources: string[];
+}
+
+function megabytes(n: number): string {
+  return n ? `${(n / 1_000_000).toFixed(n < 10_000_000 ? 1 : 0)} MB` : "";
+}
+
+function AvailablePacks({ onInstalled }: { onInstalled: (name: string) => void }) {
+  const [listing, setListing] = useState<AvailableListing | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  // What an install reported (an empty memory, a refused surface): said here,
+  // under the row, rather than discovered three turns into a conversation.
+  const [notes, setNotes] = useState<Record<string, string[]>>({});
+
+  const read = useCallback(async (refresh = false) => {
+    const r = await apiFetch(refresh ? "/packs/available/refresh" : "/packs/available", {
+      method: refresh ? "POST" : "GET",
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const body: AvailableListing = await r.json();
+    setListing(body);
+    return body;
+  }, []);
+
+  // The backend reads the catalogues in the background at startup: until that
+  // first reading is in (`fetched_at: null`), ask again every few seconds.
+  useEffect(() => {
+    let cancelled = false;
+    let timer: number | undefined;
+    const poll = async (attempt: number) => {
+      try {
+        const body = await read();
+        if (!cancelled && body.fetched_at === null && body.sources.length > 0 && attempt < 20)
+          timer = window.setTimeout(() => void poll(attempt + 1), 3000);
+      } catch (e) {
+        if (!cancelled) setErr(String(e).replace(/^Error:\s*/, ""));
+      }
+    };
+    void poll(0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [read]);
+
+  async function refresh() {
+    setRefreshing(true);
+    setErr(null);
+    try {
+      await read(true);
+    } catch (e) {
+      setErr(String(e).replace(/^Error:\s*/, ""));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  async function download(pack: AvailablePack) {
+    setBusy(pack.name);
+    setErr(null);
+    try {
+      const r = await apiFetch("/packs/install", {
+        method: "POST",
+        body: JSON.stringify({ source: pack.archive_url, name: pack.name }),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(body.detail || `HTTP ${r.status}`);
+      setNotes((n) => ({ ...n, [pack.name]: body.notes || [] }));
+      await read();
+      onInstalled(body.name);
+    } catch (e) {
+      setErr(`${pack.name}: ${String(e).replace(/^Error:\s*/, "")}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (!listing || listing.sources.length === 0) return null;
+
+  return (
+    <section className="known-containers available-packs">
+      <h3>
+        Packs to download
+        <span className="known-count">{listing.packs.length}</span>
+        <button
+          className="chip-btn"
+          onClick={() => void refresh()}
+          disabled={refreshing}
+          title={`Read ${listing.sources.join(", ")} again`}
+        >
+          {refreshing ? "reading…" : "refresh"}
+        </button>
+      </h3>
+      <p className="known-note">
+        Published by their maintainers on {listing.sources.join(", ")}: each
+        download is a release holding the pack and its memory.
+        {listing.fetched_at === null
+          ? " Reading the catalogue…"
+          : ` Read at ${new Date(listing.fetched_at * 1000).toLocaleTimeString()}.`}
+      </p>
+      {listing.errors.map((e) => (
+        <div key={e} className="packs-empty install-failed">
+          Could not read {e}
+        </div>
+      ))}
+      {err && <div className="packs-empty install-failed">{err}</div>}
+      <ul>
+        {listing.packs.map((pack) => (
+          <li key={`${pack.source}/${pack.name}`}>
+            <div className={pack.installed_version ? "known-row installed" : "known-row"}>
+              <span className="known-name" title={pack.homepage}>
+                {pack.name}
+              </span>
+              <span className="available-version">
+                v{pack.version}
+                {pack.prerelease && <span className="pack-chip prerelease">pre-release</span>}
+              </span>
+              <span className="known-image available-desc" title={pack.description}>
+                {pack.description || "—"}
+              </span>
+              {pack.installed_version !== null ? (
+                <span className="known-state">installed v{pack.installed_version}</span>
+              ) : (
+                <button
+                  className="chip-btn start"
+                  onClick={() => void download(pack)}
+                  disabled={busy !== null}
+                  title={pack.archive_url}
+                >
+                  {busy === pack.name ? "downloading…" : `download ${megabytes(pack.archive_bytes)}`}
+                </button>
+              )}
+            </div>
+            {(notes[pack.name] || []).length > 0 && (
+              <ul className="install-notes">
+                {notes[pack.name].map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -693,6 +693,18 @@ expire unread; and ebuffer serves a deleted buffer's bytes for ~2 s in state
 -1, so execution-kit treats a negative state as lost rather than collect from
 a race.
 
+**A pack is downloaded as a RELEASE, because its memory is not in git.**
+The Packs page lists what `pack_catalogues` offers (`github:SciBlocks-packs` by
+default): every public repository whose latest non-draft release carries a
+`.tar.gz`, read in a background thread at startup and hourly, so a closed
+network costs an empty list with a reason and never a backend that will not
+start. The archive holds the pack AND `memory/<pack>.db` — the database is
+gitignored, so a repository archive would install a specialist that answers
+"not in memory" to everything. Download is the existing `POST /packs/install`
+with the archive URL; installing never overwrites, so an update is not a
+button yet. Before publishing a memory, look in its `system_state`: it
+records the absolute path the ontology was read from.
+
 **The AOM chain runs from its tags, never from the checkouts beside it.** The
 hopa_aom checkouts carry the 1.x format in preparation (`db_info`, `nodes`);
 every pack's memory is in the schema of the 0.x tags (`system_state`, "schéma
