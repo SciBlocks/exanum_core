@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 835" width="1100" height="835" font-family="Helvetica, Arial, sans-serif">
+<rect width="1100" height="835" fill="#ffffff"/>
+<text x="12" y="40" font-size="15" font-weight="normal" text-anchor="start" fill="#444" font-style="normal">Layer 1</text>
+<text x="12" y="145" font-size="15" font-weight="normal" text-anchor="start" fill="#444" font-style="normal">Layer 2</text>
+<text x="12" y="320" font-size="15" font-weight="normal" text-anchor="start" fill="#444" font-style="normal">Layer 3</text>
+<text x="12" y="505" font-size="15" font-weight="normal" text-anchor="start" fill="#444" font-style="normal">Layer 4</text>
+<text x="12" y="645" font-size="15" font-weight="normal" text-anchor="start" fill="#444" font-style="normal">Layer 5</text>
+<text x="12" y="758" font-size="15" font-weight="normal" text-anchor="start" fill="#444" font-style="normal">Layer 6</text>
+<rect x="400" y="14" width="300" height="50" rx="12" fill="#fff" stroke="#444" stroke-width="2"/>
+<text x="550" y="36" font-size="18" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Researcher / User</text>
+<text x="550" y="54" font-size="11" font-weight="normal" text-anchor="middle" fill="#555" font-style="normal">asks, corrects, validates</text>
+<text x="350" y="88" font-size="11" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">intention / question</text>
+<text x="750" y="88" font-size="11" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">result + where it came from</text>
+<line x1="470" y1="64" x2="470" y2="100" stroke="#333" stroke-width="1.6"/>
+<polygon points="470.0,100.0 466.5,91.7 473.5,91.7" fill="#333"/>
+<line x1="630" y1="100" x2="630" y2="64" stroke="#333" stroke-width="1.6"/>
+<polygon points="630.0,64.0 633.5,72.3 626.5,72.3" fill="#333"/>
+<rect x="330" y="100" width="440" height="76" rx="30" fill="#eef1f8" stroke="#333" stroke-width="2.5"/>
+<text x="550" y="127" font-size="18" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Head Agent — LLM Orchestrator</text>
+<text x="550" y="148" font-size="12" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">connects packs as the talk needs them · host picks the LLM</text>
+<text x="550" y="166" font-size="11" font-weight="normal" text-anchor="middle" fill="#666" font-style="italic">method lookup before planning · machine check</text>
+<rect x="110" y="110" width="200" height="56" rx="8" fill="#eaf6ee" stroke="#2f8a55" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="210" y="134" font-size="13" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Data SubAgent</text>
+<text x="210" y="152" font-size="11" font-weight="normal" text-anchor="middle" fill="#555" font-style="normal">federated queries via MCP</text>
+<rect x="790" y="110" width="200" height="56" rx="8" fill="#eaf6ee" stroke="#2f8a55" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="890" y="134" font-size="13" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Partner Agents</text>
+<text x="890" y="152" font-size="11" font-weight="normal" text-anchor="middle" fill="#555" font-style="normal">external tools via A2A</text>
+<line x1="310" y1="138" x2="330" y2="138" stroke="#333" stroke-width="1.6" stroke-dasharray="5,3"/>
+<polygon points="330.0,138.0 321.7,141.5 321.7,134.5" fill="#333"/>
+<polygon points="310.0,138.0 318.3,134.5 318.3,141.5" fill="#333"/>
+<line x1="770" y1="138" x2="790" y2="138" stroke="#333" stroke-width="1.6" stroke-dasharray="5,3"/>
+<polygon points="790.0,138.0 781.7,141.5 781.7,134.5" fill="#333"/>
+<polygon points="770.0,138.0 778.3,134.5 778.3,141.5" fill="#333"/>
+<rect x="110" y="205" width="310" height="215" rx="12" fill="#eaf6ee" stroke="#2f8a55" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="265" y="228" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Federated Data Space</text>
+<text x="265" y="245" font-size="11" font-weight="normal" text-anchor="middle" fill="#555" font-style="italic">imports enter memory as observed, attributed</text>
+<rect x="128" y="262" width="136" height="46" rx="8" fill="#fff" stroke="#2f8a55" stroke-width="1.2"/>
+<text x="196" y="290" font-size="12" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">NOMAD / AFLOW</text>
+<rect x="276" y="262" width="136" height="46" rx="8" fill="#fff" stroke="#2f8a55" stroke-width="1.2"/>
+<text x="344" y="290" font-size="12" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Materials Commons</text>
+<rect x="128" y="320" width="136" height="46" rx="8" fill="#fff" stroke="#2f8a55" stroke-width="1.2"/>
+<text x="196" y="348" font-size="12" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">EOSC</text>
+<rect x="276" y="320" width="136" height="46" rx="8" fill="#fff" stroke="#2f8a55" stroke-width="1.2"/>
+<text x="344" y="348" font-size="12" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">NFDI-MatWerk</text>
+<text x="265" y="395" font-size="11" font-weight="normal" text-anchor="middle" fill="#555" font-style="italic">read-only sources, never trusted blindly</text>
+<line x1="210" y1="176" x2="210" y2="205" stroke="#333" stroke-width="1.6" stroke-dasharray="5,3"/>
+<polygon points="210.0,205.0 206.5,196.7 213.5,196.7" fill="#333"/>
+<polygon points="210.0,176.0 213.5,184.3 206.5,184.3" fill="#333"/>
+<rect x="440" y="205" width="550" height="215" rx="12" fill="#f4f6fa" stroke="#555" stroke-width="1.8"/>
+<text x="715" y="228" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Specialist Packs — 1 container = 1 pack = 1 expert agent</text>
+<text x="715" y="245" font-size="11" font-weight="normal" text-anchor="middle" fill="#555" font-style="italic">machinery only: prompts, ontology, memory, tools</text>
+<rect x="458" y="258" width="150" height="50" rx="8" fill="#e3ecf7" stroke="#4a6a9a" stroke-width="1.2"/>
+<text x="533" y="280" font-size="12" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Quantum ESPRESSO</text>
+<text x="533" y="298" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">code specialist</text>
+<rect x="618" y="258" width="150" height="50" rx="8" fill="#e3ecf7" stroke="#4a6a9a" stroke-width="1.2"/>
+<text x="693" y="280" font-size="12" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">ParaView</text>
+<text x="693" y="298" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">visualisation</text>
+<rect x="458" y="316" width="150" height="50" rx="8" fill="#e3ecf7" stroke="#4a6a9a" stroke-width="1.2"/>
+<text x="533" y="338" font-size="12" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">HPC Infrastructure</text>
+<text x="533" y="356" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">cluster knowledge</text>
+<rect x="618" y="316" width="150" height="50" rx="8" fill="#e3ecf7" stroke="#4a6a9a" stroke-width="1.2"/>
+<text x="693" y="338" font-size="12" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Methods Index</text>
+<text x="693" y="356" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">what was established</text>
+<rect x="788" y="258" width="190" height="108" rx="8" fill="#fff4e0" stroke="#b9801f" stroke-width="1.5" stroke-dasharray="5,3"/>
+<text x="883" y="286" font-size="12" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Remote Execution</text>
+<text x="883" y="304" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#7a5410" font-style="normal">surface: privileged</text>
+<text x="883" y="326" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">the only pack that</text>
+<text x="883" y="340" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">leaves the sandbox</text>
+<rect x="458" y="372" width="320" height="38" rx="8" fill="#eaf6ee" stroke="#2f8a55" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="618" y="388" font-size="11" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Foundation-model packs: property prediction,</text>
+<text x="618" y="402" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">generative — one digest each</text>
+<line x1="640" y1="176" x2="640" y2="205" stroke="#333" stroke-width="1.6"/>
+<polygon points="640.0,205.0 636.5,196.7 643.5,196.7" fill="#333"/>
+<polygon points="640.0,176.0 643.5,184.3 636.5,184.3" fill="#333"/>
+<line x1="890" y1="176" x2="890" y2="205" stroke="#333" stroke-width="1.6" stroke-dasharray="5,3"/>
+<polygon points="890.0,205.0 886.5,196.7 893.5,196.7" fill="#333"/>
+<polygon points="890.0,176.0 893.5,184.3 886.5,184.3" fill="#333"/>
+<line x1="420" y1="300" x2="440" y2="300" stroke="#333" stroke-width="1.6" stroke-dasharray="5,3"/>
+<polygon points="440.0,300.0 431.7,303.5 431.7,296.5" fill="#333"/>
+<polygon points="420.0,300.0 428.3,296.5 428.3,303.5" fill="#333"/>
+<rect x="110" y="440" width="880" height="120" rx="12" fill="#f4f6fa" stroke="#555" stroke-width="1.8"/>
+<text x="550" y="462" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Trust Layer — durable, attributed, correctable</text>
+<rect x="128" y="475" width="200" height="70" rx="8" fill="#e3ecf7" stroke="#4a6a9a" stroke-width="1.2"/>
+<text x="228.0" y="505" font-size="13" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Ontological Memory</text>
+<text x="228.0" y="526" font-size="11" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">derivable · observed · normative</text>
+<rect x="348" y="475" width="200" height="70" rx="8" fill="#e3ecf7" stroke="#4a6a9a" stroke-width="1.2"/>
+<text x="448.0" y="505" font-size="13" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Provenance</text>
+<text x="448.0" y="526" font-size="11" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">bytes kept, hashed, per turn</text>
+<rect x="568" y="475" width="200" height="70" rx="8" fill="#e3ecf7" stroke="#4a6a9a" stroke-width="1.2"/>
+<text x="668.0" y="505" font-size="13" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Capsules</text>
+<text x="668.0" y="526" font-size="11" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">replay with an empty $HOME</text>
+<rect x="788" y="475" width="190" height="70" rx="8" fill="#e3ecf7" stroke="#4a6a9a" stroke-width="1.2"/>
+<text x="883.0" y="505" font-size="13" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Methods</text>
+<text x="883.0" y="526" font-size="11" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">given · derived · fixed slots</text>
+<line x1="265" y1="420" x2="265" y2="440" stroke="#333" stroke-width="1.6"/>
+<polygon points="265.0,440.0 261.5,431.7 268.5,431.7" fill="#333"/>
+<polygon points="265.0,420.0 268.5,428.3 261.5,428.3" fill="#333"/>
+<line x1="715" y1="420" x2="715" y2="440" stroke="#333" stroke-width="1.6"/>
+<polygon points="715.0,440.0 711.5,431.7 718.5,431.7" fill="#333"/>
+<polygon points="715.0,420.0 718.5,428.3 711.5,428.3" fill="#333"/>
+<rect x="110" y="580" width="430" height="125" rx="12" fill="#f4f6fa" stroke="#555" stroke-width="1.8"/>
+<text x="325" y="602" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Execution — the four verbs, fixed in advance</text>
+<rect x="126" y="614" width="92" height="28" rx="8" fill="#e3ecf7" stroke="#4a6a9a" stroke-width="1.2"/>
+<text x="172" y="633" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">submit</text>
+<rect x="226" y="614" width="92" height="28" rx="8" fill="#e3ecf7" stroke="#4a6a9a" stroke-width="1.2"/>
+<text x="272" y="633" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">poll</text>
+<rect x="326" y="614" width="92" height="28" rx="8" fill="#e3ecf7" stroke="#4a6a9a" stroke-width="1.2"/>
+<text x="372" y="633" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">fetch</text>
+<rect x="426" y="614" width="92" height="28" rx="8" fill="#e3ecf7" stroke="#4a6a9a" stroke-width="1.2"/>
+<text x="472" y="633" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">cancel</text>
+<rect x="126" y="654" width="190" height="40" rx="8" fill="#fff" stroke="#555" stroke-width="1.2"/>
+<text x="221" y="672" font-size="12" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Apptainer / Docker</text>
+<text x="221" y="687" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#555" font-style="normal">BYOC — user's machine</text>
+<rect x="330" y="654" width="196" height="40" rx="8" fill="#fff" stroke="#555" stroke-width="1.2"/>
+<text x="428" y="672" font-size="12" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">remotemanager</text>
+<text x="428" y="687" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#555" font-style="normal">→ SLURM / PBS</text>
+<rect x="560" y="580" width="430" height="125" rx="12" fill="#eaf6ee" stroke="#2f8a55" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="775" y="602" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Open &amp; Collaborative — publish, validate, compare</text>
+<rect x="574" y="614" width="130" height="80" rx="8" fill="#fff" stroke="#2f8a55" stroke-width="1.2"/>
+<text x="639" y="638" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Open Repositories</text>
+<text x="639" y="660" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">capsules &amp; methods</text>
+<text x="639" y="675" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">by digest: Zenodo, HF</text>
+<rect x="712" y="614" width="130" height="80" rx="8" fill="#fff" stroke="#2f8a55" stroke-width="1.2"/>
+<text x="777" y="638" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Community Review</text>
+<text x="777" y="660" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">a validated claim</text>
+<text x="777" y="675" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">becomes normative</text>
+<rect x="850" y="614" width="130" height="80" rx="8" fill="#fff" stroke="#2f8a55" stroke-width="1.2"/>
+<text x="915" y="638" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#1a1a1a" font-style="normal">Shared Benchmarks</text>
+<text x="915" y="660" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">replayable capsules,</text>
+<text x="915" y="675" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#444" font-style="normal">not screenshots</text>
+<line x1="325" y1="560" x2="325" y2="580" stroke="#333" stroke-width="1.6"/>
+<polygon points="325.0,580.0 321.5,571.7 328.5,571.7" fill="#333"/>
+<polygon points="325.0,560.0 328.5,568.3 321.5,568.3" fill="#333"/>
+<line x1="775" y1="560" x2="775" y2="580" stroke="#333" stroke-width="1.6" stroke-dasharray="5,3"/>
+<polygon points="775.0,580.0 771.5,571.7 778.5,571.7" fill="#333"/>
+<polygon points="775.0,560.0 778.5,568.3 771.5,568.3" fill="#333"/>
+<rect x="110" y="725" width="880" height="52" rx="12" fill="#e9e9ee" stroke="#444" stroke-width="2"/>
+<text x="128" y="756" font-size="13" font-weight="bold" text-anchor="start" fill="#1a1a1a" font-style="normal">Contracts</text>
+<rect x="232" y="737" width="180" height="28" rx="6" fill="#fff" stroke="#555" stroke-width="1.2"/>
+<text x="322" y="756" font-size="11" font-weight="normal" text-anchor="middle" fill="#1a1a1a" font-style="normal">Image digest, never a tag</text>
+<rect x="420" y="737" width="180" height="28" rx="6" fill="#fff" stroke="#555" stroke-width="1.2"/>
+<text x="510" y="756" font-size="11" font-weight="normal" text-anchor="middle" fill="#1a1a1a" font-style="normal">Ontology — OWL / TTL</text>
+<rect x="608" y="737" width="180" height="28" rx="6" fill="#fff" stroke="#555" stroke-width="1.2"/>
+<text x="698" y="756" font-size="11" font-weight="normal" text-anchor="middle" fill="#1a1a1a" font-style="normal">Method &amp; provenance schema</text>
+<rect x="796" y="737" width="180" height="28" rx="6" fill="#eaf6ee" stroke="#2f8a55" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="886" y="756" font-size="11" font-weight="normal" text-anchor="middle" fill="#1a1a1a" font-style="normal">JSON-LD / DCAT-AP export</text>
+<line x1="550" y1="705" x2="550" y2="725" stroke="#333" stroke-width="1.6"/>
+<polygon points="550.0,725.0 546.5,716.7 553.5,716.7" fill="#333"/>
+<polygon points="550.0,705.0 553.5,713.3 546.5,713.3" fill="#333"/>
+<rect x="110" y="800" width="34" height="18" rx="5" fill="#e3ecf7" stroke="#4a6a9a" stroke-width="1.2"/>
+<text x="152" y="813" font-size="11" font-weight="normal" text-anchor="start" fill="#444" font-style="normal">built and tested in this repository</text>
+<rect x="400" y="800" width="34" height="18" rx="5" fill="#eaf6ee" stroke="#2f8a55" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="442" y="813" font-size="11" font-weight="normal" text-anchor="start" fill="#444" font-style="normal">target — taken from the federated vision, not yet built</text>
+</svg>

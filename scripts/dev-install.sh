@@ -19,6 +19,15 @@ ROOT="$(cd .. && pwd)"
 
 uv sync --all-packages
 
+# packs/_template is a symlink into the pack-kit checkout and is not tracked —
+# it would dangle in a clone without the sibling. `scaffold.template_dir` reads
+# the output root FIRST, so the link (never a copy) is what makes
+# `create_pack(root=packs)` use the templates everybody edits.
+if [ -d "$ROOT/pack-kit/src/pack_kit/_template" ] && [ ! -e packs/_template ]; then
+    ln -sfn ../../pack-kit/src/pack_kit/_template packs/_template
+    echo "→ packs/_template linked to ../pack-kit"
+fi
+
 # The AOM bricks read by the memory panel and by query_memory. Their git sources
 # pin tags, so they are installed from the checkouts here, editable, --no-deps.
 # AOM_ingest (the write side) is deliberately not installed: it pulls the whole

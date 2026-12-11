@@ -3,6 +3,7 @@ name = "methods"
 version = "0.1.0"
 description = "The method format — a procedure with named decision points, readable by a human first"
 requires-python = ">=3.11"
+license = {text = "MIT"}
 dependencies = [
     "pydantic>=2.7",
     "pyyaml>=6.0",

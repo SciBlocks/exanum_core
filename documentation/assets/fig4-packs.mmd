@@ -1,0 +1,57 @@
+flowchart TB
+    U(["Researcher — <i>“compute the lattice constant of silicon”</i>"]) --> H
+
+    H["<b>Head agent</b> · agent-slapsci<br/>large LLM — plans · asks the packs · assembles"]
+
+    ANS["<b>Every pack answer says where it comes from</b><br/>✔ <b>from memory</b> — a fact typed by the ontology, with its source<br/>~ <b>from the model</b> — the small LLM's own knowledge, flagged as such"]
+    H ~~~ ANS
+
+    subgraph PQE["Pack · Quantum ESPRESSO tutorial"]
+      direction TB
+      AQE["agent · agent-slapsci<br/><i>small LLM</i>"]
+      MQE[("memory<br/>always-on-memory")]
+      OQE[/"ontology<br/>what a fact may say"/]
+      AQE --- MQE
+      OQE -.->|types| MQE
+    end
+
+    subgraph PHPC["Pack · HPC infrastructure"]
+      direction TB
+      AHPC["agent · agent-slapsci<br/><i>small LLM</i>"]
+      MHPC[("memory<br/>always-on-memory")]
+      OHPC[/"ontology<br/>what a fact may say"/]
+      AHPC --- MHPC
+      OHPC -.->|types| MHPC
+    end
+
+    subgraph PRM["Pack · remote execution"]
+      direction TB
+      ARM["agent · agent-slapsci<br/><i>small LLM</i>"]
+      TRM["tools · remotemanager<br/>submit · poll · fetch"]
+      ARM --- TRM
+    end
+
+    H <==>|"① write the input file"| PQE
+    H <==>|"② where can it run?"| PHPC
+    H <==>|"③ submit the job"| PRM
+    PRM ==> HPC[["HPC cluster"]]
+
+    PQE ~~~ KQE(["maintained by the QE developers"])
+    PHPC ~~~ KHPC(["maintained by the computing centre"])
+    HPC ~~~ KRM(["maintained by the remotemanager team"])
+
+    classDef head fill:#0d5f68,stroke:#0d5f68,color:#ffffff
+    classDef pack fill:#dcebea,stroke:#0d5f68,color:#16202a
+    classDef store fill:#f0e6d3,stroke:#8f5a10,color:#16202a
+    classDef plain fill:#f2f5f1,stroke:#9aa8a4,color:#16202a
+    classDef note fill:#fff8e8,stroke:#8f5a10,color:#16202a,stroke-dasharray:4 3
+    classDef maint fill:#ffffff,stroke:#9aa8a4,color:#3d4c56,stroke-dasharray:3 3
+    class H head
+    class AQE,AHPC,ARM pack
+    class OQE,MQE,OHPC,MHPC store
+    class TRM,HPC,U plain
+    class ANS note
+    class KQE,KHPC,KRM maint
+    style PQE fill:#f7faf9,stroke:#0d5f68
+    style PHPC fill:#f7faf9,stroke:#0d5f68
+    style PRM fill:#f7faf9,stroke:#0d5f68

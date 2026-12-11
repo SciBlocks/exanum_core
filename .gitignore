@@ -63,3 +63,27 @@ packs/*/sandbox/
 
 # Scratch files from manual testing.
 platform-server/backend/*.xyz
+
+# Per-pack heavy or local artefacts. `.images/` holds pulled `.sif` containers
+# (the QE one alone is 750 MB): a pack declares its image by digest in
+# config.yaml, it never ships the bytes. A pack's own `.venv/` is local, and
+# `optimization_runs/` is always-on-memory's scratch output.
+packs/*/.images/
+packs/*/.venv/
+packs/*/optimization_runs/
+
+# `packs/_template` is a symlink into the sibling pack-kit checkout, so it would
+# dangle in any clone that does not have one. scripts/dev-install.sh creates it.
+/packs/_template
+
+# Lock files LibreOffice leaves beside an open document.
+documentation/.~lock*
+
+# Local Claude Code settings: machine paths, personal permissions.
+.claude/settings.local.json
+
+# Working notes and superseded drafts — kept on the author's disk, not published.
+/brouillon/
+/plan.md
+/TODO.txt
+/ETAT_*.md

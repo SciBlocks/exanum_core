@@ -528,9 +528,9 @@ def test_instance_name_survives_an_email_as_a_user_id(tmp_path: Path) -> None:
     Unsanitised, the instance could not be started — and, worse, could not be
     stopped, since `stop` addresses it by the same name.
     """
-    name = apptainer.instance_name("yopla@cea.fr", "sess-1", "pack-quantum_espresso")
+    name = apptainer.instance_name("alice@example.org", "sess-1", "pack-quantum_espresso")
 
-    assert name == "bigdft-yopla-cea.fr-sess-1-pack-quantum_espresso"
+    assert name == "bigdft-alice-example.org-sess-1-pack-quantum_espresso"
     assert all(c.isalnum() or c in "-_." for c in name)
 
 

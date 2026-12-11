@@ -1,0 +1,25 @@
+flowchart LR
+    Q(["Une question, dans les<br/>mots de l'utilisateur"]) --> F{"find_method<br/><i>consultée avant toute<br/>planification</i>"}
+    F -->|"rien trouvé"| P["Les packs spécialistes la planifient<br/>à partir du savoir documenté"]
+    F -->|"une méthode existe"| S["Cases à remplir<br/>given · derived · fixed"]
+    S --> W{"Les valeurs données ont-elles<br/>bougé depuis le run de référence ?"}
+    W -->|"non"| WI["le témoin est proposé,<br/>jamais imposé"]
+    W -->|"oui"| RE["le pack propriétaire<br/>redécide la case"]
+
+    P --> R
+    WI --> R
+    RE --> R
+    R["<b>Exécution</b><br/>déterministe si aucune<br/>case derived n'est ouverte"] --> CA[("<b>Capsule</b><br/>octets · digest · script de job<br/><i>replayable : une conclusion</i>")]
+    CA --> D["Rédaction de la méthode<br/>à partir de la capsule,<br/>jamais de la prose"]
+    D --> V{"Un humain valide<br/>UNE FOIS"}
+    V --> L[("Bibliothèque<br/>de méthodes")]
+    L -.->|"la question suivante part d'ici"| F
+
+    classDef q fill:#f2f5f1,stroke:#9aa8a4,color:#16202a
+    classDef act fill:#dcebea,stroke:#0d5f68,color:#16202a
+    classDef store fill:#f0e6d3,stroke:#8f5a10,color:#16202a
+    classDef gate fill:#ffffff,stroke:#0d5f68,color:#16202a
+    class Q,P,WI,RE q
+    class S,R,D act
+    class CA,L store
+    class F,W,V gate

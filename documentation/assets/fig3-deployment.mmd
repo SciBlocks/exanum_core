@@ -1,0 +1,40 @@
+flowchart TB
+    subgraph B["Browser — the whole interface"]
+      SPA["Chat · Packs · Methods · Workspace · Terminals"]
+    end
+
+    subgraph C["<b>Central service</b> — advise, compose, record · a few MB per community"]
+      BE["platform backend<br/>sessions · composition · provenance"]
+      REG[("pack registry<br/>+ ontologies")]
+      LIB[("method library")]
+      RES[("shared results ledger<br/>fingerprint → value")]
+    end
+
+    subgraph U["<b>User side</b> — compute, data, credentials · BYOC"]
+      RUN["runner: container control + PTY"]
+      SC["pack containers<br/>QE · ParaView · JupyterLab"]
+      WS[("workspace on the user's disk")]
+      CRED{{"HPC credentials<br/>never leave"}}
+      SC --- WS
+      RUN --> SC
+      RUN --- CRED
+    end
+
+    LLM["<b>LLM endpoint</b><br/>the user's choice first:<br/>local ollama · on-prem · commercial"]
+    HPC["National / regional HPC<br/>SLURM, PBS"]
+
+    SPA -->|HTTPS| BE
+    SPA -->|WebSocket PTY · proxied UIs| RUN
+    BE -->|REST: start, stop, inspect| RUN
+    BE --> LLM
+    CRED -.->|submit · poll · fetch · cancel| HPC
+    BE --- REG
+    BE --- LIB
+    BE --- RES
+
+    classDef central fill:#dcebea,stroke:#0d5f68,color:#16202a
+    classDef user fill:#f0e6d3,stroke:#8f5a10,color:#16202a
+    classDef plain fill:#f2f5f1,stroke:#9aa8a4,color:#16202a
+    class BE,REG,LIB,RES central
+    class RUN,SC,WS,CRED user
+    class SPA,LLM,HPC plain

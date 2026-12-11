@@ -1,0 +1,25 @@
+flowchart LR
+    Q(["A question, in the<br/>user's own words"]) --> F{"find_method<br/><i>consulted before<br/>anything is planned</i>"}
+    F -->|"nothing found"| P["Specialist packs plan it<br/>from documented knowledge"]
+    F -->|"a method exists"| S["Slots to fill<br/>given · derived · fixed"]
+    S --> W{"Have the givens moved<br/>since the reference run?"}
+    W -->|"no"| WI["witness offered,<br/>as a proposal"]
+    W -->|"yes"| RE["the owning pack<br/>re-decides the slot"]
+
+    P --> R
+    WI --> R
+    RE --> R
+    R["<b>Run</b><br/>deterministic when no<br/>derived slot is open"] --> CA[("<b>Capsule</b><br/>bytes · digest · jobscript<br/><i>replayable: a conclusion</i>")]
+    CA --> D["Draft the method<br/>from the capsule,<br/>never from prose"]
+    D --> V{"A human<br/>validates ONCE"}
+    V --> L[("Method<br/>library")]
+    L -.->|"the next question starts here"| F
+
+    classDef q fill:#f2f5f1,stroke:#9aa8a4,color:#16202a
+    classDef act fill:#dcebea,stroke:#0d5f68,color:#16202a
+    classDef store fill:#f0e6d3,stroke:#8f5a10,color:#16202a
+    classDef gate fill:#ffffff,stroke:#0d5f68,color:#16202a
+    class Q,P,WI,RE q
+    class S,R,D act
+    class CA,L store
+    class F,W,V gate

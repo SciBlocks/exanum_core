@@ -1,0 +1,40 @@
+flowchart TB
+    subgraph B["Navigateur — toute l'interface"]
+      SPA["Chat · Packs · Méthodes · Espace de travail · Terminaux"]
+    end
+
+    subgraph C["<b>Service central</b> — conseiller, composer, enregistrer · quelques Mo par communauté"]
+      BE["backend de la plateforme<br/>sessions · composition · provenance"]
+      REG[("registre des packs<br/>+ ontologies")]
+      LIB[("bibliothèque de méthodes")]
+      RES[("registre partagé des résultats<br/>empreinte → valeur")]
+    end
+
+    subgraph U["<b>Côté utilisateur</b> — calcul, données, identifiants · BYOC"]
+      RUN["runner : contrôle des conteneurs + PTY"]
+      SC["conteneurs des packs<br/>QE · ParaView · JupyterLab"]
+      WS[("espace de travail sur le disque de l'utilisateur")]
+      CRED{{"identifiants HPC<br/>ne sortent jamais"}}
+      SC --- WS
+      RUN --> SC
+      RUN --- CRED
+    end
+
+    LLM["<b>Point d'accès LLM</b><br/>le choix de l'utilisateur d'abord :<br/>ollama local · sur site · commercial"]
+    HPC["Calculateurs nationaux / régionaux<br/>SLURM, PBS"]
+
+    SPA -->|HTTPS| BE
+    SPA -->|PTY WebSocket · interfaces relayées| RUN
+    BE -->|REST : démarrer, arrêter, inspecter| RUN
+    BE --> LLM
+    CRED -.->|submit · poll · fetch · cancel| HPC
+    BE --- REG
+    BE --- LIB
+    BE --- RES
+
+    classDef central fill:#dcebea,stroke:#0d5f68,color:#16202a
+    classDef user fill:#f0e6d3,stroke:#8f5a10,color:#16202a
+    classDef plain fill:#f2f5f1,stroke:#9aa8a4,color:#16202a
+    class BE,REG,LIB,RES central
+    class RUN,SC,WS,CRED user
+    class SPA,LLM,HPC plain

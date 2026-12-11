@@ -45,7 +45,10 @@ def test_the_template_is_reachable_through_the_symlink():
     """
     template = PACKS_ROOT / "_template"
 
-    assert template.is_symlink(), "packs/_template must stay a symlink, never a copy"
+    assert template.is_symlink(), (
+        "packs/_template must be a symlink, never a copy — it is not tracked; "
+        "scripts/dev-install.sh creates it"
+    )
     assert (template / "config.yaml.tmpl").is_file(), (
         f"{template} -> {template.readlink()} does not resolve; the pack-kit "
         f"checkout is expected beside this repository"

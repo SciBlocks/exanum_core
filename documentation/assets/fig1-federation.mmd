@@ -1,0 +1,36 @@
+flowchart TB
+    U(["Researcher — in their own words"]) --> H
+
+    subgraph FED["Federation of specialists"]
+      direction TB
+      H["<b>Head agent</b><br/>strongest model<br/>routes · decomposes · narrates"]
+      P1["quantum_espresso<br/><i>knows the code</i>"]
+      P2["paraview<br/><i>knows the rendering</i>"]
+      P3["hpc_infrastructure<br/><i>knows the machines</i>"]
+      P4["remote_execution<br/>submit · poll · fetch · cancel"]
+      H -->|attach + delegate| P1
+      H -->|attach + delegate| P2
+      H -->|attach + delegate| P3
+      H -->|attach + delegate| P4
+    end
+
+    M1[("ontological<br/>memory")] --- P1
+    M2[("ontological<br/>memory")] --- P2
+    M3[("ontological<br/>memory")] --- P3
+
+    T1["native Python tools<br/>or MCP servers"] --- P1
+    T4["four verbs over<br/>remotemanager"] --- P4
+
+    H -->|"find_method — obligatory, before planning"| LIB[("Method library<br/>validated procedures")]
+    P4 --> EXE["Container on the user's side<br/>Apptainer / Docker / SLURM"]
+    EXE --> CAP[("Capsule — bytes, digest, jobscript")]
+    CAP -.->|capitalise| LIB
+
+    classDef head fill:#0d5f68,stroke:#0d5f68,color:#ffffff
+    classDef pack fill:#dcebea,stroke:#0d5f68,color:#16202a
+    classDef store fill:#f0e6d3,stroke:#8f5a10,color:#16202a
+    classDef plain fill:#f2f5f1,stroke:#9aa8a4,color:#16202a
+    class H head
+    class P1,P2,P3,P4 pack
+    class M1,M2,M3,LIB,CAP store
+    class T1,T4,EXE,U plain
