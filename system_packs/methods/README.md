@@ -36,7 +36,7 @@ through a model is a paraphrase, and a paraphrased command does not run*.
 ### The obligatory lookup belongs to the head agent, not to a delegation
 
 `find_method`, `read_method` and `list_methods` are wired **into
-`packs/conversation`** as well as here, and its prompt makes the check
+`system_packs/conversation`** as well as here, and its prompt makes the check
 mandatory: *before planning a calculation, call `find_method`*.
 
 Two reasons, both load-bearing. **Discovery**: a pack reachable only by

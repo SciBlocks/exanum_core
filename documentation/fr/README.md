@@ -33,7 +33,7 @@ un humain) et de **capsules** (le calcul, gelé et rejouable).
 
 ```mermaid
 flowchart TB
-    U["Utilisateur"] -->|question| H["Agent de tête<br/>packs/conversation"]
+    U["Utilisateur"] -->|question| H["Agent de tête<br/>system_packs/conversation"]
     H -->|"use_pack"| P1["quantum_espresso<br/>connaît le code"]
     H -->|"use_pack"| P2["hpc_infrastructure<br/>connaît les machines"]
     H -->|"use_pack"| P3["remote_execution<br/>lance le calcul"]

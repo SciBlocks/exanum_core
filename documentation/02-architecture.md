@@ -12,7 +12,7 @@ flowchart TB
     I["INTENTION<br/>'Is this electrolyte stable up to 800 K, and where do I run it?'"]
 
     subgraph AG["AGENTS — ephemeral: the turn, the delegation, the reasoning"]
-        HEAD["head agent<br/>packs/conversation"]
+        HEAD["head agent<br/>system_packs/conversation"]
         SPEC["specialist packs<br/>connected as the talk needs them"]
         HEAD <-->|"delegate_to_*"| SPEC
     end
@@ -145,14 +145,14 @@ code and one directory of notes now installs one library instead of a stack.
 
 ## 2.4 How a session is composed
 
-The head agent is **a pack like any other** — `packs/conversation/` — versioned,
+The head agent is **a pack like any other** — `system_packs/conversation/` — versioned,
 editable, and checkable with `agent-slapsci --validate`. The backend composes a
 session from three layers, in order of specificity
 (`platform_backend/agent_session.py::build_agent_config`):
 
 ```mermaid
 flowchart TB
-    L1["1 — THE PACK<br/>packs/conversation/config.yaml<br/>prompt, builtin tools, options, pool"]
+    L1["1 — THE PACK<br/>system_packs/conversation/config.yaml<br/>prompt, builtin tools, options, pool"]
     L2["2 — THE CATALOGUE<br/>tools_config.yaml filtered by role<br/>+ this user's preferences and API keys"]
     L3["3 — THE DEPLOYMENT<br/>server_config.yaml → provider/model<br/>+ per-session paths: workspace, packs root"]
     OUT["preferences_store/&lt;user&gt;/agent/agent.yaml<br/>a real agent-slapsci config on disk"]

@@ -1,4 +1,4 @@
-"""The tools `packs/methods` exposes, and the head agent holds directly.
+"""The tools `system_packs/methods` exposes, and the head agent holds directly.
 
 Two properties carry this file. `read_method` returns the file **byte for byte**
 — a summarised procedure is a wrong procedure, and this is the tool that exists
@@ -17,7 +17,7 @@ import pytest
 
 PACK_TOOLS = (
     Path(__file__).resolve().parents[2]
-    / "packs"
+    / "system_packs"
     / "methods"
     / "tools"
     / "method_tools.py"
@@ -64,7 +64,7 @@ def tools(tmp_path, monkeypatch):
     """The module as a `native:` entry loads it, with its root captured at import.
 
     Loaded by path and under a private name, because that is how both consumers
-    reach it — the pack by `file:` and `packs/conversation` by `file:` — and
+    reach it — the pack by `file:` and `system_packs/conversation` by `file:` — and
     because `METHODS_ROOT` is read at import: a fixture that imported once and
     monkeypatched afterwards would be testing something else.
     """

@@ -45,6 +45,9 @@ export PLATFORM_AUTH_MODE="$AUTH_MODE"
 # what lets a pack hand a file to another agent.
 export PLATFORM_WORKSPACE_ROOT="$RUNNER_WORKSPACE_ROOT"
 export PLATFORM_PACKS_ROOT="${PLATFORM_PACKS_ROOT:-$ROOT/packs}"
+# The platform's own packs (the head agent, the method index), mounted into the
+# packs root at startup — see platform_backend/system_packs.py.
+export PLATFORM_SYSTEM_PACKS_ROOT="${PLATFORM_SYSTEM_PACKS_ROOT:-$ROOT/system_packs}"
 # Absolute, like the two above and for the same reason: the backend runs from
 # platform-server/backend, the agents read these paths too, and a relative
 # default makes the two look at different directories without saying so.

@@ -18,6 +18,7 @@ from platform_backend.panels import router as panels_router, shutdown_all as shu
 from platform_backend.sessions import router as sessions_router
 from platform_backend.tools import load_toolset
 from platform_backend.workspace import router as workspace_router, sidecars_router
+from platform_backend import system_packs
 
 
 @asynccontextmanager
@@ -33,6 +34,12 @@ async def _lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(title="exanum-platform backend", version="0.1.0", lifespan=_lifespan)
+
+    # The platform's own packs live in system_packs/ and are linked into the
+    # packs root, which is what use_pack and the Packs page read. Before any
+    # route, so the first request already sees them.
+    system_packs.mount(settings)
+    system_packs.export_roots(settings)
 
     app.add_middleware(
         CORSMiddleware,

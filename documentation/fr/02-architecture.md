@@ -12,7 +12,7 @@ flowchart TB
     I["INTENTION<br/>« cet électrolyte est-il stable jusqu'à 800 K, et où je le fais tourner ? »"]
 
     subgraph AG["AGENTS — éphémère : le tour, la délégation, le raisonnement"]
-        HEAD["agent de tête<br/>packs/conversation"]
+        HEAD["agent de tête<br/>system_packs/conversation"]
         SPEC["packs spécialistes<br/>connectés au fil de la conversation"]
         HEAD <-->|"delegate_to_*"| SPEC
     end
@@ -149,14 +149,14 @@ bibliothèque au lieu d'une pile.
 
 ## 2.4 Comment une session est composée
 
-L'agent de tête est **un pack comme les autres** — `packs/conversation/` —
+L'agent de tête est **un pack comme les autres** — `system_packs/conversation/` —
 versionné, éditable, et vérifiable par `agent-slapsci --validate`. Le backend
 compose une session à partir de trois couches, de la plus générale à la plus
 spécifique (`platform_backend/agent_session.py::build_agent_config`) :
 
 ```mermaid
 flowchart TB
-    L1["1 — LE PACK<br/>packs/conversation/config.yaml<br/>prompt, outils builtin, options, pool"]
+    L1["1 — LE PACK<br/>system_packs/conversation/config.yaml<br/>prompt, outils builtin, options, pool"]
     L2["2 — LE CATALOGUE<br/>tools_config.yaml filtré par rôle<br/>+ préférences et clés API de cet utilisateur"]
     L3["3 — LE DÉPLOIEMENT<br/>server_config.yaml → provider/model<br/>+ chemins de session : workspace, racine des packs"]
     OUT["preferences_store/&lt;user&gt;/agent/agent.yaml<br/>une vraie config agent-slapsci sur disque"]

@@ -340,6 +340,7 @@ async def build_controller(
         workdir=settings.workspace_root / user.user_id,
         config_dir=settings.preferences_root / user.user_id / "agent",
         packs_root=settings.packs_root,
+        system_packs_root=settings.system_packs_root,
         disabled_packs=pack_catalog.disabled_packs(
             user_prefs.load_user_prefs(settings.preferences_root, user.user_id),
             settings.packs_root,
@@ -389,6 +390,7 @@ async def send_message_stream(
         workdir=user_root,
         config_dir=settings.preferences_root / user.user_id / "agent",
         packs_root=settings.packs_root,
+        system_packs_root=settings.system_packs_root,
         disabled_packs=pack_catalog.disabled_packs(
             user_prefs.load_user_prefs(settings.preferences_root, user.user_id),
             settings.packs_root,

@@ -46,6 +46,7 @@ from pack_kit.runtime import pool_context
 
 from platform_backend.server_config import ServerConfig
 from platform_backend.tools import Catalog, UserSelection
+from platform_backend.execution import HPC_RELPATH
 
 _TOOL_RESULT_PREVIEW_CHARS = 500
 
@@ -97,11 +98,16 @@ class GeneratedConfig:
 HEAD_PACK = "conversation"
 
 
-def _load_head_pack(packs_root: Path | None) -> tuple[dict, Path] | None:
-    """The head agent's own config.yaml, if the pack is installed."""
-    if packs_root is None:
+def _load_head_pack(root: Path | None) -> tuple[dict, Path] | None:
+    """The head agent's own config.yaml, if the pack is there.
+
+    Read from the SYSTEM packs root, not through the link mounted in the packs
+    root: a directory a user named `conversation` there must not become the head
+    agent.
+    """
+    if root is None:
         return None
-    path = Path(packs_root) / HEAD_PACK / "config.yaml"
+    path = Path(root) / HEAD_PACK / "config.yaml"
     if not path.exists():
         return None
     return yaml.safe_load(path.read_text(encoding="utf-8")) or {}, path.parent
@@ -115,6 +121,7 @@ def build_agent_config(
     workdir: Path,
     config_dir: Path,
     packs_root: Path | None = None,
+    system_packs_root: Path | None = None,
     disabled_packs: list[str] | None = None,
     may_build_packs: bool = False,
 ) -> GeneratedConfig:
@@ -122,7 +129,7 @@ def build_agent_config(
 
     Three layers, in order of specificity:
 
-    1. ``packs/conversation/config.yaml`` — the base. Prompt, model, options,
+    1. ``system_packs/conversation/config.yaml`` — the base. Prompt, model, options,
        tools: a maintainer edits it, ``--validate`` checks it, git tracks it.
        Nothing here is generated from code.
     2. **the catalogue** — the native entries this user ticked. Per-user by
@@ -178,7 +185,7 @@ def build_agent_config(
         enabled.extend(functions)
 
     # ── 1. the base: the head pack ───────────────────────────────────────
-    loaded = _load_head_pack(packs_root)
+    loaded = _load_head_pack(system_packs_root if system_packs_root is not None else packs_root)
     if loaded is not None:
         config, pack_dir = loaded
         config.pop("pack", None)                  # pack-kit metadata, not agent config
@@ -204,6 +211,21 @@ def build_agent_config(
 
     tools_cfg = agent_cfg.setdefault("tools", {})
     options = tools_cfg.setdefault("options", {})
+
+    # ── where work runs, READ ONLY ───────────────────────────────────────
+    #
+    # `hpc_check_machine`, from the remote_execution pack's own module: the
+    # target, its working directory, whether it schedules. It starts nothing —
+    # submitting stays in that pack, with its `surface: privileged`. Injected by
+    # the host rather than named in the head pack, because the pack can no
+    # longer reach `../remote_execution` from where it lives, and because it
+    # reads machines.yaml, which is the host's to write anyway.
+    if loaded is not None and packs_root is not None:
+        hpc = (Path(packs_root) / HPC_RELPATH).resolve()
+        if hpc.is_file():
+            tools_cfg.setdefault("native", []).append(
+                {"file": str(hpc), "functions": ["hpc_check_machine"]}
+            )
 
     # ── 2. the catalogue: this user's own tools, added to the pack's ──────
     #

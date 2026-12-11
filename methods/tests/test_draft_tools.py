@@ -19,7 +19,7 @@ from methods.model import load
 
 DRAFT_TOOLS = (
     Path(__file__).resolve().parents[2]
-    / "packs"
+    / "system_packs"
     / "methods"
     / "tools"
     / "draft_tools.py"

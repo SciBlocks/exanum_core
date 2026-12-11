@@ -16,7 +16,7 @@ class SlapsciServerConfig(BaseModel):
 
 
 class ChatConfig(BaseModel):
-    # The head agent's prompt is packs/conversation/prompts/head.md. This field
+    # The head agent's prompt is system_packs/conversation/prompts/head.md. This field
     # only reaches the minimal fallback agent (no conversation pack installed) and
     # the legacy POST /chat route; empty by default, so nothing is sent unless set.
     system_prompt: str = ""

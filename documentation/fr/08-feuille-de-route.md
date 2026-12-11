@@ -31,7 +31,7 @@ feuille de route sur laquelle personne ne peut planifier.
 | **la capsule** | écrite, assemblée, et **rejouée dans un répertoire qui n'a jamais existé**, même résultat. `external_references` signale le `.UPF` qu'un deck nomme et que la capsule n'a pas, sans aucune connaissance de QE nulle part |
 | **la recette de vérification** | `python -m provenance.replay <capsule>` — `$HOME` vide, environnement issu d'une liste blanche, résultats **rehachés contre le manifeste**. Mesuré : le job qui passe par `$HOME` sort en 0 et n'est attrapé que par `differ: energy.out` |
 | **le format de méthode** | slots en union discriminée, clés inconnues refusées partout, erreurs distinctes des avertissements, `refusal()` sur `requires:` par le même contrôle que `use_pack` |
-| **`packs/methods`** | l'index de la bibliothèque ; `find_method`/`read_method`/`list_methods` câblés dans `packs/conversation` pour que la recherche soit une obligation, pas une délégation à laquelle penser |
+| **`system_packs/methods`** | l'index de la bibliothèque ; `find_method`/`read_method`/`list_methods` câblés dans `system_packs/conversation` pour que la recherche soit une obligation, pas une délégation à laquelle penser |
 | **le geste de promotion** | distillateur avec `output_schema:` et sans outils, écran de revue en formulaire, capsule attachée par la plateforme, validateur estampillé depuis la session |
 | **l'instanciation** | `plan` + `instantiate` ; un témoin proposé seulement tant que les `given` n'ont pas bougé ; la façon dont chaque valeur a été résolue voyage jusque dans la capsule. **Une méthode sans slot `derived` tourne sans aucun modèle nulle part** — mesuré |
 | **la page Méthodes** | bibliothèque et calculs gelés, avec un bouton **Rejouer** par capsule montrant la comparaison résultat par résultat |
@@ -256,7 +256,7 @@ même règle que pour les méthodes s'applique : **l'écriture n'est pas un outi
 `store_result` entre les mains d'un modèle met un appel entre un accident et un
 nombre faisant autorité.
 
-**Lecture.** Un outil `find_result` câblé dans `packs/conversation` à côté de
+**Lecture.** Un outil `find_result` câblé dans `system_packs/conversation` à côté de
 `find_method` — même raisonnement, deux fois :
 
 - **découverte** : la question de l'utilisateur ne contient aucun mot qui dise
@@ -330,7 +330,7 @@ absent entre les deux. Conçu, **non construit**.
 
 | point | pourquoi ça compte |
 |---|---|
-| **ingérer les fichiers de méthode dans le graphe** | `query_memory` sur `packs/methods` ne répond rien aujourd'hui. Délibéré tant qu'il n'y a pas de méthodes ; il faut un id de source par fichier avec `purge_source` avant chaque relecture |
+| **ingérer les fichiers de méthode dans le graphe** | `query_memory` sur `system_packs/methods` ne répond rien aujourd'hui. Délibéré tant qu'il n'y a pas de méthodes ; il faut un id de source par fichier avec `purge_source` avant chaque relecture |
 | **rejouer à l'intérieur d'un conteneur** | chaque replay exécute le jobscript directement, donc l'image enregistrée n'est jamais mise à l'épreuve — un tag mutable ou une archive manquante ne se verraient pas. `REPLAY_TIMEOUT` dit aussi où ça s'arrête : un vrai calcul le dépasse, et la vérification appartient alors à un job |
 | **`refusal()` aveugle aux modules natifs** | `remote_execution` déclare `surface: privileged` par écrit et s'attacherait à l'identique sans. Tant que le contrôle ne regarde pas les modules natifs sensibles, « une conversation ne peut pas atteindre le scraper » est structurel pour les builtins et **déclaratif** pour les natifs |
 | **l'état de `hpc_remote` est par déploiement, pas par utilisateur** | le correctif est `_state_dir()` retombant sur `<_root>/.hpc_remote/`, `_root` étant déjà lié par agent ; il faut ajouter `_root` aux cinq outils qui ne le prennent pas |

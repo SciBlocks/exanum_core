@@ -47,7 +47,7 @@ from platform_backend.config import get_settings
 log = logging.getLogger(__name__)
 
 #: Where the tools live: inside the pack whose machinery they are.
-_HPC_RELPATH = Path("remote_execution") / "tools" / "hpc_remote" / "hpc_remote.py"
+HPC_RELPATH = Path("remote_execution") / "tools" / "hpc_remote" / "hpc_remote.py"
 
 #: Loaded once. The pack's own `native:` entry gets a *different* module object,
 #: which is harmless here and would not be for the memory wrapper: hpc_remote
@@ -77,7 +77,7 @@ def hpc_remote_module() -> ModuleType | None:
     # installed distribution these tools were immune to that; loaded by path
     # they are not, and a later `chdir` would otherwise turn a working loader
     # into a silent None — no machine declared, no run recorded, one log line.
-    path = (get_settings().packs_root / _HPC_RELPATH).resolve()
+    path = (get_settings().packs_root / HPC_RELPATH).resolve()
     if not path.is_file():
         # Warning, not info: nothing downstream works without this module, and
         # the symptom — "no default set" — points nowhere near the cause.

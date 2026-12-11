@@ -22,8 +22,8 @@ jobs:
         run: uv run --no-sync python -m pytest -q
       - name: System packs build
         run: |
-          for pack in conversation methods remote_execution diamond_catalog; do
-            uv run --no-sync agent-slapsci --validate -c "packs/$pack/config.yaml"
+          for pack in system_packs/conversation system_packs/methods packs/remote_execution packs/diamond_catalog; do
+            uv run --no-sync agent-slapsci --validate -c "$pack/config.yaml"
           done
       - name: Method files
         run: uv run --no-sync python -m methods method_library/

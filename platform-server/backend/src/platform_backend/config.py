@@ -49,15 +49,15 @@ class Settings(BaseSettings):
     # DERIVED FROM `packs_root`, and that is a fix rather than a convenience.
     # Every other root here is written and read by this process alone, so a
     # cwd-relative default merely puts it wherever the backend was launched —
-    # `.gitignore` says as much. This one is different: the packs read it too,
-    # through `METHODS_ROOT: "{here}/../../method_library"`. Left relative, the
-    # backend published into `platform-server/backend/method_library/` while
-    # every agent read the one at the repository root — two libraries, and
-    # `find_method` could not see what the review screen had just written.
+    # `.gitignore` says as much. This one is different: the agents read it too,
+    # through `method_tools`. Left relative, the backend once published into
+    # `platform-server/backend/method_library/` while every agent read the one
+    # at the repository root — two libraries, and `find_method` could not see
+    # what the review screen had just written.
     #
-    # `<packs_root>/../method_library` is literally the expression the packs
-    # use, so the two now agree by construction. An explicit
-    # PLATFORM_METHODS_ROOT still wins.
+    # The agents no longer work the path out for themselves: the host hands
+    # them this value (METHODS_ROOT, see `system_packs.export_roots`), so the
+    # two agree by construction. An explicit PLATFORM_METHODS_ROOT still wins.
     methods_root: Path | None = None
     # Préférences utilisateur : quels outils sont activés, quelles fonctions, options non-secrètes.
     preferences_root: Path = Path("./preferences_store")
@@ -75,9 +75,17 @@ class Settings(BaseSettings):
     # to be for one agent to hand it to another.
     workspace_root: Path = Path("./.dev/workspace")
 
-    # Where installed packs are found. A pack is a specialist agent shipped as
+    # Where installed packs are found — DATA: what a deployment installs, and
+    # what a maintainer creates. A pack is a specialist agent shipped as
     # machinery — see packs/_template/README.md.
     packs_root: Path = Path("./packs")
+
+    # The packs the platform itself is made of: `conversation` (the head agent)
+    # and `methods` (the method library's index). CODE, versioned with this
+    # repository, never installed or removed by a user. At startup they are
+    # mounted into `packs_root` as links (`system_packs.mount`), because
+    # `use_pack`, the Packs page and the catalogue all read that one root.
+    system_packs_root: Path = Path("./system_packs")
 
     # URL de l'agent local (docker-ctrl) : pull/run apptainers, lifecycle sidecars.
     # MVP "tout sur la même machine" → localhost. À remplacer par l'URL du daemon

@@ -164,7 +164,7 @@ def test_the_head_agent_reads_the_machine_the_host_declared(state, tmp_path) -> 
     It had to attach `remote_execution` and delegate just to find out whether
     anything could run — so it planned against a target it could not name, and
     could not tell the user to mount one because it did not know none was there.
-    `hpc_check_machine` is wired into `packs/conversation` for exactly this, and
+    `hpc_check_machine` is wired into `system_packs/conversation` for exactly this, and
     this test is that the two sides read the same file: the host writes
     machines.yaml, the agent's module object reads it.
     """

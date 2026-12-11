@@ -35,7 +35,7 @@ is designed and still owed. It is written to be usable as presentation material.
 
 ```mermaid
 flowchart TB
-    U["User"] -->|question| H["Head agent<br/>packs/conversation"]
+    U["User"] -->|question| H["Head agent<br/>system_packs/conversation"]
     H -->|"use_pack"| P1["quantum_espresso<br/>knows the code"]
     H -->|"use_pack"| P2["hpc_infrastructure<br/>knows the machines"]
     H -->|"use_pack"| P3["remote_execution<br/>runs the job"]

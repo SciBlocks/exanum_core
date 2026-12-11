@@ -31,7 +31,7 @@ can plan against.
 | **the capsule** | written, assembled, and **replayed in a directory that never existed**, same result. `external_references` reports the `.UPF` a deck names and the capsule lacks, with no QE knowledge anywhere |
 | **the acceptance** | `python -m provenance.replay <capsule>` — empty `$HOME`, environment from an allowlist, results **re-hashed against the manifest**. Measured: the job reaching into `$HOME` exits 0 and is caught only by `differ: energy.out` |
 | **the method format** | slots as a discriminated union, unknown keys refused everywhere, errors kept apart from warnings, `refusal()` on `requires:` through the same check as `use_pack` |
-| **`packs/methods`** | the library's index; `find_method`/`read_method`/`list_methods` wired into `packs/conversation` so the lookup is an obligation, not a delegation to think of |
+| **`system_packs/methods`** | the library's index; `find_method`/`read_method`/`list_methods` wired into `system_packs/conversation` so the lookup is an obligation, not a delegation to think of |
 | **the promotion gesture** | distiller with `output_schema:` and no tools, review screen as a form, capsule attached by the platform, validator stamped from the session |
 | **instantiation** | `plan` + `instantiate`; a witness offered only while the givens have not moved; how each value was resolved travels into the capsule. **A method with no `derived` slot runs with no model anywhere** — measured |
 | **the Methods page** | library and frozen runs, with a **Rejouer** button per capsule showing the per-result comparison |
@@ -239,7 +239,7 @@ already reads how each slot was resolved. The same rule as methods applies: **th
 write is not a tool.** A `store_result` in a model's hands puts one call between an
 accident and a number with authority.
 
-**Read.** A `find_result` tool wired into `packs/conversation` alongside
+**Read.** A `find_result` tool wired into `system_packs/conversation` alongside
 `find_method` — same reasoning, twice over:
 
 - **discovery**: the user's question contains no word that says "this may already
@@ -309,7 +309,7 @@ in between. Designed, **not built**.
 
 | item | why it matters |
 |---|---|
-| **ingesting method files into the graph** | `query_memory` on `packs/methods` answers nothing today. Deliberate until methods exist; it needs one source id per file with `purge_source` before each re-read |
+| **ingesting method files into the graph** | `query_memory` on `system_packs/methods` answers nothing today. Deliberate until methods exist; it needs one source id per file with `purge_source` before each re-read |
 | **replay inside a container** | every replay runs the jobscript directly, so the recorded image is never exercised — a mutable tag or a missing archive would not show. `REPLAY_TIMEOUT` also says where this stops: a real calculation exceeds it, and the acceptance then belongs in a job |
 | **`refusal()` blind to native modules** | `remote_execution` declares `surface: privileged` in writing and would attach identically without it. Until the check looks at sensitive native modules, "a conversation cannot reach the scraper" is structural for builtins and **declarative** for natives |
 | **`hpc_remote` state is per deployment, not per user** | the fix is `_state_dir()` falling back to `<_root>/.hpc_remote/`, `_root` being already bound per agent; it needs `_root` added to the five tools that lack it |

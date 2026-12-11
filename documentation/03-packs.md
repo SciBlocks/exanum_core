@@ -18,8 +18,8 @@ itself.
 | pack | role | container | memory |
 |---|---|---|---|
 | `packs/_template/` | a **symlink** into the pack-kit checkout, where the `.tmpl` sources `pack_kit.scaffold` copies now live. The leading `_` keeps it out of `list_installed()` | — | — |
-| `packs/conversation/` | **the head agent** — the platform itself, filtered out of the Packs page | — | none: what it knows, it knows by asking |
-| `packs/methods/` | the method library's index and read tools; three of them wired into the head agent directly | — | empty by design until methods exist |
+| `system_packs/conversation/` | **the head agent** — the platform itself, filtered out of the Packs page | — | none: what it knows, it knows by asking |
+| `system_packs/methods/` | the method library's index and read tools; three of them wired into the head agent directly | — | empty by design until methods exist |
 | `packs/remote_execution/` | the four verbs over `remotemanager`; the only pack marked `surface: privileged` | — (it *drives* containers) | reads DIAMOND's graph, not its own |
 | `packs/diamond_catalog/` | the catalogue of DIAMOND container images — the shelf other packs are built from | — | its own graph, holds `oras://` references |
 
@@ -340,7 +340,7 @@ of at least one property becomes a **pivot** the model may emit as a whole
 situation; a class that is never a domain is a **leaf** it merely names. A single
 misplaced `rdfs:domain` turns a leaf into a frame.
 
-`packs/methods/ontology/schema.ttl` is where two rules stop being remembered:
+`system_packs/methods/ontology/schema.ttl` is where two rules stop being remembered:
 `mth:Pitfall` is `owl:disjointWith mth:Method`, so a query for a method **cannot**
 return a failure; and `mth:decidedBy` / `mth:rule` have `mth:DerivedSlot` as
 domain, not `mth:Slot`, so a fixed slot cannot claim an owner.
