@@ -671,6 +671,18 @@ actually computed.
 
 ---
 
+**Execution on HAPS: the key never leaves the backend, and the user comes from
+`_root`.** `platform_backend.execution.run_tools` runs in the backend process as
+a `native:` module; agent-slapsci binds the agent's working directory as `_root`
+and a model cannot override it, so the user is its first component under
+`workspace_root`, and that user's target and API key are read from the stores
+there. Never route a credential through `env:` — `os.environ` is one per process
+and every user shares it, the `MEMORY_*` trap with a password in it. Two measured
+facts about the transport, recorded in the design note §10: a buffer's lifespan
+(≤ 3600 s) bounds the job's QUEUE time too, since inputs expire unread; and
+ebuffer serves a deleted buffer's bytes for ~2 s in state -1, so execution-kit
+treats a negative state as lost rather than collect from a race.
+
 ## Where things are
 
 ```
@@ -756,6 +768,9 @@ agent-runner/           docker-ctrl + gateway-node, the BYOC side
 verified_information_apptainer/   measured facts, used as test fixtures
 brouillon/              superseded design docs — read, never update
 ```
+
+`execution-kit` (SciBlocks, GitHub) owns the four verbs on HAPS and the job
+record; dev-install overlays `../execution-kit` like the l_sim checkouts.
 
 Sibling repositories, all editable: `agent-slapsci`, `slapsci`,
 `always-on-memory-slapsci`, `tools_for_agent`, `Triplet_extractor_slapsci`,

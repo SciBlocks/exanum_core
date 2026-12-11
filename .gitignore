@@ -36,6 +36,8 @@ platform-server/backend/server_config.yaml
 # Frozen runs. Meant to be opened and shared, but produced by running the
 # platform, not written by hand.
 /capsule_store/
+# Execution targets and job records (execution_kit), per user.
+/execution_store/
 # The method library is DATA the platform writes, but `_template.md` is source
 # and must survive a clone. Ignore what promotion puts there, keep the template.
 /method_library/*
@@ -46,6 +48,7 @@ platform-server/backend/secrets_store/
 platform-server/backend/audit_store/
 platform-server/backend/object_store/
 platform-server/backend/capsule_store/
+platform-server/backend/execution_store/
 
 # Dropped beside the current directory by libraries we call, not by us: pyvis
 # vendors vis.js and tom-select when the maintainer UI draws a graph, and

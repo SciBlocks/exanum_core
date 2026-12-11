@@ -1,6 +1,8 @@
 # Design note — execution on HAPS
 
-Status: **accepted** (2026-12-11), not yet built. The decisions on the open
+Status: **accepted** (2026-12-11); migration steps 1 and 2 done, step 3 wired
+(targets, collector, `run_*` tools, the Execution page). Step 4 — a pack on
+HAPS — is next. See §10 for what building it measured. The decisions on the open
 questions are in §9. The outcome moves into `Architecture.md` §7 once built;
 this note stays as the record of why.
 
@@ -325,3 +327,26 @@ The six questions this note left open, answered:
    has a check application declares it with `role: check` and says in its
    prompt when to use it. The platform imposes no general check step, because
    what a check means depends on the code.
+
+## 10. What building it measured
+
+- **A buffer's lifespan bounds queue time too.** Input buffers are created at
+  submission and destroyed at most 3600 s later, read or not. On the devstack,
+  with a 3 s lifespan, the runtime could not read its inputs and the job
+  failed. A runtime that starts jobs at once is unaffected; a cluster queue
+  longer than an hour is. To settle with the HAPS maintainers before step 4
+  reaches a national centre: longer-lived input buffers, or inputs uploaded
+  when the job starts.
+- **A deleted buffer still answers for about two seconds** (ebuffer 0.3.0),
+  in state -1, with its former bytes; then 404. execution-kit treats a
+  negative state as lost, so a record never says "collected" or "lost"
+  depending on a race.
+- **Who is asking comes from `_root`.** agent-slapsci binds the agent's
+  working directory into every native tool, and a model cannot override it.
+  `run_tools` reads the user from its first component under the workspace
+  root, then that user's target and key from the backend's stores. The key
+  reaches neither the agent nor `os.environ`, which every user of the process
+  shares.
+- **The outputs' destination is fixed at submission**, by the host, as the
+  directory the inputs came from, and checked again against the user's
+  workspace before the collector writes there.

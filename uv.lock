@@ -782,6 +782,19 @@ wheels = [
 ]
 
 [[package]]
+name = "ebcommon"
+version = "2.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/30/3e/6900aaeace0619661c85cc69b57e4d67958afb6371bfe769bb450322051e/ebcommon-2.0.0.tar.gz", hash = "sha256:6b945b5e943339b6afac92b0bd765ac64fe28832d4446d210abce03accd153ee", size = 13168, upload-time = "2026-09-24T15:24:37.15Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2b/0c/071e3e709fc9d19549f8093154a9eb9454bb9c4e209e83a549e6453bf2d6/ebcommon-2.0.0-py3-none-any.whl", hash = "sha256:5d36f77d432330d45c26551053fa047a86403f7eb8a9352dc55c8b091551d7db", size = 15564, upload-time = "2026-09-24T15:24:34.88Z" },
+]
+
+[[package]]
 name = "ecdsa"
 version = "0.19.2"
 source = { registry = "https://pypi.org/simple" }
@@ -852,6 +865,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/50/79/66800aadf48771f6b62f7eb014e352e5d06856655206165d775e675a02c9/exceptiongroup-1.3.1.tar.gz", hash = "sha256:8b412432c6055b0b7d14c310000ae93352ed6754f70fa8f7c34141f91c4e3219", size = 30371, upload-time = "2025-11-21T23:01:54.787Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8a/0e/97c33bf5009bdbac74fd2beace167cab3f978feb69cc36f1ef79360d6c4e/exceptiongroup-1.3.1-py3-none-any.whl", hash = "sha256:a7a39a3bd276781e98394987d3a5701d0c4edffb633bb7a5144577f82c773598", size = 16740, upload-time = "2025-11-21T23:01:53.443Z" },
+]
+
+[[package]]
+name = "execution-kit"
+version = "0.1.1"
+source = { git = "https://github.com/SciBlocks/execution-kit.git?tag=v0.1.1#0fa8f03ade7a3968d2f0dcc2fa6892c3206dca08" }
+dependencies = [
+    { name = "haps-client" },
+    { name = "pydantic" },
 ]
 
 [[package]]
@@ -1025,6 +1047,19 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/01/ee/02a2c011bdab74c6fb3c75474d40b3052059d95df7e73351460c8588d963/h11-0.16.0.tar.gz", hash = "sha256:4e35b956cf45792e4caa5885e69fba00bdbc6ffafbfa020300e549b208ee5ff1", size = 101250, upload-time = "2025-04-24T03:35:25.427Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl", hash = "sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86", size = 37515, upload-time = "2025-04-24T03:35:24.344Z" },
+]
+
+[[package]]
+name = "haps-client"
+version = "0.5.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "ebcommon" },
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ce/aa/12bbd07be42edcfd8264da5292c9c3302c3e31fd8938fdd0a82e5a16701c/haps_client-0.5.0.tar.gz", hash = "sha256:4a656e075adb88be8e8e6682d5bac4b1453ce030a6b989a61c6acdeff2049660", size = 23872, upload-time = "2026-09-29T07:41:11.339Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/38/6f/e28c6b29c93fc9943c57dee28dee78034e0018722c114b7edf00754803e5/haps_client-0.5.0-py3-none-any.whl", hash = "sha256:84c67f875c497bddf25bb9ff8474994277a4061fc91e282dabbeb258255e0017", size = 29758, upload-time = "2026-09-29T07:41:10.098Z" },
 ]
 
 [[package]]
@@ -2689,6 +2724,7 @@ dependencies = [
     { name = "agent-slapsci" },
     { name = "aom-ingest" },
     { name = "aom-web" },
+    { name = "execution-kit" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "openai" },
@@ -2709,6 +2745,7 @@ requires-dist = [
     { name = "agent-slapsci", git = "https://gitlab.com/l_sim/ia_tools/agent-slapsci.git?tag=v0.5.0" },
     { name = "aom-ingest", git = "https://gitlab.com/hopa_aom/aom_ingest.git?tag=v0.2.3" },
     { name = "aom-web", git = "https://gitlab.com/hopa_aom/aom_web.git?tag=v0.2.3" },
+    { name = "execution-kit", git = "https://github.com/SciBlocks/execution-kit.git?tag=v0.1.1" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "openai", specifier = ">=1.50" },

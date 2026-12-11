@@ -4,11 +4,12 @@ import { Terminal } from "./components/Terminal";
 import { Workspace } from "./components/Workspace";
 import { Packs } from "./components/Packs";
 import { Methods } from "./components/Methods";
+import { Execution } from "./components/Execution";
 import { DockedContainer } from "./components/DockedContainer";
 import { apiFetch } from "./auth";
 import { SessionProvider } from "./session";
 
-type TabId = "chat" | "packs" | "methods" | "terminal" | "workspace";
+type TabId = "chat" | "packs" | "methods" | "execution" | "terminal" | "workspace";
 type Health = "unknown" | "online" | "offline";
 
 type Me = { user_id: string; name: string | null; email: string | null };
@@ -121,6 +122,12 @@ function Shell() {
             <line x1="9" y1="7" x2="16" y2="7" />
             <line x1="9" y1="11" x2="16" y2="11" />
           </NavBtn>
+          {/* Where calculations run: the user's control, never an agent's. */}
+          <NavBtn id="execution" tab={tab} setTab={setTab} label="Execution">
+            <rect x="3" y="4" width="18" height="12" rx="2" />
+            <line x1="8" y1="20" x2="16" y2="20" />
+            <line x1="12" y1="16" x2="12" y2="20" />
+          </NavBtn>
           <NavBtn id="terminal" tab={tab} setTab={setTab} label="Terminal">
             <polyline points="4 17 10 11 4 5" />
             <line x1="12" y1="19" x2="20" y2="19" />
@@ -187,6 +194,9 @@ function Shell() {
           </div>
           <div style={{ display: tab === "methods" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
             <Methods />
+          </div>
+          <div style={{ display: tab === "execution" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
+            <Execution />
           </div>
           <div style={{ display: tab === "terminal" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
             <Terminal />

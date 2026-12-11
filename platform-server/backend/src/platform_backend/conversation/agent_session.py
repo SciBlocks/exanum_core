@@ -227,6 +227,17 @@ def build_agent_config(
                 {"file": str(hpc), "functions": ["hpc_check_machine"]}
             )
 
+    # `run_applications`: what can run on the user's execution target (HAPS),
+    # and whether a runtime serves it — so the head agent knows before it plans,
+    # and tells the user when no target or key is set. A read: submitting
+    # belongs to the packs that declare their applications. The user is read
+    # from the agent's bound `_root`, never from an argument.
+    if loaded is not None:
+        tools_cfg.setdefault("native", []).append(
+            {"module": "platform_backend.execution.run_tools",
+             "functions": ["run_applications"]}
+        )
+
     # ── 2. the catalogue: this user's own tools, added to the pack's ──────
     #
     # Minus anything whose name a builtin already occupies. The catalogue's

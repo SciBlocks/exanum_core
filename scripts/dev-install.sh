@@ -40,6 +40,7 @@ CHECKOUTS=(
     "slapsci                   slapsci"
     "agent-slapsci             agent-slapsci"
     "pack-kit                  pack-kit"
+    "execution-kit             execution-kit"
     "tools-for-agent           tools_for_agent"
     "remotemanager             remotemanager"
     "aom-format                hopa_aom/aom_format"
@@ -73,7 +74,7 @@ mods = [
     ("remotemanager", "remotemanager"), ("aom-format", "aom_format"),
     ("aom-query", "aom_query"), ("aom-ingest", "aom_ingest"),
     ("aom-web", "aom_web"), ("triplet-extractor-slapsci", "triplet_extractor"),
-    ("nary-extractor-slapsci", "nary_extractor"),
+    ("nary-extractor-slapsci", "nary_extractor"), ("execution-kit", "execution_kit"),
 ]
 ok = True
 for dist, mod in mods:
