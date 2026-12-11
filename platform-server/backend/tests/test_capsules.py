@@ -8,6 +8,8 @@ came out. Plus the one thing the capsule must never do — look complete.
 
 from __future__ import annotations
 
+import os
+
 from pathlib import Path
 
 import pytest
@@ -234,7 +236,7 @@ def test_a_container_is_read_from_the_pack_that_owns_it() -> None:
     Asserted rather than skipped when absent: QE declaring its container is the
     invariant, and a skip here would turn its disappearance into a green run.
     """
-    ref = capsules.container_for_machine("pack-quantum_espresso", "packs")
+    ref = capsules.container_for_machine("pack-quantum_espresso", os.environ["PLATFORM_PACKS_ROOT"])
 
     assert ref is not None
     assert ref.runtime == "apptainer"
@@ -248,7 +250,7 @@ def test_a_container_is_read_from_the_pack_that_owns_it() -> None:
 
 def test_an_unknown_machine_yields_no_container(tmp_path) -> None:
     """None rather than an invented image: an HPC centre is not a pack."""
-    assert capsules.container_for_machine("jean-zay-cpu", "packs") is None
+    assert capsules.container_for_machine("jean-zay-cpu", os.environ["PLATFORM_PACKS_ROOT"]) is None
 
 
 # ---------------------------------------------------------------------------

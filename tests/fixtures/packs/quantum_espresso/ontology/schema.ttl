@@ -1,0 +1,343 @@
+# =============================================================
+#  schema.ttl — QUANTUM ESPRESSO PACK
+#  Domain ontology. UNINSTANTIATED.
+#
+#  Consumed by always-on-memory (--ontology) and by
+#  nary_extractor, which DERIVES ITS FRAMES FROM rdfs:domain:
+#    - a class that is the domain of at least one property
+#      becomes a PIVOT the LLM may emit as an n-ary situation;
+#    - a class that is never a domain is a LEAF it merely
+#      names, and whose canonical IRI is the join point.
+#  The shape of this schema therefore decides what can be
+#  extracted at all.
+#
+#  ---------------------------------------------------------
+#  FOUR DESIGN RULES
+#
+#  R1. ONE VOCABULARY, TWO USES.
+#      A tutorial PRESCRIBES ("an isolated atom requires
+#      nspin=2"); a run DESCRIBES ("this run had nspin=2").
+#      Same parameters, two families of pivots. Without the
+#      split you can no longer tell what should be done from
+#      what was done.
+#
+#  R2. PARAMETERS ARE DATA, NOT PROPERTIES.
+#      ecutwfc, nspin, degauss are INSTANCES of qe:Parameter.
+#      Adding a QE parameter never edits this file.
+#      (Decision D2 of the working document.)
+#
+#  R3. CATEGORICAL -> NODE; NUMERIC -> LITERAL.
+#      "PBE" must be a node: we want "every PBE calculation".
+#      "60" must not: one node per value would blow up the
+#      graph, and a SPARQL FILTER does the job.
+#
+#  R4. THE UNIT LIVES ON THE PARAMETER, NOT ON THE VALUE.
+#      qe:expressedIn is carried once by the Parameter or
+#      Quantity instance. Reifying the unit at every value
+#      would triple the graph and collapse traversal (D4);
+#      leaving it implicit is what produced the Ry/Hartree
+#      factor of 2. This is the same rule as "the unit is
+#      declared when the contract is opened" — applied to the
+#      ontology.
+#
+#  ---------------------------------------------------------
+#  THIS FILE CONTAINS ALMOST NO INSTANCES.
+#  Only the enumerations THE MACHINERY depends on are declared:
+#  qe:FailureMode (queried by tier 0) and qe:CalculationStatus
+#  (written by the reader). Everything else — parameters,
+#  functionals, elements, units, calculation types — is LEARNED
+#  by scraping. We start from zero.
+# =============================================================
+
+@prefix qe:   <https://example.org/onto/pack/qe#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+<https://example.org/onto/pack/qe> a owl:Ontology ;
+  owl:versionInfo "0.1" ;
+  rdfs:label "Quantum ESPRESSO pack — domain schema" ;
+  rdfs:comment """Deliberately axiom-poor: no disjointness, no cardinality. A
+  strict reasoner would conflict with concepts created at runtime. Alignment with
+  the ag: core (Node / Concept / Statement) happens in the memory layer, never
+  here: mixing the strata would make this schema unusable by the extractor."""@en .
+
+
+# =============================================================
+# §1  LEAVES — named by the LLM, shared, deduplicated.
+#     These are the join points of the graph.
+#     NONE is instantiated here: scraping fills them.
+# =============================================================
+
+qe:Parameter a owl:Class ;
+  rdfs:label "Input parameter" ;
+  rdfs:comment """Expected instances: ecutwfc, ecutrho, nspin, degauss, conv_thr,
+  mixing_beta, occupations, assume_isolated, tot_magnetization, nosym, …
+  Type-as-data (R2): a new parameter does not edit the TTL."""@en .
+
+qe:ParameterValue a owl:Class ;
+  rdfs:label "Categorical parameter value" ;
+  rdfs:comment "fixed, smearing, gaussian, martyna-tuckerman, bfgs, … A node because it is a join point (R3)."@en .
+
+qe:Quantity a owl:Class ;
+  rdfs:label "Physical quantity" ;
+  rdfs:comment """total_energy, atomization_energy, band_gap, forces, …
+  This is the term through which a computation request finds this pack: the
+  counterpart of cmp:claimsQuantity in the shared core."""@en .
+
+qe:Unit a owl:Class ;
+  rdfs:label "Unit" ;
+  rdfs:comment "Ry, Ha, eV, angstrom, bohr. Never implicit (R4)."@en .
+
+qe:Element a owl:Class ;
+  rdfs:label "Chemical element" .
+
+qe:Functional a owl:Class ;
+  rdfs:label "Exchange-correlation functional" .
+
+qe:PseudoFamily a owl:Class ;
+  rdfs:label "Pseudopotential family" ;
+  rdfs:comment "SSSP, pslibrary, GBRV, … Carries the recommended cutoffs per element."@en .
+
+qe:Pseudopotential a owl:Class ;
+  rdfs:label "Pseudopotential" ;
+  rdfs:comment "One specific UPF file. Its identity enters the reuse key (§4)."@en .
+
+qe:PseudoKind a owl:Class ;
+  rdfs:label "Pseudopotential kind" ;
+  rdfs:comment """norm-conserving / ultrasoft / PAW. A class in its own right rather
+  than a mere label, because it is what determines the ecutrho/ecutwfc ratio — hence
+  the most frequent silent pitfall of the code."""@en .
+
+qe:CalculationType a owl:Class ;
+  rdfs:label "Calculation type" ;
+  rdfs:comment "scf, relax, vc-relax, nscf, bands, md — the `calculation` key of &CONTROL."@en .
+
+qe:SystemKind a owl:Class ;
+  rdfs:label "Kind of system" ;
+  rdfs:comment """isolated_atom, molecule, crystal, surface, … The primary
+  discriminant of prescriptions: what holds for a crystal does not hold for an
+  isolated atom, and that is exactly where atomization energies are lost."""@en .
+
+qe:Executable a owl:Class ;
+  rdfs:label "Executable" ;
+  rdfs:comment "pw.x, cp.x, bands.x. Joins the container pack through ag:externalId."@en .
+
+qe:Symptom a owl:Class ;
+  rdfs:label "Observable symptom" ;
+  rdfs:comment "A shared node, so that one can ask: what else causes non-convergence?"@en .
+
+
+# --- Literal artifacts: POINTERS to non-compressible content.
+#     Immutable. Never consolidated, never edited. Upstream content that
+#     changes yields a NEW artifact superseding the old one.
+qe:Artifact a owl:Class ;
+  rdfs:label "Literal artifact" ;
+  rdfs:comment "Mirrors the LiteralArtifact branch of the container pack. Excluded from consolidation BY CONSTRUCTION."@en .
+
+qe:InputExample a owl:Class ; rdfs:subClassOf qe:Artifact ;
+  rdfs:comment "A complete input file taken from a tutorial. The raw material of the test set."@en .
+qe:Command      a owl:Class ; rdfs:subClassOf qe:Artifact .
+qe:ExactValue   a owl:Class ; rdfs:subClassOf qe:Artifact ;
+  rdfs:comment "A published reference value. Used as a fixture — see tier 1 and tier 2."@en .
+
+
+# =============================================================
+# §2  PRESCRIPTIVE PIVOTS — what SHOULD be done (R1)
+#     Filled by scraping tutorials.
+# =============================================================
+
+qe:Recipe a owl:Class ;
+  rdfs:label "Recipe" ;
+  rdfs:comment """How to obtain a quantity, for a given kind of system. This is the
+  transferable unit of expertise: a recipe validated by a human becomes a
+  mem:Method in the shared core."""@en .
+
+qe:achieves            a owl:ObjectProperty ; rdfs:domain qe:Recipe ; rdfs:range qe:Quantity .
+qe:forSystemKind       a owl:ObjectProperty ; rdfs:domain qe:Recipe ; rdfs:range qe:SystemKind .
+qe:usesCalculationType a owl:ObjectProperty ; rdfs:domain qe:Recipe ; rdfs:range qe:CalculationType .
+qe:requiresExecutable  a owl:ObjectProperty ; rdfs:domain qe:Recipe ; rdfs:range qe:Executable .
+qe:prescribes          a owl:ObjectProperty ; rdfs:domain qe:Recipe ; rdfs:range qe:Prescription .
+qe:composedOfStep      a owl:ObjectProperty ; rdfs:domain qe:Recipe ; rdfs:range qe:Recipe ;
+  rdfs:comment """A composite recipe. "Atomization energy" = one molecule recipe plus
+  N isolated-atom recipes. This is what makes a calculation decomposable without
+  anything being hard-coded."""@en .
+qe:documentedIn        a owl:ObjectProperty ; rdfs:domain qe:Recipe ; rdfs:range qe:Artifact .
+
+
+qe:Prescription a owl:Class ;
+  rdfs:label "Parameter prescription" ;
+  rdfs:comment """"In this context, that parameter must take this value." A pivot
+  rather than an edge: a prescription has a context, a justification and a source,
+  and two prescriptions can contradict each other — they must be comparable."""@en .
+
+qe:onParameter         a owl:ObjectProperty ; rdfs:domain qe:Prescription ; rdfs:range qe:Parameter .
+qe:prescribesValue     a owl:ObjectProperty ; rdfs:domain qe:Prescription ; rdfs:range qe:ParameterValue .
+qe:prescribesNumeric   a owl:DatatypeProperty ; rdfs:domain qe:Prescription .
+qe:appliesToSystemKind a owl:ObjectProperty ; rdfs:domain qe:Prescription ; rdfs:range qe:SystemKind .
+qe:appliesToPseudoKind a owl:ObjectProperty ; rdfs:domain qe:Prescription ; rdfs:range qe:PseudoKind ;
+  rdfs:comment "Supports \"ecutrho = 8 to 12 x ecutwfc for a PAW\"."@en .
+qe:appliesToElement    a owl:ObjectProperty ; rdfs:domain qe:Prescription ; rdfs:range qe:Element .
+
+# --- RELATIVE prescription: the value depends on another parameter.
+qe:derivedFromParameter a owl:ObjectProperty ; rdfs:domain qe:Prescription ; rdfs:range qe:Parameter .
+qe:multiplierMin        a owl:DatatypeProperty ; rdfs:domain qe:Prescription .
+qe:multiplierMax        a owl:DatatypeProperty ; rdfs:domain qe:Prescription .
+
+qe:isMandatory a owl:DatatypeProperty ; rdfs:domain qe:Prescription ; rdfs:range xsd:boolean ;
+  rdfs:comment """true = its absence makes the result WRONG (nspin=2 on an isolated
+  atom). false = a comfort recommendation. Tier 0 asserts only the mandatory ones:
+  that is what keeps it small and defensible."""@en .
+
+qe:justification a owl:DatatypeProperty ; rdfs:domain qe:Prescription ; rdfs:range xsd:string ;
+  rdfs:comment """The WHY, in plain words. A rule without its reason does not
+  transpose to the neighbouring case — and transposition is what one expects from
+  an expert."""@en .
+
+
+qe:Pitfall a owl:Class ;
+  rdfs:label "Pitfall" ;
+  rdfs:comment "Symptom -> cause -> remedy. Fed by tutorials, then by observed failures."@en .
+
+qe:hasSymptom       a owl:ObjectProperty ; rdfs:domain qe:Pitfall ; rdfs:range qe:Symptom .
+qe:affectsParameter a owl:ObjectProperty ; rdfs:domain qe:Pitfall ; rdfs:range qe:Parameter .
+qe:corruptsQuantity a owl:ObjectProperty ; rdfs:domain qe:Pitfall ; rdfs:range qe:Quantity .
+qe:hasRemedy        a owl:ObjectProperty ; rdfs:domain qe:Pitfall ; rdfs:range qe:Prescription ;
+  rdfs:comment "The remedy IS a prescription: one object, directly reusable by the input generator."@en .
+qe:hasFailureMode   a owl:ObjectProperty ; rdfs:domain qe:Pitfall ; rdfs:range qe:FailureMode .
+
+
+# =============================================================
+# §3  DESCRIPTIVE PIVOTS — what WAS done (R1)
+#     Filled by the deterministic reader, never by an LLM.
+# =============================================================
+
+qe:Calculation a owl:Class ;
+  rdfs:label "Executed calculation" .
+
+qe:onSystem          a owl:ObjectProperty ; rdfs:domain qe:Calculation ; rdfs:range qe:System .
+qe:usesParameterSet  a owl:ObjectProperty ; rdfs:domain qe:Calculation ; rdfs:range qe:ParameterSet .
+qe:ranWithExecutable a owl:ObjectProperty ; rdfs:domain qe:Calculation ; rdfs:range qe:Executable .
+qe:produced          a owl:ObjectProperty ; rdfs:domain qe:Calculation ; rdfs:range qe:Result .
+qe:hasStatus         a owl:ObjectProperty ; rdfs:domain qe:Calculation ; rdfs:range qe:CalculationStatus .
+qe:followedRecipe    a owl:ObjectProperty ; rdfs:domain qe:Calculation ; rdfs:range qe:Recipe ;
+  rdfs:comment "The prescriptive/descriptive bridge. Without it, one cannot measure whether a recipe works."@en .
+qe:containerDigest   a owl:DatatypeProperty ; rdfs:domain qe:Calculation ; rdfs:range xsd:string ;
+  rdfs:comment "Join with the container pack. The immutable digest, never the tag."@en .
+
+
+qe:System a owl:Class ;
+  rdfs:label "Physical system" .
+
+qe:hasSystemKind   a owl:ObjectProperty ; rdfs:domain qe:System ; rdfs:range qe:SystemKind .
+qe:containsElement a owl:ObjectProperty ; rdfs:domain qe:System ; rdfs:range qe:Element .
+qe:atomCount       a owl:DatatypeProperty ; rdfs:domain qe:System ; rdfs:range xsd:integer .
+qe:structureHash   a owl:DatatypeProperty ; rdfs:domain qe:System ; rdfs:range xsd:string ;
+  rdfs:comment "Geometric identity. Enters the reuse key."@en .
+
+
+qe:Result a owl:Class ;
+  rdfs:label "Result" .
+
+qe:ofQuantity   a owl:ObjectProperty ; rdfs:domain qe:Result ; rdfs:range qe:Quantity .
+qe:numericValue a owl:DatatypeProperty ; rdfs:domain qe:Result .
+qe:uncertainty  a owl:DatatypeProperty ; rdfs:domain qe:Result .
+qe:anomalous    a owl:DatatypeProperty ; rdfs:domain qe:Result ; rdfs:range xsd:boolean ;
+  rdfs:comment "Contradicts what the graph holds about neighbouring systems: flagged, not recorded as established."@en .
+
+
+# =============================================================
+# §4  THE REUSE KEY
+#     "The cheapest calculation is the one you do not rerun."
+# =============================================================
+
+qe:ParameterSet a owl:Class ;
+  rdfs:label "Parameter set" ;
+  rdfs:comment """What defines the IDENTITY of a calculation. Two runs with the same
+  identityHash ARE the same calculation: reuse instead of rerun.
+
+  This is nary_extractor's situation_key, and it is the useful formulation of a
+  question the materials community states poorly: which parameters make two
+  calculations "the same"? Making it an explicit, tunable object rather than a
+  convention buried in some post-processing script is what this pack
+  contributes."""@en .
+
+qe:hasAssignment       a owl:ObjectProperty ; rdfs:domain qe:ParameterSet ; rdfs:range qe:Assignment .
+qe:usesFunctional      a owl:ObjectProperty ; rdfs:domain qe:ParameterSet ; rdfs:range qe:Functional .
+qe:usesPseudopotential a owl:ObjectProperty ; rdfs:domain qe:ParameterSet ; rdfs:range qe:Pseudopotential .
+qe:identityHash        a owl:DatatypeProperty ; rdfs:domain qe:ParameterSet ; rdfs:range xsd:string .
+
+qe:entersIdentity a owl:DatatypeProperty ; rdfs:range xsd:boolean ;
+  rdfs:comment """Carried by a qe:Parameter instance: does this parameter count
+  towards identity? ecutwfc yes, max_seconds no. Tunable, so the granularity of
+  deduplication is a parameter of the pack rather than a decision set in stone.
+
+  NOTE — rdfs:domain is deliberately omitted. Declaring it would make qe:Parameter
+  the domain of a property, and nary_extractor would then treat Parameter as an
+  emittable FRAME instead of a leaf to be named. A single misplaced domain changes
+  what the LLM is allowed to produce."""@en .
+
+qe:Assignment a owl:Class ;
+  rdfs:label "Assignment" ;
+  rdfs:comment "Descriptive — what a run actually had. Not to be confused with qe:Prescription, which is prescriptive (R1)."@en .
+
+qe:assignedParameter a owl:ObjectProperty ; rdfs:domain qe:Assignment ; rdfs:range qe:Parameter .
+qe:assignedValue     a owl:ObjectProperty ; rdfs:domain qe:Assignment ; rdfs:range qe:ParameterValue .
+qe:assignedNumeric   a owl:DatatypeProperty ; rdfs:domain qe:Assignment .
+
+
+# =============================================================
+# §5  UNITS — R4: carried by the parameter or the quantity,
+#     once, never by the value.
+# =============================================================
+
+qe:expressedIn a owl:ObjectProperty ; rdfs:range qe:Unit ;
+  rdfs:comment """Domain deliberately left open: applies to qe:Parameter and to
+  qe:Quantity. "ecutwfc is expressed in Ry" is a LEARNED fact, hence correctable by
+  a human (authorityRank 100) — not a constant baked into code.
+
+  This is the guard against what was measured on image f523a1bb: QE's XML stores
+  energies AND cutoffs in Hartree while the input is in Ry. A unit error on an
+  energy corrupts one result; on a cutoff it corrupts the reuse key — that is, the
+  memory itself."""@en .
+
+qe:UnitConversion a owl:Class ;
+  rdfs:label "Unit conversion" ;
+  rdfs:comment """A genuine three-role fact (from, to, factor), so a pivot. Kept
+  separate so that qe:Unit stays a LEAF: were Unit itself the domain of these
+  properties, the extractor would offer the LLM a "Unit frame" to fill instead of
+  simply naming eV or Ry."""@en .
+
+qe:convertsFrom     a owl:ObjectProperty ; rdfs:domain qe:UnitConversion ; rdfs:range qe:Unit .
+qe:convertsTo       a owl:ObjectProperty ; rdfs:domain qe:UnitConversion ; rdfs:range qe:Unit .
+qe:conversionFactor a owl:DatatypeProperty ; rdfs:domain qe:UnitConversion .
+
+
+# =============================================================
+# §6  THE ONLY INSTANCES IN THIS FILE
+#     Enumerations THE MACHINERY depends on. All the rest is
+#     learned.
+# =============================================================
+
+qe:FailureMode a owl:Class .
+
+qe:SilentFailure a qe:FailureMode ;
+  skos:prefLabel "silent failure"@en ;
+  rdfs:comment """The calculation completes, reports nothing, and the number is wrong.
+  This is the dangerous failure mode of the whole project. Tier 0 is built by
+  querying this instance: "which pitfalls are silent and mandatory?" — the answer is
+  the list of assertions to write."""@en .
+
+qe:LoudFailure a qe:FailureMode ;
+  skos:prefLabel "loud failure"@en ;
+  rdfs:comment "Crashes or fails to converge. Annoying, never dangerous: it shows."@en .
+
+qe:CalculationStatus a owl:Class .
+
+qe:Converged    a qe:CalculationStatus ; skos:prefLabel "converged"@en .
+qe:NotConverged a qe:CalculationStatus ; skos:prefLabel "not converged"@en ;
+  rdfs:comment """Written from convergence_achieved in the XML, NEVER from the exit
+  code: `exit_status` 0 means "the program terminated", not "the result is
+  usable"."""@en .
+qe:Crashed      a qe:CalculationStatus ; skos:prefLabel "crashed"@en .
