@@ -1,0 +1,43 @@
+# What a bare clone gets: every l_sim package from its published tag, through
+# uv.lock, and nothing beside the repository. If this passes, someone who has
+# never seen the author's disk can install and test the platform.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install (published tags only)
+        run: EXANUM_PUBLISHED_ONLY=1 ./scripts/dev-install.sh
+      - name: Tests
+        run: uv run --no-sync python -m pytest -q
+      - name: System packs build
+        run: |
+          for pack in conversation methods remote_execution diamond_catalog; do
+            uv run --no-sync agent-slapsci --validate -c "packs/$pack/config.yaml"
+          done
+      - name: Method files
+        run: uv run --no-sync python -m methods method_library/
+
+  typescript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Frontend
+        working-directory: platform-server/frontend
+        run: npm ci && npx tsc --noEmit -p .
+      - name: Gateway
+        working-directory: agent-runner/gateway-node
+        run: npm ci && npx tsc --noEmit -p tsconfig.json

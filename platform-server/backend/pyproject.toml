@@ -14,17 +14,15 @@ dependencies = [
     "pyyaml>=6.0",
     "openai>=1.50",
     "pack-kit",
-    # agent-slapsci is NOT declared: its own pyproject pins slapsci to a git URL,
-    # which conflicts with this repo's local editable one. scripts/dev-install.sh
-    # installs it with --no-deps. See pack-kit/pyproject.toml for the detail.
+    "agent-slapsci",
     "provenance",
     "slapsci",
     "tools-for-agent[materials_tools]",
-    # What packs/remote_execution runs on. Declared normally rather than through
-    # dev-install.sh's --no-deps loop: remotemanager pins only pyyaml, requests
-    # and typing_extensions — no git URL, so it cannot drag a published slapsci
-    # in and displace the local editable one, which is the whole reason the
-    # others are held out of `uv sync`.
+    # The memory every pack carries: aom-ingest ships `memory_tools`, the tool
+    # module the packs name; aom-web is the memory panel, found by pack-kit on
+    # the `pack_kit.panels` entry point.
+    "aom-ingest",
+    "aom-web",
     # What the hpc_remote tools are built on. The tools themselves are NOT a
     # dependency: they ship in `packs/remote_execution/tools/hpc_remote/` and
     # `platform_backend.execution` loads them from there — it declares a machine

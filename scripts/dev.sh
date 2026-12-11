@@ -9,13 +9,13 @@ if [ ! -f platform-server/backend/server_config.yaml ]; then
   cp platform-server/backend/server_config.example.yaml platform-server/backend/server_config.yaml
 fi
 
-# NOT a bare `uv sync`: it would uninstall agent-slapsci, always-on-memory and
-# the extractors, which are installed with --no-deps because their own pyproject
-# pins slapsci to a git URL that conflicts with this repo's local editable one.
-# dev-install.sh runs the sync and then puts them back, and verifies that every
-# l_sim package resolves to a local checkout.
+# The environment: the locked, published versions, then any l_sim checkout
+# beside this repository on top of them (see dev-install.sh).
 echo "scripts/dev-install.sh"
 "$ROOT/scripts/dev-install.sh"
+# Without this, every `uv run` below would compare the environment to uv.lock
+# and put the published versions back over the checkouts just installed.
+export UV_NO_SYNC=1
 
 : "${AUTH_MODE:=mock}"
 : "${SLAPSCI_SERVER_PORT:=8001}"

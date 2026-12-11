@@ -1,0 +1,73 @@
+# HPC infrastructure pack — the USER-facing agent.
+#
+# Converted from HPC_center_monitoring. The only pack whose memory arrives FULL:
+# 57 memories, 895 triplets, 767 node embeddings, scraped from the four national
+# centres. Every other pack must learn before it can answer; this one answers on
+# the day it is connected, which makes it the shortest route to demonstrating
+# use_pack end to end.
+#
+# READ-ONLY BY CONSTRUCTION, like every user-facing pack config: no web group, no
+# ingestion tool, no write tool at all. Re-scraping the centres is a maintainer
+# operation — see config_admin.yaml, learn.sh, and `python -m pack_kit.serve`.
+#
+# EXTRACTION STAYS BINARY, deliberately. This ontology is entity-shaped — CPU,
+# ComputeNode, Partition, Interconnect — where facts are naturally binary: this
+# node has that processor. n-ary reification is for facts that tie several
+# entities together in one context, which a prescription or a pitfall is and a
+# hardware specification is not. triplet_mode is a per-pack setting decided by
+# the shape of the domain; the QE pack sets it to nary for the opposite reason.
+
+pack:
+  version: "0.1.0"
+  aliases: [hpc, hpc-centers, jean-zay, idris, tgcc, adastra, cines, slurm]
+  admin_config: config_admin.yaml
+
+  # No container: this pack describes machines, it does not run on one.
+  # No provides_llm: the host decides which LLM serves it, user's choice first.
+
+  origin:
+    from: "HPC_center_monitoring"
+    ontology: "exaatow_hpc_ontology.ttl, aligned on https://cnherrera.github.io/Exa-AToW_onto/"
+    seeded_on: "2026-08-05"
+    note: >-
+      memory/hpc.db was COPIED, not moved. HPC_center_monitoring keeps working
+      untouched until this pack is trusted.
+
+
+agents:
+
+  hpc_lead:
+    provider: anthropic
+    model: claude-sonnet-5
+    prompt_file: "{here}/prompts/lead.md"
+    max_history_messages: 40
+    model_params:
+      temperature: 0.2
+    tools:
+      # files_read, not files: this agent reports what the centres publish. It
+      # has nothing to write, so it is given no way to.
+      builtin: [files_read, search]
+      native:
+        - file: "{module:memory_tools}"
+          functions: [query_memory]
+          env:
+            MEMORY_DB: "{here}/memory/hpc.db"
+            MEMORY_ONTOLOGY: "{here}/ontology/schema.ttl"
+            MEMORY_PROVIDER: anthropic
+            MEMORY_MODEL: claude-haiku-4-5
+            MEMORY_EXTRACTION_PASSES: "2"
+            MEMORY_TRIPLET_MODE: binary   # see the header — the domain decides
+            MEMORY_AUTO_CONSOLIDATE: "false"
+            MEMORY_COREFERENCE: "false"   # scheduled: ./learn.sh --coreference
+            MEMORY_QUERY_MODE: classic
+      options:
+        show_tool_calls: true
+        max_tool_iterations: 20
+        workdir: "{here}/sandbox"
+        policy:
+          default: allow
+
+
+pool:
+  entry_agent: hpc_lead
+  max_depth: 1

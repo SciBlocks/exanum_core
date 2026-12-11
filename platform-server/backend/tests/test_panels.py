@@ -7,6 +7,9 @@ les en-têtes qui casseraient le transfert.
 """
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -114,14 +117,14 @@ def test_panels_require_authentication():
 def test_launch_carries_the_users_capabilities_not_the_packs(tmp_path):
     """Ce qui part sur la ligne de commande est ce que le rôle accorde."""
     launch = kit_panels.launch_for(
-        "memory", "packs/hpc_infrastructure",
+        "memory", Path(os.environ["PLATFORM_PACKS_ROOT"]) / "hpc_infrastructure",
         panels.capabilities_for(_user("numerician")), 9999,
     )
     i = launch.argv.index("--capabilities")
     assert launch.argv[i + 1] == "read"
 
     launch = kit_panels.launch_for(
-        "memory", "packs/hpc_infrastructure",
+        "memory", Path(os.environ["PLATFORM_PACKS_ROOT"]) / "hpc_infrastructure",
         panels.capabilities_for(_user("pack-maintainer")), 9999,
     )
     i = launch.argv.index("--capabilities")

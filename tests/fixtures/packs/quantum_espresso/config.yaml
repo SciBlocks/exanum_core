@@ -1,0 +1,115 @@
+# Quantum ESPRESSO pack — the USER-facing agent.
+#
+# The `pack:` block is ignored by agent-slapsci (which reads only the agents and
+# pool keys) and read by pack-kit. Everything else — which ontology, which memory
+# database, what this agent is for — is already expressed where it is used, and
+# is not repeated here:
+#
+#   ontology     -> MEMORY_ONTOLOGY, in the memory tool's env
+#   memory db    -> MEMORY_DB, same place
+#   description  -> the first paragraph of prompts/lead.md, which agent-slapsci
+#                   already turns into the delegate_to_* docstring
+#
+# NO WRITE TO THE MEMORY. No ingestion tool, nothing that can change the graph.
+# Scraping and ingesting cost real money and belong to the maintainer — see
+# config_admin.yaml, learn.sh, and `python -m pack_kit.serve`.
+#
+# ONE NETWORK EXCEPTION, granted on purpose: `download_pseudopotentials`
+# (tools/pseudo_downloader.py) fetches PSlibrary pseudopotentials from
+# pseudopotentials.quantum-espresso.org and nothing else. Its host is fixed in
+# the tool's code, it writes only into the working directory's pseudo/, and it
+# accepts only UPF files. That is why this pack declares `surface: privileged`
+# below — deliberately, and in writing. `use_pack` still loads only THIS file.
+#
+# A pack ships MACHINERY, never a model. The provider/model below are defaults
+# meant to be overridden: the host decides which LLM serves this pack, the user's
+# own choice first (see pack_kit.llm_policy).
+
+pack:
+  version: "0.1.0"
+  aliases: [qe, quantum-espresso, espresso, pwscf]
+  admin_config: config_admin.yaml
+  # Declared, not implied: this pack reaches the network (one host, see the
+  # header). A user conversation may attach it only because of that declaration.
+  surface: privileged
+
+  container:
+    # Measured locally on 2026-08-05 by pulling the image and hashing the .sif.
+    # DIAMOND publishes only `latest` — a mutable tag cannot be an identity, so
+    # this digest is ours. See ../../verified_information_apptainer/.
+    digest: "sha256:f523a1bb4bb73a6cc5718c18327463a39db005cb0dd2832f303355c0cba5c85a"
+    registry: "oras://gricad-registry.univ-grenoble-alpes.fr/diamond/apptainer/apptainer-singularity-projects/quantum-espresso.sif"
+    tag: "latest"                   # informational only
+    code_version: "7.5"
+    ships_pseudopotentials: false   # verified: the image carries none
+
+  # No `provides_llm:` — this publisher supplies no endpoint, so the host falls
+  # back to the user's own choice, which is the intended default.
+
+
+agents:
+
+  qe_lead:
+    provider: anthropic
+    model: claude-sonnet-5
+    prompt_file: "{here}/prompts/lead.md"
+    max_history_messages: 40
+    model_params:
+      temperature: 0.2        # input files are not a place for creativity
+    tools:
+      builtin: [files, search, code]
+      native:
+        # always-on-memory's OWN wrapper, not the copy in tools_for_agent: that
+        # one is an older fork which never passed triplet_mode, so every ingest
+        # silently fell back to flat binary extraction and the n-ary pivots this
+        # pack's schema is built on were never created.
+        # `file:` and not `module:`, even when the value below names a
+        # module: the `file:` branch builds a FRESH module object per entry,
+        # which is what makes this wrapper's capture-at-import of MEMORY_DB /
+        # MEMORY_ONTOLOGY / MEMORY_TRIPLET_MODE per pack. `module:` returns the
+        # process-wide singleton, and two packs would share whichever
+        # configuration was imported last.
+        # `{module:memory_tools}` names an INSTALLED always-on-memory — no bet
+        # on where the code sits on disk, so this file travels with the pack.
+        - file: "{module:memory_tools}"
+          functions: [query_memory]      # read only — see the header
+          env:
+            MEMORY_DB: "{here}/memory/qe.db"
+            MEMORY_ONTOLOGY: "{here}/ontology/schema.ttl"
+            MEMORY_PROVIDER: anthropic
+            MEMORY_MODEL: claude-haiku-4-5
+            MEMORY_EXTRACTION_PASSES: "2"
+            # The schema is built on n-ary pivots (Prescription, Pitfall,
+            # Recipe). Binary extraction cannot produce them: it hangs
+            # prescribesValue straight off the Parameter, and "8 to 12x for a
+            # PAW" loses the "for a PAW". Measured: 133 domain violations out of
+            # 211 triplets, and 5 Prescription nodes where 121 were expected.
+            MEMORY_TRIPLET_MODE: nary
+            MEMORY_AUTO_CONSOLIDATE: "false"
+            MEMORY_COREFERENCE: "false"   # scheduled: ./learn.sh --coreference
+            MEMORY_QUERY_MODE: classic
+        # Run pw.x (the pack's software) on what the agent wrote: write, RUN,
+        # read the error, fix. The image is the one declared in `pack:
+        # container:`, fetched into .images/ by `python -m pack_kit.pull`.
+        # No `env:` here, for the same reason as Pack_BigDFT: it would overwrite
+        # the user's own setting with a path of this machine.
+        # The pack's own run_in_container, with ITS software image fixed at load:
+        # two packs in one session each run their own code, never the other's.
+        - file: "{here}/tools/run_in_container.py"
+          functions: [run_in_container]
+        # The pseudopotentials an input names, fetched from one host into
+        # pseudo/ — the only network access this agent has (see the header).
+        - file: "{here}/tools/pseudo_downloader.py"
+          functions: [download_pseudopotentials]
+      options:
+        show_tool_calls: true
+        max_tool_iterations: 30
+        workdir: "{here}/sandbox"
+        policy:
+          default: allow
+          deny: [delete_file]   # nothing this agent produces is worth erasing
+
+
+pool:
+  entry_agent: qe_lead
+  max_depth: 1

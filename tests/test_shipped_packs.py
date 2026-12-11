@@ -13,11 +13,31 @@ source of truth, and this is what fails if that ever drifts back apart.
 
 from pathlib import Path
 
+import pytest
+
 from pack_kit import registry
 
 PACKS_ROOT = Path(__file__).resolve().parents[1] / "packs"
 
+# The packs this repository ships. The specialist packs (quantum_espresso,
+# pybigdft, …) live in a repository of their own; a local copy may sit in
+# packs/, untracked, and is tested below only when it does.
+SYSTEM_PACKS = ("conversation", "methods", "remote_execution", "diamond_catalog")
 
+
+@pytest.mark.parametrize("name", SYSTEM_PACKS)
+def test_every_shipped_pack_is_readable(name):
+    pack = registry.find_installed(name, PACKS_ROOT)
+
+    assert pack is not None, f"{name} not found under {PACKS_ROOT}"
+    assert pack.name == name
+    assert pack.description, "a head agent routes on the description"
+
+
+@pytest.mark.skipif(
+    not (PACKS_ROOT / "quantum_espresso").is_dir(),
+    reason="quantum_espresso is not shipped here; a local copy is tested when present",
+)
 def test_the_shipped_qe_pack_is_readable():
     pack = registry.find_installed("qe", PACKS_ROOT)     # by alias, as a user says it
 
@@ -44,6 +64,9 @@ def test_the_template_is_reachable_through_the_symlink():
     invisible until somebody reads the generated comments.
     """
     template = PACKS_ROOT / "_template"
+    if not template.exists() and not template.is_symlink():
+        pytest.skip("no pack-kit checkout beside this repository: pack-kit uses "
+                    "the templates it ships, and dev-install.sh makes no link")
 
     assert template.is_symlink(), (
         "packs/_template must be a symlink, never a copy — it is not tracked; "

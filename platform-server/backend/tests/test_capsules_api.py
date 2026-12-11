@@ -40,7 +40,7 @@ def client(tmp_path, monkeypatch):
     # Absolute, because `machine` below chdirs and `packs_root` defaults to the
     # relative `./packs`. Same trap as `hpc_remote_module`, met a third time.
     monkeypatch.setenv(
-        "PLATFORM_PACKS_ROOT", str(Path(__file__).resolve().parents[3] / "packs")
+        "PLATFORM_PACKS_ROOT", os.environ["PLATFORM_PACKS_ROOT"]
     )
     app = create_app()
     app.dependency_overrides[get_chat_client] = _fake_client

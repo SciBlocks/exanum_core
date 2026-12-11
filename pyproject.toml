@@ -16,34 +16,36 @@ members = [
 [tool.uv.sources]
 provenance = { workspace = true }
 methods = { workspace = true }
-# pack-kit LEFT this repository: it is the machinery a pack maintainer needs —
-# scaffold, learn, serve, the registry, the panel contract — and needing the
-# whole platform to touch a pack was the thing that made a pack unmaintainable
-# from anywhere else. It is a sibling checkout now, like every other l_sim
-# package, and this repository is one of its consumers rather than its home.
-# The pack TEMPLATES went with it (packs/_template is a symlink into it), and
-# every pack's learn.sh / serve.sh symlink now crosses over to ../pack-kit.
-pack-kit = { path = "../pack-kit", editable = true }
-agent-slapsci = { path = "../agent-slapsci", editable = true }
-slapsci = { path = "../slapsci", editable = true }
-tools-for-agent = { path = "../tools_for_agent", editable = true }
-# Every l_sim package is pinned to its LOCAL checkout, editable. Left unpinned,
-# uv would follow the `git = "https://gitlab.com/..."` sources declared inside
-# tools_for_agent, always-on-memory and triplet_extractor, and install published
-# snapshots instead of the trees being worked on here.
-always-on-memory-agent    = { path = "../always-on-memory-slapsci", editable = true }
-# The execution backend of packs/remote_execution — the library the hpc_remote
-# tools are built on. The TOOLS themselves are no longer taken from here: they
-# ship inside the pack (`packs/remote_execution/tools/hpc_remote/`), which is
-# where a pack's machinery belongs, and both consumers load them from there —
-# the pack by `file:`, the backend by path in `platform_backend.execution`.
-# They used to be installed as `tools-for-agent-hpc` from this checkout's
-# untracked `tools_for_agent/`, purely because the backend needed to import
-# them; that reason is gone with the code in this repository, and so is the
-# risk of a `git clean` over there taking them with it.
-remotemanager             = { path = "../remotemanager", editable = true }
-triplet-extractor-slapsci = { path = "../Triplet_extractor_slapsci", editable = true }
-nary-extractor-slapsci    = { path = "../Nary_extractor_slapsci", editable = true }
+# Every l_sim package comes from its PUBLISHED repository, by TAG — never a bare
+# URL, which resolves whatever the default branch holds on the day of the
+# install, and never a sibling path, which only exists on the author's disk.
+# To work on a sibling checkout, scripts/dev-install.sh installs it on top of
+# these, editable; the lock still names what everybody else gets.
+#
+# The tags must agree with the ones these packages pin for EACH OTHER in their
+# own [tool.uv.sources] (uv reads those too): two different URLs for one
+# package is a hard "conflicting URLs" error. Today they all name
+# `https://gitlab.com/l_sim/slapsci.git` at v0.3.0 and the hopa_aom tags below.
+slapsci                   = { git = "https://gitlab.com/l_sim/slapsci.git", tag = "v0.3.0" }
+agent-slapsci             = { git = "https://gitlab.com/l_sim/ia_tools/agent-slapsci.git", tag = "v0.5.0" }
+# The machinery a pack maintainer needs — scaffold, learn, serve, the registry,
+# the panel contract. It left this repository; this one is a consumer of it.
+pack-kit                  = { git = "https://gitlab.com/l_sim/ia_tools/pack-kit.git", tag = "v0.7.0rc9" }
+tools-for-agent           = { git = "https://gitlab.com/l_sim/ia_tools/tools_for_agent.git", tag = "v0.1.1" }
+# What packs/remote_execution runs on. Its tools ship INSIDE the pack
+# (`packs/remote_execution/tools/hpc_remote/`) and both consumers load them from
+# there — the pack by `file:`, the backend by path in `platform_backend.execution`.
+remotemanager             = { git = "https://gitlab.com/l_sim/remotemanager.git", tag = "v0.15.1" }
+# The memory, from hopa_aom — the reference home of AOM since it was split out
+# of always-on-memory. aom-ingest ships `memory_tools`, the module every pack
+# names as `file: "{module:memory_tools}"`; aom-web publishes the memory panel
+# on the `pack_kit.panels` entry point.
+aom-format                = { git = "https://gitlab.com/hopa_aom/aom_format.git", tag = "v0.2.0" }
+aom-query                 = { git = "https://gitlab.com/hopa_aom/aom_query.git", tag = "v0.4.2" }
+aom-ingest                = { git = "https://gitlab.com/hopa_aom/aom_ingest.git", tag = "v0.2.3" }
+aom-web                   = { git = "https://gitlab.com/hopa_aom/aom_web.git", tag = "v0.2.3" }
+triplet-extractor-slapsci = { git = "https://gitlab.com/hopa_aom/extractor/triplet_extractor_slapsci.git", tag = "v0.2.5" }
+nary-extractor-slapsci    = { git = "https://gitlab.com/hopa_aom/extractor/nary_extractor_slapsci.git", tag = "v0.4.0rc5" }
 
 [dependency-groups]
 dev = [
@@ -51,4 +53,14 @@ dev = [
     "pytest-asyncio>=0.24",
     "ruff>=0.6",
     "mypy>=1.10",
+    # Imported by the tools of specialist packs (pybigdft's visualizer), which
+    # are not part of this repository; here so a local copy of one still runs.
+    "pandas",
+    "plotly",
 ]
+
+# Present so that pytest takes THIS directory as its rootdir however it is
+# invoked — one file, one test, or the whole suite — and therefore always loads
+# the root conftest.py, which composes the packs root the tests run against.
+[tool.pytest.ini_options]
+minversion = "8.0"

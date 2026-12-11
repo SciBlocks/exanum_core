@@ -10,6 +10,8 @@ number rather than an error.
 
 from __future__ import annotations
 
+import os
+
 import hashlib
 import json
 from pathlib import Path
@@ -96,7 +98,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("PLATFORM_CAPSULE_ROOT", str(tmp_path / "capsules"))
     monkeypatch.setenv("PLATFORM_OBJECT_ROOT", str(tmp_path / "objects"))
     monkeypatch.setenv(
-        "PLATFORM_PACKS_ROOT", str(Path(__file__).resolve().parents[3] / "packs")
+        "PLATFORM_PACKS_ROOT", os.environ["PLATFORM_PACKS_ROOT"]
     )
     library = tmp_path / "library"
     library.mkdir(parents=True, exist_ok=True)

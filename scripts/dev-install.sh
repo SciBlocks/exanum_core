@@ -1,99 +1,101 @@
 #!/usr/bin/env bash
-# Install the l_sim ecosystem from LOCAL checkouts, editable.
+# Install the platform — from a bare clone, or on top of local l_sim checkouts.
 #
-# `uv sync` handles everything it can resolve. Two packages cannot go through it:
-# agent-slapsci and always-on-memory pin their own dependencies to
-# `git+https://gitlab.com/...` inside their pyproject, and uv reads the sources
-# of path dependencies too — declaring them makes resolution fail with
-# "conflicting URLs for package `slapsci`".
+# 1. `uv sync --locked` installs exactly what uv.lock names: every l_sim package
+#    from its published repository, at a tag. This is what anybody who clones
+#    the repository gets, and it needs nothing beside it.
 #
-# So they are installed here with --no-deps, on top of an already-synced
-# environment. Their dependencies are the ones uv resolved from the local
-# checkouts pinned in ../pyproject.toml, which is the point.
+# 2. Then, for each l_sim package whose checkout sits beside this repository
+#    (../slapsci, ../pack-kit, ../hopa_aom/aom_ingest, …), that checkout is
+#    installed on top, editable and --no-deps — so a change made there is live
+#    here without a tag. EXANUM_PUBLISHED_ONLY=1 skips this step and runs on the
+#    published tags alone, which is what CI does.
 #
-# Re-run after `uv sync` if a sync ever removes them.
+# A plain `uv sync` or `uv run` puts the published versions back over the
+# checkouts — it compares the environment to the lock and "repairs" it. dev.sh
+# exports UV_NO_SYNC=1 for that reason; do the same in a shell where you work
+# on a checkout, or re-run this script after a sync.
+#
+# The table at the end says, package by package, which of the two is running.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-ROOT="$(cd .. && pwd)"
+ROOT="${EXANUM_CHECKOUTS_ROOT:-$(cd .. && pwd)}"
 
-uv sync --all-packages
+uv sync --all-packages --locked
 
 # packs/_template is a symlink into the pack-kit checkout and is not tracked —
 # it would dangle in a clone without the sibling. `scaffold.template_dir` reads
 # the output root FIRST, so the link (never a copy) is what makes
-# `create_pack(root=packs)` use the templates everybody edits.
+# `create_pack(root=packs)` use the templates everybody edits. Without a
+# checkout, pack-kit falls back on the templates it ships, which is right.
 if [ -d "$ROOT/pack-kit/src/pack_kit/_template" ] && [ ! -e packs/_template ]; then
     ln -sfn ../../pack-kit/src/pack_kit/_template packs/_template
     echo "→ packs/_template linked to ../pack-kit"
 fi
 
-# The AOM bricks read by the memory panel and by query_memory. Their git sources
-# pin tags, so they are installed from the checkouts here, editable, --no-deps.
-# AOM_ingest (the write side) is deliberately not installed: it pulls the whole
-# extraction stack, and the read path does not need it.
-for pkg in agent-slapsci always-on-memory-slapsci \
-           Triplet_extractor_slapsci Nary_extractor_slapsci \
-           AOM_format AOM_query AOM_web; do
-    if [ -d "$ROOT/$pkg" ]; then
-        echo "→ $pkg (editable, --no-deps)"
-        uv pip install -e "$ROOT/$pkg" --no-deps --quiet
-    else
-        echo "⚠ $ROOT/$pkg not found — skipped" >&2
-    fi
-done
+# distribution  →  checkout directory, relative to $ROOT. The hopa_aom group is
+# the reference home of AOM and of the extractors.
+CHECKOUTS=(
+    "slapsci                   slapsci"
+    "agent-slapsci             agent-slapsci"
+    "pack-kit                  pack-kit"
+    "tools-for-agent           tools_for_agent"
+    "remotemanager             remotemanager"
+    "aom-format                hopa_aom/aom_format"
+    "aom-query                 hopa_aom/aom_query"
+    "aom-ingest                hopa_aom/aom_ingest"
+    "aom-web                   hopa_aom/aom_web"
+    "triplet-extractor-slapsci hopa_aom/extractor/triplet_extractor_slapsci"
+    "nary-extractor-slapsci    hopa_aom/extractor/nary_extractor_slapsci"
+)
 
-# --no-deps above skipped what the extractors need for KNOWLEDGE-GRAPH mode.
-# Installed here by name, from PyPI: none of them carries a git source, so they
-# cannot drag a published slapsci in and displace the local editable one.
-#
-# Without these, always-on-memory imports but every add_text fails at write time
-# with "No module named 'triplet_extractor'" — and the agent above it still exits
-# 0, reporting an ingestion that never happened.
-echo "→ knowledge-graph extraction dependencies"
-uv pip install --quiet \
-    "rdflib>=7.0" "gliner>=0.2" "sentence-transformers>=2.2" \
-    "pdfminer.six>=20221105" "pydantic>=2" "pyyaml" \
-    "onnxruntime>=1.17" "tokenizers>=0.15" "huggingface-hub>=0.20" \
-    "pandas" "plotly"   # tools of packs (Pack_BigDFT's visualizer) load them at import
+if [ "${EXANUM_PUBLISHED_ONLY:-0}" != 1 ]; then
+    for entry in "${CHECKOUTS[@]}"; do
+        read -r dist dir <<<"$entry"
+        if [ -f "$ROOT/$dir/pyproject.toml" ]; then
+            echo "→ $dist from $ROOT/$dir (editable, --no-deps)"
+            uv pip install -e "$ROOT/$dir" --no-deps --quiet
+        fi
+    done
+fi
 
-# always-on-memory's `server` extra, minus what is already above. Needed by the
-# maintainer UI (`python -m pack_kit.serve`), which is always-on-memory's own
-# HTTP API: without aiohttp it fails at import with ModuleNotFoundError.
-echo "→ maintainer web UI dependencies"
-uv pip install --quiet "aiohttp>=3.9" "pyvis>=0.3"
-
+# What actually answers each import. Module names, not distribution names:
+# tools-for-agent ships `materials_tools`, aom-ingest ships `memory_tools`.
 echo
-echo "Verifying every l_sim package resolves to a local checkout:"
-uv run python - <<'PY'
-import importlib, sys
+echo "Which copy of each l_sim package is running:"
+uv run --no-sync python - <<'PY'
+import importlib.util as u, sys
 
-# Module names, not distribution names: tools_for_agent ships `materials_tools`,
-# `coding_tools`, … and always-on-memory ships `memory_agent`. Importing the
-# distribution name would fail while the install is perfectly fine.
 mods = [
-    "slapsci",            # slapsci
-    "agent_slapsci",      # agent-slapsci
-    "materials_tools",    # tools-for-agent
-    "memory_agent",       # always-on-memory-agent
-    "triplet_extractor",  # triplet-extractor-slapsci  — KG mode needs it
-    "nary_extractor",     # nary-extractor-slapsci
-    "pack_kit",           # pack-kit — a SIBLING checkout since the split, not this repo
-    "aom_format",         # the base contract — read by aom_web's status route
-    "aom_query",          # the read-only base — read by aom_web and query_memory
-    "aom_web",            # the memory panel every pack shows — pack-kit finds it via the entry point
+    ("slapsci", "slapsci"), ("agent-slapsci", "agent_slapsci"),
+    ("pack-kit", "pack_kit"), ("tools-for-agent", "materials_tools"),
+    ("remotemanager", "remotemanager"), ("aom-format", "aom_format"),
+    ("aom-query", "aom_query"), ("aom-ingest", "aom_ingest"),
+    ("aom-web", "aom_web"), ("triplet-extractor-slapsci", "triplet_extractor"),
+    ("nary-extractor-slapsci", "nary_extractor"),
 ]
 ok = True
-for name in mods:
-    try:
-        m = importlib.import_module(name)
-    except Exception as e:
-        print(f"  ✗ {name}: {type(e).__name__}: {e}")
+for dist, mod in mods:
+    spec = u.find_spec(mod)
+    if spec is None:
+        print(f"  ✗ {dist:26s} NOT IMPORTABLE")
         ok = False
         continue
-    path = getattr(m, "__file__", None) or getattr(m, "__path__", [""])[0]
-    local = "site-packages" not in str(path)
-    print(f"  {'✓' if local else '✗'} {name:16s} {path}")
-    ok = ok and local
+    where = spec.origin or next(iter(spec.submodule_search_locations or []), "?")
+    kind = "published" if "site-packages" in where else "checkout "
+    print(f"  ✓ {dist:26s} {kind}  {where}")
+
+# Every pack names `file: "{module:memory_tools}"`; agent-slapsci resolves it
+# with find_spec. It must be aom-ingest's module: tools-for-agent ships a
+# `memory_tools` PACKAGE too, and a package wins over a module of the same name.
+spec = u.find_spec("memory_tools")
+origin = spec.origin if spec else None
+if not origin or not origin.endswith("memory_tools.py"):
+    print(f"  ✗ memory_tools resolves to {origin} — not aom-ingest's memory_tools.py;"
+          " every pack would load the wrong module")
+    ok = False
+else:
+    print(f"  ✓ memory_tools               {origin}")
 sys.exit(0 if ok else 1)
 PY

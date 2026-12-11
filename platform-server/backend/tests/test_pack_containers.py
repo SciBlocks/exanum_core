@@ -6,6 +6,8 @@ un digest mesuré, jusqu'ici décoratif, devient une vérification du .sif tiré
 """
 from __future__ import annotations
 
+import os
+
 import pytest
 from fastapi import HTTPException
 
@@ -17,7 +19,7 @@ QE_SIF = "quantum-espresso.sif"
 
 
 def _pack(name: str):
-    pack = registry.find_installed(name, "packs")
+    pack = registry.find_installed(name, os.environ["PLATFORM_PACKS_ROOT"])
     assert pack is not None, f"pack '{name}' introuvable"
     return pack
 
