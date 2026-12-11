@@ -63,6 +63,13 @@ class Settings(BaseSettings):
     preferences_root: Path = Path("./preferences_store")
     # Secrets (clés API). Séparé des prefs : mode 0600, jamais re-servi en clair au frontend.
     secrets_root: Path = Path("./secrets_store")
+    # Execution on HAPS, per user: the declared targets and the job records
+    # (execution_kit.JobStore). API keys are in `secrets_root`, never here.
+    execution_root: Path = Path("./execution_store")
+    # How often finished jobs are collected. A buffer is destroyed one hour at
+    # most after submission, read or not, so this bounds how late a result may
+    # come home. 0 disables the collector (tests drive collection themselves).
+    execution_collect_interval_s: float = 10.0
     # Audit append-only des activations/désactivations d'outils (qui a activé quoi quand).
     audit_root: Path = Path("./audit_store")
 

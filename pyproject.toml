@@ -46,6 +46,9 @@ aom-ingest                = { git = "https://gitlab.com/hopa_aom/aom_ingest.git"
 aom-web                   = { git = "https://gitlab.com/hopa_aom/aom_web.git", tag = "v0.2.3" }
 triplet-extractor-slapsci = { git = "https://gitlab.com/hopa_aom/extractor/triplet_extractor_slapsci.git", tag = "v0.2.5" }
 nary-extractor-slapsci    = { git = "https://gitlab.com/hopa_aom/extractor/nary_extractor_slapsci.git", tag = "v0.4.0rc5" }
+# Running calculations on HAPS: the four verbs and the record of a job
+# (documentation/design/execution-on-haps.md). A SciBlocks library.
+execution-kit             = { git = "https://github.com/SciBlocks/execution-kit.git", tag = "v0.1.1" }
 
 [dependency-groups]
 dev = [

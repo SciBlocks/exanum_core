@@ -21,6 +21,7 @@ from platform_backend.core.llm import get_chat_client
 from platform_backend.core.server_config import ServerConfig, load_server_config
 from platform_backend.packs.tools import load_catalog
 from platform_backend.execution import runs
+from platform_backend.execution import jobs as execution_jobs
 from provenance import (
     LLMCall,
     ObjectStore,
@@ -403,6 +404,7 @@ async def send_message_stream(
     # this turn started. A job enters the registry when it is submitted, so the
     # set is the whole correlation — nothing to match on names or timestamps.
     handles_before = runs.known_handles()
+    haps_before = execution_jobs.store(settings, user.user_id).handles()
 
     def _on_finished(reply: str, calls: list[dict], usage: list[dict]) -> str:
         # Arguments and results are kept, not just named: a replay needs what a
@@ -432,7 +434,9 @@ async def send_message_stream(
             ],
             # What this turn actually put on a machine. Read from hpc_remote's
             # own registry, not from the tools' answers — see runs.py.
-            remote_executions=runs.records_for_new_jobs(handles_before, store),
+            remote_executions=runs.records_for_new_jobs(handles_before, store)
+            + runs.haps_records(execution_jobs.store(settings, user.user_id),
+                                haps_before, store),
         )
         return record.run_id
 

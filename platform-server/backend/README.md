@@ -31,8 +31,11 @@ src/platform_backend/
     workspace.py      the workspace tree, read through docker-ctrl
     apptainers.py     whether an image is present
   execution/        running calculations, and the record of what ran
+    targets.py        a user's execution targets (HAPS) and their routes; key in secrets
+    jobs.py           a user's job registry (execution-kit), its collector, its routes
+    run_tools.py      run_applications/submit/result/cancel, the agents' tools
     machines.py       declaring a mounted container as a run target (hpc_remote)
-    runs.py           what a turn executed, read from the job registry
+    runs.py           what a turn executed, read from the job registries
   capitalisation/   turning runs into knowledge
     distiller.py      a session distilled into a method draft
     promotion.py      a draft reviewed and promoted into the library
@@ -57,8 +60,9 @@ pay next:
 A new import that adds a third pair is a sign that something sits in the wrong
 domain.
 
-`execution/` is the domain that is about to change: calculations move to HAPS,
-behind an execution library that owns the four verbs. See
+`execution/` holds two transports side by side while one replaces the other:
+HAPS through `execution-kit` (targets, jobs, run_tools), and `hpc_remote`
+(machines) until `packs/remote_execution` is retired. See
 `documentation/design/execution-on-haps.md`.
 
 ## Running and testing

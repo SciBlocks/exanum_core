@@ -2412,3 +2412,20 @@ code, pre, .status-badge, .nav-badge, .composer-hint, .tree-size, .viewer-meta,
   color: var(--muted);
   cursor: help;
 }
+
+/* Execution: the user's targets and the jobs sent there. Built from the
+ * Methods page's cards; only what that page has no equivalent for is here. */
+.execution-lede {
+  margin: 0 32px 0.6rem;
+  line-height: 1.5;
+  color: var(--text-dim);
+  max-width: 70ch;
+}
+.execution-error { margin: 0 1rem 0.6rem; }
+.execution-default { display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; }
+.execution-delete { margin-left: 0.3rem !important; }
+.execution-key { display: flex; gap: 0.5rem; margin-top: 0.5rem; max-width: 520px; }
+.execution-apps { margin: 0.5rem 0 0; padding-left: 1.1rem; font-size: 0.85rem; }
+.execution-apps li { margin-bottom: 0.3rem; }
+.execution-form { display: flex; flex-direction: column; gap: 0.45rem; max-width: 520px; }
+.execution-form .btn { align-self: flex-start; }

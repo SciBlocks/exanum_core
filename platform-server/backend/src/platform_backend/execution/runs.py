@@ -30,6 +30,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Iterable
 
+from execution_kit import JobStore
 from provenance import ObjectStore, RemoteExecution
 
 from platform_backend.execution.machines import hpc_remote_module
@@ -85,6 +86,39 @@ def records_for_new_jobs(
                 script_hash=_keep_script(store, entry),
             )
         )
+    return records
+
+
+def haps_records(jobs: JobStore, before: Iterable[str],
+                 store: ObjectStore) -> list[RemoteExecution]:
+    """The HAPS jobs that appeared in a user's registry since `before`.
+
+    Same rule as above: read from the registry, never from `run_submit`'s
+    answer. The published command goes into the object store, so `script_hash`
+    resolves to what was fixed when the application was published — the
+    closest thing a HAPS job has to a jobscript, and exactly what ran. The
+    whole record (arguments as sent, digest of every file) stays in the
+    registry under `dataset_id`.
+    """
+    seen = set(before)
+    records = []
+    for record in jobs:
+        if record.handle in seen:
+            continue
+        code = record.application.code
+        script = None
+        if code:
+            try:
+                script = store.put_text(code)
+            except OSError as exc:
+                log.error("could not store the command of %s: %s", record.handle, exc)
+        records.append(RemoteExecution(
+            backend=record.backend,
+            url=record.endpoint or f"target:{record.target}",
+            dataset_id=record.handle,
+            job_id=record.job_id,
+            script_hash=script,
+        ))
     return records
 
 

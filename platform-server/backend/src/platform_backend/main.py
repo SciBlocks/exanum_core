@@ -19,10 +19,15 @@ from platform_backend.runner.sessions import router as sessions_router
 from platform_backend.packs.tools import load_toolset
 from platform_backend.runner.workspace import router as workspace_router, sidecars_router
 from platform_backend.packs import system_packs
+from platform_backend.execution import jobs as execution_jobs
+from platform_backend.execution.targets import router as execution_router
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     await load_toolset()
+    # Outputs of finished jobs come home on a timer, before their buffers expire.
+    execution_jobs.start_collector(get_settings())
     yield
+    execution_jobs.stop_collector()
     # Les panneaux sont des sous-processus : sans ça, un rechargement du backend
     # laisse un serveur de mémoire par pack ouvert, sur un port qu'il faudra
     # retrouver à la main.
@@ -73,6 +78,8 @@ def create_app() -> FastAPI:
     app.include_router(methods_router)         # /methods + le geste de promotion
     app.include_router(capsules_router)        # /capsules : geler un run, le rejouer
     app.include_router(instantiate_router)     # /methods/{id}/plan + /instantiate
+    app.include_router(execution_router)       # /execution: targets, keys, default
+    app.include_router(execution_jobs.router)  # /execution: jobs, applications
     return app
 
 
