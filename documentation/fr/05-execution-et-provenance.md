@@ -157,7 +157,7 @@ conteneur encore en démarrage.
 c'est dire « voilà avec quoi je travaille ».
 
 **L'agent de tête peut le voir.** `hpc_check_machine` est câblé dans
-`packs/conversation` en lecture `native:`. Avant cela, l'agent de tête devait
+`system_packs/conversation` en lecture `native:`. Avant cela, l'agent de tête devait
 attacher `remote_execution` et déléguer juste pour savoir si quoi que ce soit
 pouvait tourner — il planifiait donc contre une cible qu'il ne savait pas nommer,
 et ne pouvait pas dire à l'utilisateur d'en monter une puisqu'il ignorait qu'il n'y

@@ -241,13 +241,13 @@ own tiering (a small scholar, a larger lead).
 
 ## 4. The head agent
 
-**Itself a pack** — `packs/conversation/`. Versioned, editable by a maintainer,
+**Itself a pack** — `system_packs/conversation/`. Versioned, editable by a maintainer,
 `--validate`-able. Not generated from code.
 
 A session is composed in three layers:
 
 ```
-packs/conversation/config.yaml     prompt, model, options, tools   ← the base
+system_packs/conversation/config.yaml     prompt, model, options, tools   ← the base
   + the native entries this user ticked in the catalogue           ← per-user
   + the LLM the deployment names                                   ← the host decides
 ```
@@ -837,7 +837,7 @@ general memory can filter on it. And a deviation that recurs is the signal to
 update the method — the learning loop, explicit instead of living in someone's
 head.
 
-### `packs/methods`
+### `system_packs/methods`
 
 The library is a pack, like everything else: an ontological memory, a panel
 through `pack_kit.panels`, the maintainer UI for free. Three conditions decide
@@ -876,7 +876,7 @@ Two mechanical notes.
 *No `query_memory` collision.* The clash bites when **one agent** holds two
 `native:` entries of the same name — `remote_execution`'s case, written out in
 its `config.yaml`. A pack attached through `use_pack` is a separate agent in the
-pool with namespaced internals, so `packs/methods` is free of it. What would be
+pool with namespaced internals, so `system_packs/methods` is free of it. What would be
 blocked is wiring the methods memory **directly onto the head agent**, which is
 not needed.
 
@@ -987,7 +987,7 @@ Build order, and it inverts the intuition — **the capsule before the method**:
    freezes into a capsule (`provenance/capsule.py`,
    `platform_backend/capsules.py`), and the capsule is replayed with an empty
    `$HOME` and a rebuilt environment (`provenance/replay.py`). See below;
-3. ~~**the method format, `packs/methods` and the promotion gesture**~~ —
+3. ~~**the method format, `system_packs/methods` and the promotion gesture**~~ —
    **built**: the three kinds of slot, the validator, the library, the refusal,
    the pack's ontology and read-only tools, the head agent's obligatory lookup,
    and the button/route/review screen. What is **not** built is the ingestion of
@@ -1330,7 +1330,7 @@ ranks on what makes two methods the same job (the packs, the slots, the
 container) and puts the title last, because two people naming one thing
 differently is the normal case and is exactly what the human is there to judge.
 
-#### `packs/methods`, and where the obligatory lookup lives
+#### `system_packs/methods`, and where the obligatory lookup lives
 
 The pack owns the machinery — the ontology, the memory, the maintainer surface —
 and its ontology is where two rules become structural rather than remembered.
@@ -1353,7 +1353,7 @@ said at all.
 
 **The obligatory lookup belongs to the head agent, not to a delegation.**
 `find_method`, `read_method` and `list_methods` are wired into
-`packs/conversation` as well, and its prompt makes the check mandatory: *before
+`system_packs/conversation` as well, and its prompt makes the check mandatory: *before
 planning a calculation, call `find_method`*. Two reasons, both load-bearing. A
 pack reachable only by delegation is reached only when the head agent already
 suspects a method exists — and "compute the atomisation energy of N2" contains no
@@ -1437,7 +1437,7 @@ before the frontend answers it would hang every write.
 | **the capsule** | `provenance/capsule.py` writes the format, `platform_backend/capsules.py` assembles it from the registry, the pack's container and the fetched run directory. `job.sh` kept verbatim as evidence, `run.sh` generated with one visible `sed` over the absolute rundir. Measured: a job submitted, fetched, frozen and **replayed in a directory that never existed**, same result. `external_references` reports the `.UPF` a deck names and the capsule lacks — the pseudopotential trap caught with no QE knowledge anywhere — and `replayable` is a conclusion that stays `false` while anything is unaccounted for. **Not** yet replayed on a clean machine with an empty `$HOME`: that is the acceptance, and it is owed — §8 |
 | **the acceptance** | `provenance/replay.py` — a capsule re-executed with an empty `$HOME`, an environment rebuilt from an allowlist, and the whole thing staged away from its own tree. Results are **re-hashed against the manifest**, not judged by the exit code: measured on two real jobs, the one reaching into `$HOME` for a file the capsule never carried **exits 0** and is caught only by `differ: energy.out`. `volatile` names what cannot match by construction. CLI: `python -m provenance.replay <capsule>`. **Not** yet run inside a container — §8 |
 | **the method format** | `methods/` — the three kinds of slot as a discriminated union, so a `derived` slot without an owner and a rule fails to parse rather than to lint; unknown keys refused everywhere, because a `value:` silently dropped from a `given` slot is the worst outcome a hand-edited format has. Errors ("this is not a method") kept apart from warnings ("it is, and weak"), `refusal()` on `requires:` through the same `Pack.refusal()` as `use_pack`, a library that reports malformed files instead of skipping them, and `neighbours()` for the review screen. `python -m methods <file> --packs-root packs`. Consumed by nobody yet — §8 |
-| **`packs/methods`** | the library's index: an ontology where `mth:Pitfall` is `owl:disjointWith mth:Method` — so a query for a method **cannot** return a failure, structurally — and where `mth:decidedBy` has `mth:DerivedSlot` as its domain, not `mth:Slot`. Read-only tools over the files, and `find_method`/`read_method`/`list_methods` wired into **`packs/conversation`** so the lookup is the head agent's obligation rather than a delegation it has to think of. Every pack and admin config validates. The graph itself is **empty**: no ingestion, deliberately, until there are methods — §8 |
+| **`system_packs/methods`** | the library's index: an ontology where `mth:Pitfall` is `owl:disjointWith mth:Method` — so a query for a method **cannot** return a failure, structurally — and where `mth:decidedBy` has `mth:DerivedSlot` as its domain, not `mth:Slot`. Read-only tools over the files, and `find_method`/`read_method`/`list_methods` wired into **`system_packs/conversation`** so the lookup is the head agent's obligation rather than a delegation it has to think of. Every pack and admin config validates. The graph itself is **empty**: no ingestion, deliberately, until there are methods — §8 |
 | **the promotion gesture** | a **Capitaliser** button that adds a message and no capability: the agent distils a draft into its own workspace, the platform promotes it. The review screen is a **diff editor** — the previous version fetched and shown line by line when the id exists — with the neighbours *above* the editor, because the most frequent correct outcome is enriching a method rather than creating one. Errors refuse and warnings do not; the validator is stamped from the session, never read from the draft; a version is never replaced without an explicit act. **Not** bound to a capsule yet, since nothing builds one — §8 |
 | **the capsule's trigger** | `POST /capsules` fetches a job's run directory **server-side** and freezes it; `/capsules/jobs` lists what could be; `/capsules/{id}/replay` runs the acceptance. Idempotent per job, and the handle is named rather than guessed. The review screen offers the frozen runs and chooses none, and `reference.capsule` is stamped by the platform at promotion — so a method stops being a claim. Verified through the routes on real localhost jobs, the trapped one included — §8 |
 | **the Methods page** | the library and the frozen runs, in the sidebar after Packs. **Not** a `pack_kit.panels` panel — that contract embeds a library's own UI, and this one has none — so `Packs.tsx` is untouched. Rows say *sans capsule — une affirmation* and *non validée* where those hold; opening a method returns the file verbatim; each capsule carries a **Rejouer** button running the acceptance and showing the per-result comparison rather than the exit code — §8 |
@@ -1449,7 +1449,7 @@ before the frontend answers it would hang every write.
 - **`derived`/`asserted`, `authorityRank`, `supersedes`** — §5. The largest gap.
 - **the contract** — §6. Nothing implemented.
 - **methods and capsules** — §8. Steps 1, 2, the method format and
-  `packs/methods` landed. What is owed, in order:
+  `system_packs/methods` landed. What is owed, in order:
   **ingesting method files into the graph** — the renderer is not written, so
   `query_memory` on that pack answers nothing; deliberate until methods exist,
   and it needs one source id per file with `purge_source` before each re-read.

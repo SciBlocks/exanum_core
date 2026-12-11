@@ -71,6 +71,11 @@ packs/*/.images/
 packs/*/.venv/
 packs/*/optimization_runs/
 
+# The system packs (system_packs/) are mounted into packs/ as links by the
+# backend at startup: state, not source.
+/packs/conversation
+/packs/methods
+
 # `packs/_template` is a symlink into the sibling pack-kit checkout, so it would
 # dangle in any clone that does not have one. scripts/dev-install.sh creates it.
 /packs/_template

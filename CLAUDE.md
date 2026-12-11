@@ -79,7 +79,7 @@ ontology path, the database path and the description already exist in
 `MEMORY_ONTOLOGY`, `MEMORY_DB` and the first paragraph of the lead's prompt.
 Repeating them would create a second source of truth.
 
-**The head agent is a pack too** — `packs/conversation/`. The backend composes a
+**The head agent is a pack too** — `system_packs/conversation/`. The backend composes a
 session from three layers: the pack (base), the catalogue (this user's tools),
 the deployment (`server_config.yaml` decides the LLM). See
 `platform_backend/agent_session.py`.
@@ -329,9 +329,11 @@ default machine, so this is what unblocks the head agent.
 the default — but the head agent had to attach `remote_execution` and delegate
 just to find out whether anything could run. So it planned against a target it
 could not name, and could not tell the user to mount one because it did not know
-none was there. `hpc_check_machine` is now wired into `packs/conversation` as a
-`native:` read — the target, its workdir, whether it schedules. It starts
-nothing: the four verbs stay in the pack with its `surface: privileged`.
+none was there. `hpc_check_machine` is now given to the head agent as a
+`native:` read — the target, its workdir, whether it schedules — by the HOST
+(`agent_session.py`), since the head pack moved to system_packs/ and can no
+longer name `../remote_execution`. It starts nothing: the four verbs stay in
+the pack with its `surface: privileged`.
 
 **A method's `run:` is a LIST of steps, and its files live beside it.** One
 command was the wrong shape: an atomisation energy is a total energy run three
@@ -687,7 +689,33 @@ methods/               the method format — its own package, like provenance/.
                        silently dropped from a `given` slot is the worst outcome
                        a hand-edited format has. `template.md` is the reference;
                        `python -m methods <file> --packs-root packs` checks one.
-packs/
+system_packs/          the packs the PLATFORM is made of — code, versioned here,
+                       never installed or removed by a user. The backend
+                       mounts each into packs/ as a link at startup
+                       (`platform_backend/system_packs.py`), because use_pack,
+                       the Packs page and the catalogue read one root; the
+                       head agent itself is read from HERE, so a directory
+                       named `conversation` in packs/ cannot become it. What
+                       they used to find by walking up from `{here}` — the
+                       library, the packs root — the host now EXPORTS
+                       (METHODS_ROOT, METHODS_PACKS_ROOT): pack-kit and
+                       agent-slapsci resolve a config's real path through the
+                       link, so `{here}/..` names system_packs/, not packs/
+  conversation/         the head agent
+  methods/              the method LIBRARY's index. Its ontology is where two
+                        rules stop being remembered: `mth:Pitfall` is
+                        `owl:disjointWith mth:Method`, so a query for a method
+                        CANNOT return a failure; and `mth:decidedBy`/`mth:rule`
+                        have `mth:DerivedSlot` as domain, not `mth:Slot`, so a
+                        fixed slot cannot claim an owner. Its read tools are
+                        wired into system_packs/conversation TOO — the lookup is the
+                        head agent's obligation, not a delegation it must think
+                        of, and a delegate's answer would be a paraphrase. The
+                        graph is empty: no ingestion until methods exist
+packs/                 DATA, mostly: installed and local packs. Still tracked
+                       here: remote_execution (to be replaced by HAPS
+                       execution) and diamond_catalog (moving to the packs
+                       repository); the specialist packs below live there
   _template/            copy this to start a pack; its README is the reference.
                         A SYMLINK into ../../pack-kit — the templates ship with
                         that library, because `create_pack` refuses to run
@@ -697,19 +725,8 @@ packs/
                         because `scaffold.template_dir` reads the output root
                         FIRST: a second copy would silently win over the one
                         everybody edits
-  conversation/         the head agent
   quantum_espresso/     code specialist — memory built from INPUT_PW.html
   hpc_infrastructure/   infrastructure specialist — memory inherited, already full
-  methods/              the method LIBRARY's index. Its ontology is where two
-                        rules stop being remembered: `mth:Pitfall` is
-                        `owl:disjointWith mth:Method`, so a query for a method
-                        CANNOT return a failure; and `mth:decidedBy`/`mth:rule`
-                        have `mth:DerivedSlot` as domain, not `mth:Slot`, so a
-                        fixed slot cannot claim an owner. Its read tools are
-                        wired into packs/conversation TOO — the lookup is the
-                        head agent's obligation, not a delegation it must think
-                        of, and a delegate's answer would be a paraphrase. The
-                        graph is empty: no ingestion until methods exist
   remote_execution/     runs the calculation, local container or HPC. Read its
                         README before touching config.yaml: what is NOT wired is
                         the design

@@ -18,8 +18,8 @@ mainteneur, soit par la plateforme.
 | pack | rôle | conteneur | mémoire |
 |---|---|---|---|
 | `packs/_template/` | un **lien symbolique** vers le checkout pack-kit, où vivent désormais les sources `.tmpl` que `pack_kit.scaffold` copie. Le `_` initial le tient hors de `list_installed()` | — | — |
-| `packs/conversation/` | **l'agent de tête** — la plateforme elle-même, filtré de la page Packs | — | aucune : ce qu'il sait, il le sait en demandant |
-| `packs/methods/` | l'index de la bibliothèque de méthodes et ses outils de lecture ; trois d'entre eux câblés directement dans l'agent de tête | — | vide par construction tant qu'il n'y a pas de méthodes |
+| `system_packs/conversation/` | **l'agent de tête** — la plateforme elle-même, filtré de la page Packs | — | aucune : ce qu'il sait, il le sait en demandant |
+| `system_packs/methods/` | l'index de la bibliothèque de méthodes et ses outils de lecture ; trois d'entre eux câblés directement dans l'agent de tête | — | vide par construction tant qu'il n'y a pas de méthodes |
 | `packs/remote_execution/` | les quatre verbes au-dessus de `remotemanager` ; le seul pack marqué `surface: privileged` | — (il *pilote* des conteneurs) | lit le graphe de DIAMOND, pas le sien |
 | `packs/diamond_catalog/` | le catalogue des images DIAMOND — l'étagère sur laquelle les autres packs se construisent | — | son propre graphe, contient les références `oras://` |
 
@@ -350,7 +350,7 @@ situation entière ; une classe qui n'est jamais un domaine est une **feuille**
 qu'il se contente de nommer. Un seul `rdfs:domain` mal placé transforme une feuille
 en cadre.
 
-`packs/methods/ontology/schema.ttl` est l'endroit où deux règles cessent d'être
+`system_packs/methods/ontology/schema.ttl` est l'endroit où deux règles cessent d'être
 mémorisées : `mth:Pitfall` est `owl:disjointWith mth:Method`, donc une requête de
 méthode **ne peut pas** renvoyer un échec ; et `mth:decidedBy` / `mth:rule` ont
 `mth:DerivedSlot` pour domaine, pas `mth:Slot`, donc un slot fixe ne peut pas

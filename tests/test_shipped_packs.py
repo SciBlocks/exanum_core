@@ -17,19 +17,27 @@ import pytest
 
 from pack_kit import registry
 
-PACKS_ROOT = Path(__file__).resolve().parents[1] / "packs"
+REPO = Path(__file__).resolve().parents[1]
+PACKS_ROOT = REPO / "packs"
+SYSTEM_PACKS_ROOT = REPO / "system_packs"
 
-# The packs this repository ships. The specialist packs (quantum_espresso,
-# pybigdft, …) live in a repository of their own; a local copy may sit in
-# packs/, untracked, and is tested below only when it does.
-SYSTEM_PACKS = ("conversation", "methods", "remote_execution", "diamond_catalog")
+# The packs this repository ships: the platform's own in system_packs/, and two
+# still tracked in packs/. The specialist packs (quantum_espresso, pybigdft, …)
+# live in a repository of their own; a local copy may sit in packs/, untracked,
+# and is tested below only when it does.
+SHIPPED = [
+    (SYSTEM_PACKS_ROOT, "conversation"),
+    (SYSTEM_PACKS_ROOT, "methods"),
+    (PACKS_ROOT, "remote_execution"),
+    (PACKS_ROOT, "diamond_catalog"),
+]
 
 
-@pytest.mark.parametrize("name", SYSTEM_PACKS)
-def test_every_shipped_pack_is_readable(name):
-    pack = registry.find_installed(name, PACKS_ROOT)
+@pytest.mark.parametrize(("root", "name"), SHIPPED)
+def test_every_shipped_pack_is_readable(root, name):
+    pack = registry.find_installed(name, root)
 
-    assert pack is not None, f"{name} not found under {PACKS_ROOT}"
+    assert pack is not None, f"{name} not found under {root}"
     assert pack.name == name
     assert pack.description, "a head agent routes on the description"
 

@@ -22,6 +22,7 @@ from platform_backend.tools import Catalog, CatalogEntry, FunctionEntry, UserSel
 from . import _fake_agent as fake
 
 REPO_PACKS = Path(__file__).resolve().parents[3] / "packs"
+REPO_SYSTEM_PACKS = Path(__file__).resolve().parents[3] / "system_packs"
 
 
 def _cfg() -> ServerConfig:
@@ -53,10 +54,11 @@ def _options(config: dict) -> dict:
     return (_entry_agent(config).get("tools") or {}).get("options") or {}
 
 
-def _compose(selections, tmp_path, packs_root=None):
+def _compose(selections, tmp_path, packs_root=None, system_packs_root=None):
     generated = agent_session.build_agent_config(
         _catalog(), selections, _cfg(),
         workdir=tmp_path / "ws", config_dir=tmp_path / "cfg", packs_root=packs_root,
+        system_packs_root=system_packs_root,
     )
     return generated, yaml.safe_load(generated.path.read_text())
 
@@ -148,7 +150,7 @@ def test_without_the_head_pack_it_degrades_and_says_so(tmp_path) -> None:
 
 
 def test_the_head_pack_supplies_the_prompt_and_the_pack_tools(tmp_path) -> None:
-    generated, config = _compose({}, tmp_path, packs_root=REPO_PACKS)
+    generated, config = _compose({}, tmp_path, packs_root=REPO_PACKS, system_packs_root=REPO_SYSTEM_PACKS)
     agent = _entry_agent(config)
 
     # From the pack, not invented here.
@@ -162,15 +164,35 @@ def test_the_head_pack_supplies_the_prompt_and_the_pack_tools(tmp_path) -> None:
     assert entry["env"]["PACK_KIT_PACKS_ROOT"] == str(REPO_PACKS)
 
 
+def test_the_head_pack_is_read_from_the_system_packs_not_the_packs_root(tmp_path) -> None:
+    """A directory a user named `conversation` in packs/ must not become the head."""
+    impostor = tmp_path / "packs" / "conversation"
+    (impostor / "prompts").mkdir(parents=True)
+    (impostor / "config.yaml").write_text("agents: {head: {system_prompt: impostor}}\n")
+
+    _, config = _compose({}, tmp_path, packs_root=tmp_path / "packs",
+                         system_packs_root=REPO_SYSTEM_PACKS)
+
+    assert _entry_agent(config)["prompt_file"].startswith(str(REPO_SYSTEM_PACKS))
+
+
+def test_the_host_gives_the_head_agent_its_read_of_the_target(tmp_path) -> None:
+    """hpc_check_machine comes from remote_execution's module, wired by the host."""
+    _, config = _compose({}, tmp_path, packs_root=REPO_PACKS, system_packs_root=REPO_SYSTEM_PACKS)
+
+    hpc = [e for e in _native(config) if str(e.get("file", "")).endswith("hpc_remote.py")]
+    assert [e["functions"] for e in hpc] == [["hpc_check_machine"]]
+
+
 def test_the_deployment_decides_which_llm_serves_the_head_agent(tmp_path) -> None:
     """Same rule as every pack: the host decides, the pack's value is a default."""
-    _, config = _compose({}, tmp_path, packs_root=REPO_PACKS)
+    _, config = _compose({}, tmp_path, packs_root=REPO_PACKS, system_packs_root=REPO_SYSTEM_PACKS)
     agent = _entry_agent(config)
     assert (agent["provider"], agent["model"]) == ("anthropic", "test-model")
 
 
 def test_the_workspace_replaces_the_packs_own_sandbox(tmp_path) -> None:
-    _, config = _compose({}, tmp_path, packs_root=REPO_PACKS)
+    _, config = _compose({}, tmp_path, packs_root=REPO_PACKS, system_packs_root=REPO_SYSTEM_PACKS)
     assert _options(config)["workdir"] == str(tmp_path / "ws")
 
 

@@ -112,14 +112,11 @@ agents:
             - read_method        # the file, verbatim — work from this
             - check_method       # errors, warnings, and whether it may attach
             - similar_methods    # what already covers the same ground
-          env:
-            # Read at IMPORT by the module, which is per-pack because
-            # agent-slapsci gives each `native:` entry its own module object.
-            # Absolute: a relative root resolves against whatever directory the
-            # process stands in, and a library that turns up silently empty is
-            # worse than one that is missing.
-            METHODS_ROOT: "{here}/../../method_library"
-            METHODS_PACKS_ROOT: "{here}/.."
+          # No `env:`. The module reads METHODS_ROOT and METHODS_PACKS_ROOT at
+          # import, and the HOST exports both (platform_backend.system_packs):
+          # this pack lives in system_packs/, so `{here}/..` is no longer the
+          # packs root, and a guess written here would overwrite the host's
+          # answer in os.environ for every pack loaded after it.
       options:
         show_tool_calls: true
         max_tool_iterations: 30

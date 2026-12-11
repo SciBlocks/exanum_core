@@ -40,8 +40,10 @@ platform-server/
 agent-runner/       runs on the user's machine (bring your own compute)
   docker-ctrl/      FastAPI — sessions, sidecar containers (Docker or Apptainer)
   gateway-node/     Node + node-pty — terminals and web panes into containers
-packs/              the system packs: conversation (the head agent), methods,
-                    remote_execution — plus specialist packs
+system_packs/       the packs the platform is made of: conversation (the head
+                    agent) and methods (the method library's index)
+packs/              installed packs — data; remote_execution is still shipped
+                    here, until execution moves to HAPS
 methods/            the method format (a package): parsing, validation, library
 method_library/     the method files themselves (data written by the platform)
 provenance/         provenance records, object store, capsules, replay

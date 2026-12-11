@@ -153,7 +153,7 @@ no way to tell a misconfiguration from a container still starting.
 is saying "this is what I am working with".
 
 **The head agent can see it.** `hpc_check_machine` is wired into
-`packs/conversation` as a `native:` read. Before that, the head agent had to attach
+`system_packs/conversation` as a `native:` read. Before that, the head agent had to attach
 `remote_execution` and delegate just to find out whether anything could run — so it
 planned against a target it could not name, and could not tell the user to mount
 one because it did not know none was there. Its prompt now requires the call before

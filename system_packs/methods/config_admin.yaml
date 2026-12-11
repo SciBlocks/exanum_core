@@ -67,9 +67,12 @@ agents:
         # may be attached at all.
         - file: "{here}/tools/method_tools.py"
           functions: [list_methods, find_method, read_method, check_method, similar_methods]
+          # The maintainer surface runs outside the platform, so nobody exports
+          # these for it: spelled from the repository layout instead
+          # (system_packs/ and packs/ side by side, method_library/ beside them).
           env:
             METHODS_ROOT: "{here}/../../method_library"
-            METHODS_PACKS_ROOT: "{here}/.."
+            METHODS_PACKS_ROOT: "{here}/../../packs"
       options:
         show_tool_calls: true
         max_tool_iterations: 40

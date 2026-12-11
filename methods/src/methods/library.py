@@ -2,7 +2,7 @@
 
 A directory of Markdown files is the library. There is no index file and no
 database: a second listing of what the directory already states is a second
-source of truth, and it is the one that drifts. The graph `packs/methods` will
+source of truth, and it is the one that drifts. The graph `system_packs/methods` will
 hold says *what is said about* a method — quantity, code, system class,
 fingerprint, capsule — and points back here; the file stays the truth.
 

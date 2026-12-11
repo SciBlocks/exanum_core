@@ -47,7 +47,7 @@ agents:
 
         # ── The method library, HERE and not behind a delegation ─────────
         #
-        # `packs/methods` owns this machinery — the ontology, the memory, the
+        # `system_packs/methods` owns this machinery — the ontology, the memory, the
         # maintainer surface. These three tools are wired into the HEAD agent
         # anyway, for two reasons that both matter.
         #
@@ -65,33 +65,24 @@ agents:
         # paid for. `read_method` returns the file byte for byte, into the
         # context of the agent that will act on it.
         #
-        # `packs/methods` stays worth attaching for exploration and curation:
+        # `system_packs/methods` stays worth attaching for exploration and curation:
         # "what do we have on QE", "why did this fail before". That is a
         # conversation, and a paraphrase is acceptable in it.
+        #
+        # No `env:` — the library and the packs root are the host's to say
+        # (METHODS_ROOT, METHODS_PACKS_ROOT, exported by the backend at startup):
+        # this pack lives in system_packs/, and a path guessed from its own
+        # directory would name the wrong place.
         - file: "{here}/../methods/tools/method_tools.py"
           functions: [find_method, read_method, list_methods]
-          env:
-            METHODS_ROOT: "{here}/../../method_library"
-            METHODS_PACKS_ROOT: "{here}/.."
 
         # ── Where work runs, READ ONLY ───────────────────────────────────
         #
-        # `hpc_check_machine` and nothing else from that module. It reads
-        # machines.yaml — the file the HOST writes when a container is mounted —
-        # and reports the target, its working directory and whether it
-        # schedules. It starts nothing.
-        #
-        # Why the head agent needs it: mounting a container already declares the
-        # machine and makes it the default, but the head agent had no way to
-        # know. It had to attach `remote_execution` and delegate just to find
-        # out whether anything could run at all — so it planned calculations
-        # against a target it could not see, and could not tell the user to
-        # mount one because it did not know none was there.
-        #
-        # This is a read, not the four verbs. Submitting stays in the pack, with
-        # its `surface: privileged` and its refusal to invent a machine name.
-        - file: "{here}/../remote_execution/tools/hpc_remote/hpc_remote.py"
-          functions: [hpc_check_machine]
+        # `hpc_check_machine` is added by the HOST (agent_session.py), from the
+        # remote_execution pack's own module: the target, its working directory,
+        # whether it schedules. Not named here because this pack cannot reach
+        # that one from where it lives, and because it reads machines.yaml, which
+        # the host writes when a container is mounted.
       options:
         show_tool_calls: true
         max_tool_iterations: 50
