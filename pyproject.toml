@@ -58,3 +58,9 @@ dev = [
     "pandas",
     "plotly",
 ]
+
+# Present so that pytest takes THIS directory as its rootdir however it is
+# invoked — one file, one test, or the whole suite — and therefore always loads
+# the root conftest.py, which composes the packs root the tests run against.
+[tool.pytest.ini_options]
+minversion = "8.0"
