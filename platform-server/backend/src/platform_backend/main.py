@@ -42,6 +42,9 @@ def create_app() -> FastAPI:
     # packs root, which is what use_pack and the Packs page read. Before any
     # route, so the first request already sees them.
     system_packs.mount(settings)
+    # execution-kit's run_* tools serve this platform's users: the agent's
+    # working directory names the user, whose target and key are read here.
+    execution_jobs.install_resolver()
     system_packs.export_roots(settings)
 
     app.add_middleware(

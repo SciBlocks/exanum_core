@@ -10,12 +10,13 @@ from __future__ import annotations
 import os
 
 import pytest
-from execution_kit import Application, FakeBackend, Status
+import execution_kit.tools as run_tools
+from execution_kit import Application, FakeBackend, Status, set_backend_factory
 from fastapi.testclient import TestClient
 from provenance import ObjectStore
 
 from platform_backend.core.config import get_settings
-from platform_backend.execution import jobs, run_tools, runs, targets
+from platform_backend.execution import jobs, runs, targets
 from platform_backend.main import create_app
 
 KEY = "haps-key-that-must-never-be-shown"
@@ -52,9 +53,10 @@ def env(tmp_path, monkeypatch):
         fake.seen_target = target            # what the platform handed the transport
         return fake
 
-    jobs.set_backend_factory(factory)
+    set_backend_factory(factory)
+    jobs.install_resolver()          # create_app does it too; some tests call the tools alone
     yield fakes
-    jobs.set_backend_factory(None)
+    set_backend_factory(None)
 
 
 @pytest.fixture()
@@ -279,3 +281,11 @@ def test_the_execution_page_reads_jobs_and_applications(client, auth, env):
     assert [a["name"] for a in apps["applications"]] == ["echo"]
     assert listed["application"].startswith("echo") and listed["status"] == "pending"
     assert listed["argv"] == ["h2", "1"]
+
+
+def test_the_app_makes_execution_kits_tools_serve_its_users(env):
+    import execution_kit.context as kit
+
+    kit.set_resolver(None)
+    create_app()
+    assert kit._resolver is jobs.resolve

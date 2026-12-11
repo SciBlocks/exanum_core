@@ -4,6 +4,13 @@ Every job a user submits is an `execution_kit.JobRecord` in
 `<execution_root>/<user>/jobs/`, and that registry is the only place the
 platform reads a job's facts from — provenance, capsules, the agent's report.
 
+**The agents' tools are execution-kit's** (`execution_kit.tools`), named by the
+packs like any native tool. What the platform contributes is the RESOLVER
+installed here: the agent's working directory -> the user (its first
+component under `workspace_root`) -> their default target and API key, read
+from the backend's stores. The key stays in this process; `os.environ`,
+shared by every user of it, is never used.
+
 Outputs come home without being asked. An output buffer is destroyed one hour
 at most after submission, read or not, so the collector runs on a timer in the
 backend and writes every finished job's outputs where its record says
@@ -14,21 +21,20 @@ mount point later (design note, §9 point 4).
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import threading
-from collections.abc import Callable
 from pathlib import Path
 
 from execution_kit import (
     Backend,
+    Context,
+    ContextRefused,
     ExecutionError,
-    HapsBackend,
     JobRecord,
     JobStore,
-    Target,
-    advance,
+    set_resolver,
 )
+from execution_kit.context import advance_job as _advance, backend_for_target
 from fastapi import APIRouter, Depends, HTTPException
 
 from platform_backend.core.auth import AuthenticatedUser, require_user
@@ -37,58 +43,14 @@ from platform_backend.execution import targets
 
 log = logging.getLogger(__name__)
 
-#: Builds the backend for a target. Replaced in tests by one returning a
-#: `FakeBackend`: what is worth testing here is the bridge, not HAPS.
-BackendFactory = Callable[[Target], Backend]
-_factory: BackendFactory = HapsBackend
-_backends: dict[tuple[str, str], Backend] = {}
-_backends_lock = threading.Lock()
-#: One lock per job: the collector and an agent's `run_result` may both try to
-#: collect the same job, and two writers of one record lose one write.
-_job_locks: dict[str, threading.Lock] = {}
-_job_locks_lock = threading.Lock()
-
-
-def set_backend_factory(factory: BackendFactory | None) -> None:
-    global _factory
-    _factory = factory or HapsBackend
-    with _backends_lock:
-        _backends.clear()
-
 
 def store(settings: Settings, user_id: str) -> JobStore:
     return JobStore(settings.execution_root / user_id / "jobs")
 
 
-def _fingerprint(target: Target) -> str:
-    """Changes whenever the target or its credential does — so an edited target
-    or a new key gets a new client without anybody having to invalidate one."""
-    secret = target.api_key or target.password
-    raw = target.model_dump_json(exclude={"api_key", "password"})
-    raw += hashlib.sha256((secret.get_secret_value() if secret else "").encode()).hexdigest()
-    return hashlib.sha256(raw.encode()).hexdigest()
-
-
 def backend(settings: Settings, user_id: str, name: str | None = None) -> Backend | None:
     """The backend for the user's target *name* (default: their default), or None."""
-    target = targets.target(settings, user_id, name)
-    if target is None:
-        return None
-    key = (user_id, target.name)
-    fingerprint = _fingerprint(target)
-    with _backends_lock:
-        cached = _backends.get(key)
-        if cached is not None and getattr(cached, "_exanum_fingerprint", None) == fingerprint:
-            return cached
-        built = _factory(target)
-        built._exanum_fingerprint = fingerprint  # type: ignore[attr-defined]
-        _backends[key] = built
-        return built
-
-
-def _lock(handle: str) -> threading.Lock:
-    with _job_locks_lock:
-        return _job_locks.setdefault(handle, threading.Lock())
+    return backend_for_target(user_id, targets.target(settings, user_id, name))
 
 
 def within(settings: Settings, user_id: str, path: Path) -> bool:
@@ -97,26 +59,54 @@ def within(settings: Settings, user_id: str, path: Path) -> bool:
     return Path(path).resolve().is_relative_to(root)
 
 
+def _unavailable(settings: Settings, user_id: str) -> str:
+    data = targets.load(settings, user_id)
+    if not data.targets:
+        return ("[NO TARGET] no execution target is declared, so nothing can run. Ask the user "
+                "to declare one on the platform's Execution page: a HAPS server and their API key.")
+    if data.default is None:
+        return ("[NO TARGET] execution targets are declared but none is the default. Ask the "
+                "user to choose one on the platform's Execution page.")
+    return (f"[NO KEY] the default target {data.default!r} has no API key yet. Ask the user "
+            "to enter it on the platform's Execution page.")
+
+
+def context(settings: Settings, user_id: str) -> Context:
+    """What execution-kit's tools and the collector need for one user."""
+    return Context(
+        store=store(settings, user_id),
+        backend_for=lambda name: backend(settings, user_id, name),
+        unavailable=lambda: _unavailable(settings, user_id),
+        may_write=lambda path: within(settings, user_id, path),
+        tags=(f"user::{user_id}",),
+    )
+
+
+def resolve(root: Path) -> Context:
+    """The platform's resolver: an agent's working directory -> its user's context."""
+    settings = get_settings()
+    try:
+        relative = Path(root).resolve().relative_to(settings.workspace_root.resolve())
+    except ValueError:
+        raise ContextRefused("this agent's working directory is outside the platform's "
+                             "workspaces: nothing can be submitted from it") from None
+    if not relative.parts:
+        raise ContextRefused("this agent's working directory names no user")
+    return context(settings, relative.parts[0])
+
+
+def install_resolver() -> None:
+    """Make execution-kit's tools serve this platform's users. Called at startup."""
+    set_resolver(resolve)
+
+
 def advance_job(settings: Settings, user_id: str, record: JobRecord) -> JobRecord:
-    """Poll the job and collect it if it finished; saved, and returned."""
-    with _lock(record.handle):
-        current = store(settings, user_id).get(record.handle) or record
-        if current.settled:
-            return current
-        b = backend(settings, user_id, current.target)
-        if b is None:
-            return current            # its target is gone, or has no key any more
-        destination = Path(current.destination or "")
-        if not current.destination or not within(settings, user_id, destination):
-            # Defence in depth: the destination was checked at submission, and a
-            # record edited since must not choose where the collector writes.
-            log.error("%s: destination %r is outside %s's workspace; not collected",
-                      current.handle, current.destination, user_id)
-            return current
-        updated = advance(current, b, destination)
-        if updated != current:
-            store(settings, user_id).save(updated)
-        return updated
+    """Poll the job and collect it if it finished; saved, and returned.
+
+    execution-kit's `advance_job`, so the collector and an agent's `run_result`
+    take the same lock on the same job.
+    """
+    return _advance(context(settings, user_id), record)
 
 
 def collect_user(settings: Settings, user_id: str) -> list[JobRecord]:

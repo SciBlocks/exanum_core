@@ -382,5 +382,5 @@ def test_the_head_agent_reads_what_can_run_and_submits_nothing(tmp_path) -> None
     """run_applications only: submitting belongs to the packs that declare it."""
     _, config = _compose({}, tmp_path, packs_root=REPO_PACKS, system_packs_root=REPO_SYSTEM_PACKS)
 
-    run = [e for e in _native(config) if e.get("module") == "platform_backend.execution.run_tools"]
+    run = [e for e in _native(config) if e.get("module") == "execution_kit.tools"]
     assert [e["functions"] for e in run] == [["run_applications"]]

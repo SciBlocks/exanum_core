@@ -32,8 +32,8 @@ src/platform_backend/
     apptainers.py     whether an image is present
   execution/        running calculations, and the record of what ran
     targets.py        a user's execution targets (HAPS) and their routes; key in secrets
-    jobs.py           a user's job registry (execution-kit), its collector, its routes
-    run_tools.py      run_applications/submit/result/cancel, the agents' tools
+    jobs.py           a user's job registry, the resolver execution-kit's run_*
+                      tools use, the collector, its routes
     machines.py       declaring a mounted container as a run target (hpc_remote)
     runs.py           what a turn executed, read from the job registries
   capitalisation/   turning runs into knowledge
@@ -61,7 +61,7 @@ A new import that adds a third pair is a sign that something sits in the wrong
 domain.
 
 `execution/` holds two transports side by side while one replaces the other:
-HAPS through `execution-kit` (targets, jobs, run_tools), and `hpc_remote`
+HAPS through `execution-kit` (targets, jobs; the tools are the kit's), and `hpc_remote`
 (machines) until `packs/remote_execution` is retired. See
 `documentation/design/execution-on-haps.md`.
 
