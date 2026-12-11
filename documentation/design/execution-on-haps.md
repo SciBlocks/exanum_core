@@ -1,8 +1,9 @@
 # Design note — execution on HAPS
 
-Status: **accepted** (2026-12-11); migration steps 1 and 2 done, step 3 wired
-(targets, collector, `run_*` tools, the Execution page). Step 4 — a pack on
-HAPS — is next. See §10 for what building it measured. The decisions on the open
+Status: **accepted** (2026-12-11); migration steps 1 to 3 done (targets,
+collector, `run_*` tools, the Execution page); step 4 under way — the pybigdft
+pack, in `SciBlocks-packs/pybigdft`, names `execution_kit.tools`. See §10 for
+what building it measured. The decisions on the open
 questions are in §9. The outcome moves into `Architecture.md` §7 once built;
 this note stays as the record of why.
 
@@ -175,24 +176,33 @@ pack:
       role: check          # validates inputs without computing
 ```
 
-The host resolves each entry on the chosen target. If the application is not
-published there, or no runtime serves it, the host says so. It does not fail
-mid-turn.
+The declaration says what the pack runs; the pack reaches the applications
+through `execution_kit.tools`, which it names like any native tool. If the
+application is not published on the user's target, or no runtime serves it,
+`run_applications` says so before anything is sent.
 
 The `container:` block keeps one use: interactive environments, which stay
 local and are not computations (decided 2026-12-11). For computation, the image
 is part of the published application.
 
-**The tools the agent sees are generic.** The demo has one tool per
-application: `haps_bigdft`, `haps_dryrun`. On the platform:
+**The tools the agent sees are generic**, and they are execution-kit's. The
+demo has one tool per application: `haps_bigdft`, `haps_dryrun`. Here:
 
 ```
 run_applications()                              what this pack can run, and where
 run_submit(application, arguments, directory)   -> handle
-run_status(handle)
-run_result(handle)                              outputs already written back; a report
+run_result(handle)                              status, results, files written back
 run_cancel(handle)
 ```
+
+A pack names them (`module: execution_kit.tools`). The first version of this
+note had the HOST inject them into packs that declare `applications:`; that
+needed agent-slapsci to accept extra tools at attach time, while a library the
+pack names needed one line in pack-kit's allowlist. The host keeps what is
+its own: a **resolver** (`execution_kit.set_resolver`) from the agent's
+working directory to a target, a key and a registry. The platform's reads its
+stores; without one, the tools serve a single user from local files — which
+is the deployment where agents run on the user's machine.
 
 The application's own XGTD `<description>` and `<help>` tell the model how to
 use it. That text is written once, by the maintainer who publishes it. The head
@@ -343,8 +353,8 @@ The six questions this note left open, answered:
   depending on a race.
 - **Who is asking comes from `_root`.** agent-slapsci binds the agent's
   working directory into every native tool, and a model cannot override it.
-  `run_tools` reads the user from its first component under the workspace
-  root, then that user's target and key from the backend's stores. The key
+  The platform's resolver reads the user from its first component under the
+  workspace root, then that user's target and key from the backend's stores. The key
   reaches neither the agent nor `os.environ`, which every user of the process
   shares.
 - **The outputs' destination is fixed at submission**, by the host, as the

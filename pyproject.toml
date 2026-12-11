@@ -30,7 +30,7 @@ slapsci                   = { git = "https://gitlab.com/l_sim/slapsci.git", tag 
 agent-slapsci             = { git = "https://gitlab.com/l_sim/ia_tools/agent-slapsci.git", tag = "v0.5.0" }
 # The machinery a pack maintainer needs — scaffold, learn, serve, the registry,
 # the panel contract. It left this repository; this one is a consumer of it.
-pack-kit                  = { git = "https://gitlab.com/l_sim/ia_tools/pack-kit.git", tag = "v0.7.0rc9" }
+pack-kit                  = { git = "https://gitlab.com/l_sim/ia_tools/pack-kit.git", tag = "v0.7.0rc10" }
 tools-for-agent           = { git = "https://gitlab.com/l_sim/ia_tools/tools_for_agent.git", tag = "v0.1.1" }
 # What packs/remote_execution runs on. Its tools ship INSIDE the pack
 # (`packs/remote_execution/tools/hpc_remote/`) and both consumers load them from
@@ -48,7 +48,7 @@ triplet-extractor-slapsci = { git = "https://gitlab.com/hopa_aom/extractor/tripl
 nary-extractor-slapsci    = { git = "https://gitlab.com/hopa_aom/extractor/nary_extractor_slapsci.git", tag = "v0.4.0rc5" }
 # Running calculations on HAPS: the four verbs and the record of a job
 # (documentation/design/execution-on-haps.md). A SciBlocks library.
-execution-kit             = { git = "https://github.com/SciBlocks/execution-kit.git", tag = "v0.1.1" }
+execution-kit             = { git = "https://github.com/SciBlocks/execution-kit.git", tag = "v0.2.0" }
 
 [dependency-groups]
 dev = [

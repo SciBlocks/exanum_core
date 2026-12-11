@@ -671,17 +671,27 @@ actually computed.
 
 ---
 
-**Execution on HAPS: the key never leaves the backend, and the user comes from
-`_root`.** `platform_backend.execution.run_tools` runs in the backend process as
-a `native:` module; agent-slapsci binds the agent's working directory as `_root`
-and a model cannot override it, so the user is its first component under
-`workspace_root`, and that user's target and API key are read from the stores
-there. Never route a credential through `env:` — `os.environ` is one per process
-and every user shares it, the `MEMORY_*` trap with a password in it. Two measured
-facts about the transport, recorded in the design note §10: a buffer's lifespan
-(≤ 3600 s) bounds the job's QUEUE time too, since inputs expire unread; and
-ebuffer serves a deleted buffer's bytes for ~2 s in state -1, so execution-kit
-treats a negative state as lost rather than collect from a race.
+**Execution on HAPS: the tools are a library's, the resolver is the host's.**
+A pack names `module: execution_kit.tools` (`run_applications`, `run_submit`,
+`run_result`, `run_cancel`) like it names `memory_tools`; pack-kit allows that
+one module and nothing else of execution-kit. What the platform contributes is
+the RESOLVER `jobs.install_resolver()` sets at startup: agent-slapsci binds the
+agent's working directory as `_root`, a model cannot override it, so the user
+is its first component under `workspace_root`, and their target and API key are
+read from the stores there. Never route a credential through `env:` —
+`os.environ` is one per process and every user shares it, the `MEMORY_*` trap
+with a password in it. Two things that look like details: the resolver lives
+in `execution_kit.context`, imported by name, and `tools.py` uses absolute
+imports — a `file:` spelling loads a fresh module object, which with relative
+imports did not load at all, and with the resolver kept in it would have run
+on the local files of whatever machine hosts it. And the host injecting tools
+into a pack was the first design (note §5); it needed agent-slapsci to grow a
+hook, where a library the pack names needed one line in pack-kit. Two
+measured facts about the transport, recorded in the design note §10: a
+buffer's lifespan (≤ 3600 s) bounds the job's QUEUE time too, since inputs
+expire unread; and ebuffer serves a deleted buffer's bytes for ~2 s in state
+-1, so execution-kit treats a negative state as lost rather than collect from
+a race.
 
 **The AOM chain runs from its tags, never from the checkouts beside it.** The
 hopa_aom checkouts carry the 1.x format in preparation (`db_info`, `nodes`);
@@ -779,8 +789,10 @@ verified_information_apptainer/   measured facts, used as test fixtures
 brouillon/              superseded design docs — read, never update
 ```
 
-`execution-kit` (SciBlocks, GitHub) owns the four verbs on HAPS and the job
-record; dev-install overlays `../execution-kit` like the l_sim checkouts.
+`execution-kit` (SciBlocks, GitHub) owns the four verbs on HAPS, the job
+record and the agents' `run_*` tools; dev-install overlays `../execution-kit`
+like the l_sim checkouts. Specialist packs live one repository each in the
+`SciBlocks-packs` GitHub organisation (pybigdft first).
 
 Sibling repositories, all editable: `agent-slapsci`, `slapsci`,
 `always-on-memory-slapsci`, `tools_for_agent`, `Triplet_extractor_slapsci`,

@@ -869,8 +869,8 @@ wheels = [
 
 [[package]]
 name = "execution-kit"
-version = "0.1.1"
-source = { git = "https://github.com/SciBlocks/execution-kit.git?tag=v0.1.1#0fa8f03ade7a3968d2f0dcc2fa6892c3206dca08" }
+version = "0.2.0"
+source = { git = "https://github.com/SciBlocks/execution-kit.git?tag=v0.2.0#bf09eb8babd49ca27f346fc814ff331138a5f8d8" }
 dependencies = [
     { name = "haps-client" },
     { name = "pydantic" },
@@ -2513,8 +2513,8 @@ wheels = [
 
 [[package]]
 name = "pack-kit"
-version = "0.7.0rc9"
-source = { git = "https://gitlab.com/l_sim/ia_tools/pack-kit.git?tag=v0.7.0rc9#3a43e550370e762d46cc76e0ca58e8aa832f3f2d" }
+version = "0.7.0rc10"
+source = { git = "https://gitlab.com/l_sim/ia_tools/pack-kit.git?tag=v0.7.0rc10#4818fcb4449e8d8f8324b1ea7175b89518c4c8db" }
 dependencies = [
     { name = "pyyaml" },
 ]
@@ -2745,11 +2745,11 @@ requires-dist = [
     { name = "agent-slapsci", git = "https://gitlab.com/l_sim/ia_tools/agent-slapsci.git?tag=v0.5.0" },
     { name = "aom-ingest", git = "https://gitlab.com/hopa_aom/aom_ingest.git?tag=v0.2.3" },
     { name = "aom-web", git = "https://gitlab.com/hopa_aom/aom_web.git?tag=v0.2.3" },
-    { name = "execution-kit", git = "https://github.com/SciBlocks/execution-kit.git?tag=v0.1.1" },
+    { name = "execution-kit", git = "https://github.com/SciBlocks/execution-kit.git?tag=v0.2.0" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "openai", specifier = ">=1.50" },
-    { name = "pack-kit", git = "https://gitlab.com/l_sim/ia_tools/pack-kit.git?tag=v0.7.0rc9" },
+    { name = "pack-kit", git = "https://gitlab.com/l_sim/ia_tools/pack-kit.git?tag=v0.7.0rc10" },
     { name = "provenance", editable = "provenance" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pydantic-settings", specifier = ">=2.4" },

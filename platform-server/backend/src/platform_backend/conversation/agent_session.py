@@ -230,12 +230,11 @@ def build_agent_config(
     # `run_applications`: what can run on the user's execution target (HAPS),
     # and whether a runtime serves it — so the head agent knows before it plans,
     # and tells the user when no target or key is set. A read: submitting
-    # belongs to the packs that declare their applications. The user is read
-    # from the agent's bound `_root`, never from an argument.
+    # belongs to the packs, which name execution_kit.tools themselves. The user
+    # is read from the agent's bound `_root` by the resolver main.py installs.
     if loaded is not None:
         tools_cfg.setdefault("native", []).append(
-            {"module": "platform_backend.execution.run_tools",
-             "functions": ["run_applications"]}
+            {"module": "execution_kit.tools", "functions": ["run_applications"]}
         )
 
     # ── 2. the catalogue: this user's own tools, added to the pack's ──────
