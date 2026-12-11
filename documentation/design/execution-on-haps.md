@@ -1,8 +1,8 @@
 # Design note — execution on HAPS
 
-Status: **proposal, for discussion.** No code exists yet. Once the open
-questions at the end are settled, the outcome moves into `Architecture.md` §7
-and this note stays as the record of why.
+Status: **accepted** (2026-12-11), not yet built. The decisions on the open
+questions are in §9. The outcome moves into `Architecture.md` §7 once built;
+this note stays as the record of why.
 
 ---
 
@@ -152,9 +152,9 @@ ebuffer, wherever they are. My laptop runs a runtime; the platform never opens
 a connection to it. (To verify with the HAPS maintainers: that a runtime needs
 no inbound connection at all.)
 
-Credentials are the user's HAPS account. They live in the backend's per-user
-secrets (`secrets.py`), and are bound into the tools by the host, the way
-`_root` is bound today. An agent never holds them, and neither does any code
+Credentials are the user's HAPS **API key**. It lives in the backend's per-user
+secrets (`secrets.py`), and is bound into the tools by the host, the way
+`_root` is bound today. An agent never holds it, and neither does any code
 the agent writes. This is the demo bridge's rule, kept.
 
 ## 5. What packs declare
@@ -203,7 +203,7 @@ sends is a file the runtime accepts". With one application that is tolerable;
 with ten it is ten pairs that must not drift. The proposal is to declare the
 rule in the XGTD itself, as filename patterns per ebin. The client then
 pre-checks for a readable error, and the runtime enforces the same declaration.
-This needs agreement on the HAPS side (open question 2).
+Decided, to be proposed to the HAPS maintainers (§9, point 2).
 
 ## 6. What a method step becomes
 
@@ -262,7 +262,8 @@ The capsule gets simpler, and more honest:
   guess, because the job was given that buffer and nothing else.
 - `replay/run.sh` is the published `code` with the arguments substituted. It is
   the command the runtime ran, not a reconstruction with a `sed` in it.
-- `results/` is the output archive.
+- `results/` holds the outputs themselves, collected whole to the user's disk
+  (§9, point 4). They are not references to something left on the server.
 - **Two ways to replay**, which the capsule states:
   - locally, with `apptainer` and the digest, as today;
   - by resubmitting the same arguments and archive to the same application. A
@@ -301,21 +302,26 @@ command, as `./scripts/dev.sh` is today. The demo's `local_stack.py` is the
 starting point. Its generic part belongs in `execution-kit`; the BigDFT part
 stays with the BigDFT application.
 
-## 9. Open questions
+## 9. Decisions (2026-12-11)
 
-1. **Credentials.** A username and password per user, as in the demo, or a
-   token? Who creates HAPS accounts for platform users?
-2. **A declarative input whitelist in the XGTD** (§5). This needs agreement
-   with the HAPS maintainers. Without it, every application keeps its own pair
-   of `inputs.py`.
-3. **Instances.** Is one MIME-type instance per user's local runtime the
-   intended model, and what naming convention should it follow?
-4. **Size and lifespan.** Servers we know cap a buffer at 500 MB and hold
-   buffers in memory. Large outputs therefore have to stay remote and be
-   referenced, which is the capsule's "outputs are referential" rule. Where do
-   they stay, and under what address?
-5. **The library's name and home**: SciBlocks on GitHub, or l_sim on GitLab
-   beside `pack-kit`?
-6. **Check before compute.** The demo pairs every computation with a dry-run
-   application. Should `role: check` be a general convention, so that the
-   platform runs a check before any expensive submission?
+The six questions this note left open, answered:
+
+1. **Credentials: one HAPS API key per user.** It is stored in the backend's
+   per-user secrets and bound into the tools by the host. No password travels,
+   and an agent never sees the key.
+2. **The input whitelist becomes data in the XGTD** (§5), as filename patterns
+   per ebin. The client pre-checks against it, and the runtime enforces the same
+   declaration. To be proposed to the HAPS maintainers.
+3. **One MIME-type instance per user's local runtime**, named
+   `<mime_type>-<instance>`, as the demo already does.
+4. **Outputs come back whole to the user's disk**: the run directory in the
+   user's workspace, collected by the backend's poller (§3). Nothing stays
+   referenced on the HAPS side, which a one-hour buffer could not honour anyway.
+   Later the destination becomes a **mount point** instead of the workspace. The
+   collection code must therefore take the destination as a parameter and never
+   assume it is the workspace.
+5. **`execution-kit` lives in SciBlocks, on GitHub.**
+6. **Check before compute is a pack's rule, not the platform's.** A pack that
+   has a check application declares it with `role: check` and says in its
+   prompt when to use it. The platform imposes no general check step, because
+   what a check means depends on the code.
