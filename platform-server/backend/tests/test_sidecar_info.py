@@ -1,5 +1,5 @@
-from platform_backend.config import Settings
-from platform_backend.sessions import _sidecar_info, _web_url
+from platform_backend.core.config import Settings
+from platform_backend.runner.sessions import _sidecar_info, _web_url
 
 
 def _settings() -> Settings:

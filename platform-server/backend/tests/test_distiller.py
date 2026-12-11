@@ -21,8 +21,8 @@ import yaml
 
 from methods.model import load
 
-from platform_backend import distiller
-from platform_backend.server_config import ServerConfig
+from platform_backend.capitalisation import distiller
+from platform_backend.core.server_config import ServerConfig
 
 # Autouse where it is imported: it writes the server config and the roots the
 # routes read. Harmless for the unit tests above, required by the route test at
@@ -315,8 +315,10 @@ def test_a_failed_distillation_says_so_on_its_own_stream(tmp_path, monkeypatch) 
     """
     from fastapi.testclient import TestClient
 
-    from platform_backend import agent_session, methods_api
-    from platform_backend.llm import get_chat_client
+    from platform_backend.conversation import agent_session
+
+    from platform_backend.capitalisation import methods_api
+    from platform_backend.core.llm import get_chat_client
     from platform_backend.main import create_app
 
     from . import _fake_agent as fake

@@ -19,12 +19,14 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
-from platform_backend import apptainers as apptainers_mod
-from platform_backend import pack_catalog
-from platform_backend import audit, prefs, secrets
-from platform_backend.auth import AuthenticatedUser, require_user
-from platform_backend.config import Settings, get_settings
-from platform_backend.tools import Catalog, load_catalog
+from platform_backend.runner import apptainers as apptainers_mod
+from platform_backend.packs import pack_catalog
+from platform_backend.core import audit
+from platform_backend.stores import prefs
+from platform_backend.stores import secrets
+from platform_backend.core.auth import AuthenticatedUser, require_user
+from platform_backend.core.config import Settings, get_settings
+from platform_backend.packs.tools import Catalog, load_catalog
 
 log = logging.getLogger(__name__)
 

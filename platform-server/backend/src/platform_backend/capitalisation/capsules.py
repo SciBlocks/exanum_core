@@ -33,8 +33,8 @@ from provenance.capsule import (
     new_capsule_id,
 )
 
-from platform_backend import runs
-from platform_backend.execution import machine_name
+from platform_backend.execution import runs
+from platform_backend.execution.machines import machine_name
 
 log = logging.getLogger(__name__)
 

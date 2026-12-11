@@ -17,8 +17,9 @@ import pytest
 from provenance import ObjectStore, ProvenanceRecord
 from provenance.capsule import load_manifest
 
-from platform_backend import capsules, runs
+from platform_backend.capitalisation import capsules
 
+from platform_backend.execution import runs
 from .test_auth_mock import _env  # noqa: F401  — tmp roots, see test_runs_provenance
 
 

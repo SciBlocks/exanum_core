@@ -132,7 +132,7 @@ stateDiagram-v2
     NoMachine --> [*]
 ```
 
-`platform_backend/execution.py` is the host's half of the bargain: a container is
+`platform_backend/execution/machines.py` is the host's half of the bargain: a container is
 started → it becomes a machine and the default; a container is stopped → the
 machine goes with it. Nothing else. A machine here always corresponds to something
 actually mounted.
@@ -216,7 +216,7 @@ record you never wrote.
 ### The run record
 
 `remote_executions` was in the schema and written by nobody: provenance covered the
-conversation and none of the calculation. `platform_backend/runs.py` fixes that,
+conversation and none of the calculation. `platform_backend/execution/runs.py` fixes that,
 with three rules:
 
 - **Read from the registry, never from the tool's answer.** `hpc_submit` returns

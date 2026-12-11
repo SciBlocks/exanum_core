@@ -15,9 +15,9 @@ import pytest
 import yaml
 from agent_slapsci.service import protocol as p
 
-from platform_backend import agent_session
-from platform_backend.server_config import ChatConfig, ServerConfig, SlapsciServerConfig
-from platform_backend.tools import Catalog, CatalogEntry, FunctionEntry, UserSelection
+from platform_backend.conversation import agent_session
+from platform_backend.core.server_config import ChatConfig, ServerConfig, SlapsciServerConfig
+from platform_backend.packs.tools import Catalog, CatalogEntry, FunctionEntry, UserSelection
 
 from . import _fake_agent as fake
 

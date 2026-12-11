@@ -28,9 +28,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from pack_kit import containers, install as pack_install, known_containers, registry, scaffold
 from pack_kit import panels as kit_panels
-from platform_backend.auth import AuthenticatedUser, require_user
-from platform_backend.config import Settings, get_settings
-from platform_backend.panels import ROLE_CAPABILITIES
+from platform_backend.core.auth import AuthenticatedUser, require_user
+from platform_backend.core.config import Settings, get_settings
+from platform_backend.packs.panels import ROLE_CAPABILITIES
 
 log = logging.getLogger(__name__)
 

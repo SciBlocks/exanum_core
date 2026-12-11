@@ -135,7 +135,7 @@ stateDiagram-v2
     AucuneMachine --> [*]
 ```
 
-`platform_backend/execution.py` est la moitié hôte du contrat : un conteneur
+`platform_backend/execution/machines.py` est la moitié hôte du contrat : un conteneur
 démarre → il devient une machine et le défaut ; un conteneur s'arrête → la machine
 part avec lui. Rien d'autre. Une machine ici correspond toujours à quelque chose de
 réellement monté.
@@ -223,7 +223,7 @@ trouver vaut mieux qu'un relevé qu'on n'a jamais écrit.
 ### Le relevé d'exécution
 
 `remote_executions` était dans le schéma et écrit par personne : la provenance
-couvrait la conversation et rien du calcul. `platform_backend/runs.py` corrige
+couvrait la conversation et rien du calcul. `platform_backend/execution/runs.py` corrige
 cela, avec trois règles :
 
 - **Lire dans le registre, jamais dans la réponse de l'outil.** `hpc_submit`

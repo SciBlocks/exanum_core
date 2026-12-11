@@ -3,7 +3,7 @@
 Stockage : un fichier JSON par user_id sous Settings.preferences_root.
 
 Note importante sur les **secrets** : les clés API ne passent JAMAIS par ce module.
-Elles sont stockées séparément dans platform_backend.secrets (mode 0600). C'est
+Elles sont stockées séparément dans platform_backend.stores.secrets (mode 0600). C'est
 intentionnel : tools.json peut être lu/dumpé par debug, les clés ne doivent pas
 y apparaître.
 
@@ -16,7 +16,7 @@ import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
-from platform_backend.tools import Catalog, UserSelection
+from platform_backend.packs.tools import Catalog, UserSelection
 
 log = logging.getLogger(__name__)
 
@@ -155,7 +155,7 @@ def effective_selections_for_user(
     if not prefs.get("enabled"):
         # Premier login : pas de prefs → on prend les défauts du catalogue.
         # Le user verra dans l'UI ce qui est activé et pourra ajuster.
-        from platform_backend.tools import _default_selections
+        from platform_backend.packs.tools import _default_selections
         return _default_selections(catalog)
     cleaned, _warnings = validate_against_catalog(prefs, catalog)
     return prefs_to_selections(cleaned, catalog)

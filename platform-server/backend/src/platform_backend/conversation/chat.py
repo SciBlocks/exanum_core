@@ -10,17 +10,17 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel
 from slapsci import ConversationHistory
 
-from platform_backend import agent_session
-from platform_backend import pack_catalog
-from platform_backend import pack_install
-from platform_backend import prefs as user_prefs
-from platform_backend import secrets as user_secrets
-from platform_backend.auth import AuthenticatedUser, require_user
-from platform_backend.config import Settings, get_settings
-from platform_backend.llm import get_chat_client
-from platform_backend.server_config import ServerConfig, load_server_config
-from platform_backend.tools import load_catalog
-from platform_backend import runs
+from platform_backend.conversation import agent_session
+from platform_backend.packs import pack_catalog
+from platform_backend.packs import pack_install
+from platform_backend.stores import prefs as user_prefs
+from platform_backend.stores import secrets as user_secrets
+from platform_backend.core.auth import AuthenticatedUser, require_user
+from platform_backend.core.config import Settings, get_settings
+from platform_backend.core.llm import get_chat_client
+from platform_backend.core.server_config import ServerConfig, load_server_config
+from platform_backend.packs.tools import load_catalog
+from platform_backend.execution import runs
 from provenance import (
     LLMCall,
     ObjectStore,

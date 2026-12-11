@@ -15,8 +15,7 @@ import pytest
 
 from provenance import ObjectStore
 
-from platform_backend import runs
-
+from platform_backend.execution import runs
 # The settings harness — tmp roots for provenance, objects and the server config.
 # Imported rather than moved to conftest.py: it is `autouse`, and in conftest it
 # would apply to every backend test module, several of which read the real
@@ -180,8 +179,7 @@ def test_a_job_submitted_during_a_turn_reaches_the_record_on_disk(
     import yaml
     from pathlib import Path
 
-    from platform_backend import agent_session
-
+    from platform_backend.conversation import agent_session
     from . import _fake_agent as fake
     from .test_auth_mock import _client
 

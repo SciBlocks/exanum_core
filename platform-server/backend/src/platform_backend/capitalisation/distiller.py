@@ -40,8 +40,8 @@ from methods.draft import MethodDraft, json_schema, substitutions_by_file, to_me
 from methods.model import Step, dumps, parse
 from methods.validate import errors, validate
 
-from platform_backend.agent_session import GeneratedConfig, provider_and_model
-from platform_backend.server_config import ServerConfig
+from platform_backend.conversation.agent_session import GeneratedConfig, provider_and_model
+from platform_backend.core.server_config import ServerConfig
 
 log = logging.getLogger(__name__)
 

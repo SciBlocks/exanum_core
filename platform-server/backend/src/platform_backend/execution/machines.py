@@ -42,7 +42,7 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
-from platform_backend.config import get_settings
+from platform_backend.core.config import get_settings
 
 log = logging.getLogger(__name__)
 

@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from pack_kit import containers, registry, scaffold
-from platform_backend import execution
-from platform_backend.auth import AuthenticatedUser, require_user
-from platform_backend.config import Settings, get_settings
+from platform_backend.execution import machines
+from platform_backend.core.auth import AuthenticatedUser, require_user
+from platform_backend.core.config import Settings, get_settings
 
 log = logging.getLogger(__name__)
 
@@ -200,7 +200,7 @@ async def delete_session(
 
     for name in names:
         if name:
-            execution.unregister(name)
+            machines.unregister(name)
     return {"status": "stopped"}
 
 
@@ -295,7 +295,7 @@ async def start_sidecar(
     # fixed, so the declaration is correct, and a command sent too early fails
     # saying the instance is not there — which is the truth, and better than a
     # target that silently does not exist.
-    execution.register(entry, settings.workspace_root / user.user_id)
+    machines.register(entry, settings.workspace_root / user.user_id)
     return _sidecar_info(settings, session_id, entry)
 
 
@@ -316,7 +316,7 @@ async def stop_sidecar(
     # After the stop succeeded, not before: a machine that outlives its container
     # is the one failure mode worth avoiding here — the agent would submit into
     # nothing and read the silence as a job that produced no output.
-    execution.unregister(name)
+    machines.unregister(name)
     return {"status": "stopped"}
 
 

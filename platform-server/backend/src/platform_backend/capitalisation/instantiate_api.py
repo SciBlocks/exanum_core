@@ -36,9 +36,9 @@ from methods.library import load_library
 from methods.model import Method
 from provenance.capsule import load_manifest
 
-from platform_backend import runs
-from platform_backend.auth import AuthenticatedUser, require_user
-from platform_backend.config import Settings, get_settings
+from platform_backend.execution import runs
+from platform_backend.core.auth import AuthenticatedUser, require_user
+from platform_backend.core.config import Settings, get_settings
 
 log = logging.getLogger(__name__)
 

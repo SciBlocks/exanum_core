@@ -28,8 +28,8 @@ import logging
 from pathlib import Path
 
 from pack_kit import registry
-from platform_backend.agent_session import HEAD_PACK
-from platform_backend.tools import CatalogEntry
+from platform_backend.conversation.agent_session import HEAD_PACK
+from platform_backend.packs.tools import CatalogEntry
 
 log = logging.getLogger(__name__)
 

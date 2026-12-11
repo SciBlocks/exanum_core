@@ -94,7 +94,7 @@ in the code, not yet in the deployment.
 | backend | `platform-server/backend/src/platform_backend/` | 8000 | auth, chat/agents, packs, methods, capsules, provenance, proxying panels |
 | gateway-node | `agent-runner/gateway-node/src/server.ts` | 9000 | PTY over WebSocket, `/web/*` reverse proxy for containerised UIs |
 | docker-ctrl | `agent-runner/docker-ctrl/src/docker_ctrl/` | 9001 | sessions, sidecars, images, workspace API — Docker **and** Apptainer |
-| panels | spawned by `platform_backend/panels.py` | ephemeral, loopback | one always-on-memory server per (user, pack, panel), capability-gated |
+| panels | spawned by `platform_backend/packs/panels.py` | ephemeral, loopback | one always-on-memory server per (user, pack, panel), capability-gated |
 | slapsci-server | sibling repo, optional | 8001 | OpenAI-compatible LLM proxy, only for deployments that want it |
 
 Start everything with `./scripts/dev.sh` — never a bare `uv sync`; see §2.8.
@@ -148,7 +148,7 @@ code and one directory of notes now installs one library instead of a stack.
 The head agent is **a pack like any other** — `system_packs/conversation/` — versioned,
 editable, and checkable with `agent-slapsci --validate`. The backend composes a
 session from three layers, in order of specificity
-(`platform_backend/agent_session.py::build_agent_config`):
+(`platform_backend/conversation/agent_session.py::build_agent_config`):
 
 ```mermaid
 flowchart TB
@@ -233,7 +233,7 @@ Points that are easy to get wrong and are load-bearing:
 ## 2.6 Where a calculation becomes possible
 
 The list of run targets is written by the **host**, at mount time
-(`platform_backend/execution.py`). `hpc_add_machine` is deliberately absent from
+(`platform_backend/execution/machines.py`). `hpc_add_machine` is deliberately absent from
 `packs/remote_execution`, so if the host does not write `machines.yaml`, nobody
 does — and the agent correctly answers "no default set".
 
@@ -242,7 +242,7 @@ sequenceDiagram
     participant UI as Packs / Terminal tab
     participant BE as backend /sessions/{id}/sidecars
     participant DC as docker-ctrl
-    participant EX as platform_backend.execution
+    participant EX as platform_backend.execution.machines
     participant HR as hpc_remote
 
     UI->>BE: POST {name, pack?}

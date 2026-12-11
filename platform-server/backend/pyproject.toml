@@ -25,7 +25,7 @@ dependencies = [
     "aom-web",
     # What the hpc_remote tools are built on. The tools themselves are NOT a
     # dependency: they ship in `packs/remote_execution/tools/hpc_remote/` and
-    # `platform_backend.execution` loads them from there — it declares a machine
+    # `platform_backend.execution.machines` loads them from there — it declares a machine
     # when a container is mounted, and hpc_add_machine is the only writer of
     # machines.yaml.
     "remotemanager",

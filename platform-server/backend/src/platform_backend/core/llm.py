@@ -4,7 +4,7 @@ from functools import lru_cache
 
 from openai import AsyncOpenAI
 
-from platform_backend.server_config import load_server_config
+from platform_backend.core.server_config import load_server_config
 
 
 @lru_cache

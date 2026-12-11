@@ -30,10 +30,16 @@ from methods.library import load_library
 
 import logging
 
-from platform_backend import agent_session, capsules, distiller, promotion
-from platform_backend.server_config import load_server_config
-from platform_backend.auth import AuthenticatedUser, require_user
-from platform_backend.config import Settings, get_settings
+from platform_backend.conversation import agent_session
+
+from platform_backend.capitalisation import capsules
+
+from platform_backend.capitalisation import distiller
+
+from platform_backend.capitalisation import promotion
+from platform_backend.core.server_config import load_server_config
+from platform_backend.core.auth import AuthenticatedUser, require_user
+from platform_backend.core.config import Settings, get_settings
 
 log = logging.getLogger(__name__)
 

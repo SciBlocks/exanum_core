@@ -983,9 +983,9 @@ Build order, and it inverts the intuition — **the capsule before the method**:
 1. ~~**the content-addressed store** behind the hashes that already exist~~ —
    **built**, `provenance/store.py`. See below;
 2. ~~**the capsule format, `run.sh`, and the acceptance**~~ — **built**: the
-   execution path reports what it ran (`platform_backend/runs.py`), a run
+   execution path reports what it ran (`platform_backend/execution/runs.py`), a run
    freezes into a capsule (`provenance/capsule.py`,
-   `platform_backend/capsules.py`), and the capsule is replayed with an empty
+   `platform_backend/capitalisation/capsules.py`), and the capsule is replayed with an empty
    `$HOME` and a rebuilt environment (`provenance/replay.py`). See below;
 3. ~~**the method format, `system_packs/methods` and the promotion gesture**~~ —
    **built**: the three kinds of slot, the validator, the library, the refusal,
@@ -1004,7 +1004,7 @@ unshareable — so step 3 is meaningless before step 2.
 `ProvenanceRecord` named bytes — `prompt_hash`, `arguments_hash`, `result_hash`,
 `script_hash` — that nothing kept. `provenance/store.py` keeps them:
 `put`/`put_text`/`put_file` → digest, `get`/`open` → bytes, `verify`/`verify_all`
-→ integrity. `platform_backend.chat` writes through it on both routes, so a
+→ integrity. `platform_backend.conversation.chat` writes through it on both routes, so a
 record's hashes now resolve, and two tests assert exactly that through the real
 endpoints rather than through a helper.
 
@@ -1050,7 +1050,7 @@ else's inputs.
 `remote_executions` was in the schema from the first day and **written by
 nobody**. A record could state that a turn had submitted a job without stating
 which script went to which machine — provenance of the conversation, none of the
-calculation. `platform_backend/runs.py` fills it, and three decisions carry it.
+calculation. `platform_backend/execution/runs.py` fills it, and three decisions carry it.
 
 **Read the registry, not the tool's answer.** `hpc_submit` returns prose for a
 model: a handle, a run directory, a clipped message. Parsing that would be the
@@ -1095,7 +1095,7 @@ in the module — `machines.yaml` and `jobs.json` are read from disk per call.
 #### The capsule, and the check that finds the pseudopotentials
 
 `provenance/capsule.py` writes the format and knows nothing else;
-`platform_backend/capsules.py` knows where the pieces are — the job registry,
+`platform_backend/capitalisation/capsules.py` knows where the pieces are — the job registry,
 the pack that owns the container, the run directory `hpc_fetch` brought back.
 Measured end to end: a job submitted on a localhost machine, fetched, frozen,
 and **replayed in a directory that never existed when it was submitted**,
@@ -1190,7 +1190,7 @@ archive would show up. `code_artifact_hash` is also still written by nobody.
 
 #### The promotion gesture
 
-`platform_backend/promotion.py`, four routes under `/methods`, and
+`platform_backend/capitalisation/promotion.py`, four routes under `/methods`, and
 `MethodReview.tsx` behind a **Capitaliser** button beside the composer.
 
 **The button adds a message, not a capability.** It fetches a server-held
@@ -1229,7 +1229,7 @@ exist to prevent.
 
 #### The capsule's trigger, and the binding
 
-`platform_backend/capsules_api.py`: `POST /capsules` freezes a job, `GET
+`platform_backend/capitalisation/capsules_api.py`: `POST /capsules` freezes a job, `GET
 /capsules/jobs` lists what could be, `POST /capsules/{id}/replay` runs the
 acceptance. Until it existed a capsule was built by calling a function, so
 nobody built one and the promotion gesture had nothing to bind to.
@@ -1432,9 +1432,9 @@ before the frontend answers it would hang every write.
 | **Stop** | `POST /chat/cancel` → `controller.cancel()`, the button taking Send's place while a turn runs. It is the server call that stops the turn — aborting the stream only stops watching it. An interrupted turn is closed in the model's history, so the roles keep alternating and the agent knows tools already ran |
 | **the token counter** | `EventType.USAGE` per model round trip, input and output kept apart, attributed to the model that produced it; session totals ride on the event, and every call lands in provenance as its own `LLMCall` — the granularity an energy figure needs. Absent, not zero, when a provider reports nothing |
 | **the object store** | `provenance/store.py` — the bytes the provenance hashes had always named and nobody kept. Content-addressed on the digest format `chat.py` was already writing, so records that predate it resolve unchanged; atomic writes, digests validated before they reach the filesystem, objects read-only on disk, `verify_all` for integrity. Both chat routes write through it, and the tests resolve a prompt, a reply, a tool's arguments and its result **back to their bytes through the real endpoints** — §8 |
-| **the run record** | `remote_executions` was in the schema and written by nobody: provenance covered the conversation and none of the calculation. `platform_backend/runs.py` reads `hpc_remote`'s own `jobs.json` — never the tool's prose — and a set difference over job handles says which jobs a turn started. `hpc_submit` now keeps the **jobscript** it built, so `script_hash` resolves to what ran rather than to what was asked for. `stdout`/`stderr` stay absent on purpose: `hpc_output` clips. Verified end to end through `/chat/stream`, and the timing assertion is mutation-checked — §8 |
+| **the run record** | `remote_executions` was in the schema and written by nobody: provenance covered the conversation and none of the calculation. `platform_backend/execution/runs.py` reads `hpc_remote`'s own `jobs.json` — never the tool's prose — and a set difference over job handles says which jobs a turn started. `hpc_submit` now keeps the **jobscript** it built, so `script_hash` resolves to what ran rather than to what was asked for. `stdout`/`stderr` stay absent on purpose: `hpc_output` clips. Verified end to end through `/chat/stream`, and the timing assertion is mutation-checked — §8 |
 | **hpc_remote, repatriated** | the tools ship inside `packs/remote_execution/tools/hpc_remote/` instead of being installed from an untracked directory in a sibling `remotemanager` checkout. Loaded by the pack through `file:` and by the backend through a path; `tools-for-agent-hpc` is gone from both pyprojects. Naming the module file rather than the re-exporting package makes `SUPPORTS_EXPLICIT_ROOT` structural |
-| **the capsule** | `provenance/capsule.py` writes the format, `platform_backend/capsules.py` assembles it from the registry, the pack's container and the fetched run directory. `job.sh` kept verbatim as evidence, `run.sh` generated with one visible `sed` over the absolute rundir. Measured: a job submitted, fetched, frozen and **replayed in a directory that never existed**, same result. `external_references` reports the `.UPF` a deck names and the capsule lacks — the pseudopotential trap caught with no QE knowledge anywhere — and `replayable` is a conclusion that stays `false` while anything is unaccounted for. **Not** yet replayed on a clean machine with an empty `$HOME`: that is the acceptance, and it is owed — §8 |
+| **the capsule** | `provenance/capsule.py` writes the format, `platform_backend/capitalisation/capsules.py` assembles it from the registry, the pack's container and the fetched run directory. `job.sh` kept verbatim as evidence, `run.sh` generated with one visible `sed` over the absolute rundir. Measured: a job submitted, fetched, frozen and **replayed in a directory that never existed**, same result. `external_references` reports the `.UPF` a deck names and the capsule lacks — the pseudopotential trap caught with no QE knowledge anywhere — and `replayable` is a conclusion that stays `false` while anything is unaccounted for. **Not** yet replayed on a clean machine with an empty `$HOME`: that is the acceptance, and it is owed — §8 |
 | **the acceptance** | `provenance/replay.py` — a capsule re-executed with an empty `$HOME`, an environment rebuilt from an allowlist, and the whole thing staged away from its own tree. Results are **re-hashed against the manifest**, not judged by the exit code: measured on two real jobs, the one reaching into `$HOME` for a file the capsule never carried **exits 0** and is caught only by `differ: energy.out`. `volatile` names what cannot match by construction. CLI: `python -m provenance.replay <capsule>`. **Not** yet run inside a container — §8 |
 | **the method format** | `methods/` — the three kinds of slot as a discriminated union, so a `derived` slot without an owner and a rule fails to parse rather than to lint; unknown keys refused everywhere, because a `value:` silently dropped from a `given` slot is the worst outcome a hand-edited format has. Errors ("this is not a method") kept apart from warnings ("it is, and weak"), `refusal()` on `requires:` through the same `Pack.refusal()` as `use_pack`, a library that reports malformed files instead of skipping them, and `neighbours()` for the review screen. `python -m methods <file> --packs-root packs`. Consumed by nobody yet — §8 |
 | **`system_packs/methods`** | the library's index: an ontology where `mth:Pitfall` is `owl:disjointWith mth:Method` — so a query for a method **cannot** return a failure, structurally — and where `mth:decidedBy` has `mth:DerivedSlot` as its domain, not `mth:Slot`. Read-only tools over the files, and `find_method`/`read_method`/`list_methods` wired into **`system_packs/conversation`** so the lookup is the head agent's obligation rather than a delegation it has to think of. Every pack and admin config validates. The graph itself is **empty**: no ingestion, deliberately, until there are methods — §8 |
@@ -1478,7 +1478,7 @@ before the frontend answers it would hang every write.
   registry paths belong there, not in a calculation ontology.
 - **the local/HPC control itself** — §7. Half of it landed: mounting a container
   declares it as a machine and makes it the default, stopping it withdraws it
-  (`platform_backend.execution`, called from start/stop of a sidecar). What is
+  (`platform_backend.execution.machines`, called from start/stop of a sidecar). What is
   missing is the *choice* — an HPC profile nobody writes, and a control to pick
   between targets. Until then the rule is "the last container mounted", which is
   what the gesture already means.

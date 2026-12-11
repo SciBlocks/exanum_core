@@ -17,8 +17,8 @@ from fastapi.testclient import TestClient
 
 from methods.model import load, parse
 
-from platform_backend import promotion
-from platform_backend.llm import get_chat_client
+from platform_backend.capitalisation import promotion
+from platform_backend.core.llm import get_chat_client
 from platform_backend.main import create_app
 
 from .test_auth_mock import _env, _fake_client  # noqa: F401  — tmp roots
@@ -134,7 +134,7 @@ def test_the_library_root_follows_the_packs_root(tmp_path, monkeypatch) -> None:
     method `find_method` could not see. `<packs_root>/../method_library` is
     literally the packs' own expression.
     """
-    from platform_backend.config import Settings
+    from platform_backend.core.config import Settings
 
     monkeypatch.delenv("PLATFORM_METHODS_ROOT", raising=False)
     settings = Settings(packs_root=tmp_path / "somewhere" / "packs")
@@ -430,7 +430,7 @@ reference:
 
 def client_tmp_path(client) -> Path:
     """The workspace root the client fixture pinned, back from the settings."""
-    from platform_backend.config import get_settings
+    from platform_backend.core.config import get_settings
 
     return get_settings().workspace_root.parent
 

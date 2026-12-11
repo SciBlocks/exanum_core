@@ -18,7 +18,7 @@ handles, ce qui rend les appels reproductibles d'un tour de conversation à l'au
 Rien à installer : ces outils **font partie du pack** qui les déclare. Ils
 vivent dans `packs/remote_execution/tools/hpc_remote/` et sont chargés depuis là
 par leurs deux consommateurs — le pack par `file:` dans son `config.yaml`, et
-`platform_backend.execution` par chemin, puisque c'est lui qui écrit
+`platform_backend.execution.machines` par chemin, puisque c'est lui qui écrit
 `machines.yaml` au montage d'un conteneur.
 
 Seule dépendance réelle : `remotemanager`, la bibliothèque sur laquelle ces

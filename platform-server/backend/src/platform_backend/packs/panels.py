@@ -46,9 +46,9 @@ from pack_kit import containers
 from pack_kit import known_containers as known_containers_reader
 from pack_kit import panels as kit_panels
 from pack_kit import registry
-from platform_backend.agent_session import HEAD_PACK
-from platform_backend.auth import AuthBackend, AuthenticatedUser, get_auth_backend, require_user
-from platform_backend.config import Settings, get_settings
+from platform_backend.conversation.agent_session import HEAD_PACK
+from platform_backend.core.auth import AuthBackend, AuthenticatedUser, get_auth_backend, require_user
+from platform_backend.core.config import Settings, get_settings
 
 log = logging.getLogger(__name__)
 

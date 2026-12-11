@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel
 
-from platform_backend.config import get_settings
+from platform_backend.core.config import get_settings
 
 
 class SlapsciServerConfig(BaseModel):

@@ -255,7 +255,7 @@ library added afterwards.
 ```mermaid
 sequenceDiagram
     participant FE as Packs.tsx
-    participant BE as platform_backend/panels.py
+    participant BE as platform_backend/packs/panels.py
     participant PK as pack_kit.panels
     participant PROV as provider (entry point)
     participant SRV as always-on-memory server
@@ -273,7 +273,7 @@ sequenceDiagram
     FE->>BE: iframe → /packs/{pack}/panels/{id}/app/…  (reverse proxy)
 ```
 
-Three responsibilities in `platform_backend/panels.py`, and not one more:
+Three responsibilities in `platform_backend/packs/panels.py`, and not one more:
 **translate a role into capabilities** (the only place that knows who the user
 is), **hold the lifecycle** (the provider says *how*, the host decides *when*), and
 **proxy** (the panel listens on loopback with no auth and open CORS — the proxy is

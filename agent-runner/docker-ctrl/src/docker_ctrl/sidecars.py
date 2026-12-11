@@ -423,7 +423,7 @@ class SidecarManager:
             #
             # A renaming bind gives one directory two names, and anything
             # crossing the boundary then has to know which one it holds. Two
-            # things do. `platform_backend.execution` declares this directory as
+            # things do. `platform_backend.execution.machines` declares this directory as
             # the machine's workdir, and it can only know the HOST path — under
             # the old bind a job then tried `mkdir /home/<user>/…` inside the
             # container and got "Permission denied", which reads as a rights

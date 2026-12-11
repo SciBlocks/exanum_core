@@ -6,21 +6,19 @@ import uvicorn
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from platform_backend.auth import AuthenticatedUser, get_auth_backend, require_user
-from platform_backend.catalog import router as catalog_router
-from platform_backend.chat import router as chat_router
-from platform_backend.config import Settings, get_settings
-from platform_backend.capsules_api import router as capsules_router
-from platform_backend.instantiate_api import router as instantiate_router
-from platform_backend.methods_api import router as methods_router
-from platform_backend.pack_install import router as pack_install_router
-from platform_backend.panels import router as panels_router, shutdown_all as shutdown_panels
-from platform_backend.sessions import router as sessions_router
-from platform_backend.tools import load_toolset
-from platform_backend.workspace import router as workspace_router, sidecars_router
-from platform_backend import system_packs
-
-
+from platform_backend.core.auth import AuthenticatedUser, get_auth_backend, require_user
+from platform_backend.packs.catalog import router as catalog_router
+from platform_backend.conversation.chat import router as chat_router
+from platform_backend.core.config import Settings, get_settings
+from platform_backend.capitalisation.capsules_api import router as capsules_router
+from platform_backend.capitalisation.instantiate_api import router as instantiate_router
+from platform_backend.capitalisation.methods_api import router as methods_router
+from platform_backend.packs.pack_install import router as pack_install_router
+from platform_backend.packs.panels import router as panels_router, shutdown_all as shutdown_panels
+from platform_backend.runner.sessions import router as sessions_router
+from platform_backend.packs.tools import load_toolset
+from platform_backend.runner.workspace import router as workspace_router, sidecars_router
+from platform_backend.packs import system_packs
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     await load_toolset()

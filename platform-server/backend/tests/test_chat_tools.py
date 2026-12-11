@@ -19,9 +19,9 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from platform_backend.config import get_settings
+from platform_backend.core.config import get_settings
 from platform_backend.main import create_app
-from platform_backend.server_config import load_server_config
+from platform_backend.core.server_config import load_server_config
 
 from . import _fake_agent as fake
 
@@ -54,8 +54,7 @@ def _env(tmp_path: Path, monkeypatch):
 
 def _client_with(events) -> TestClient:
     """A client whose head agent replays *events* instead of calling a model."""
-    from platform_backend import agent_session
-
+    from platform_backend.conversation import agent_session
     async def _fake_controller(key, generated):
         return fake.FakeController(events, session_id=key)
 
