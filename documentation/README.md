@@ -29,6 +29,10 @@ is designed and still owed. It is written to be usable as presentation material.
 | 7 | [`07-interfaces.md`](07-interfaces.md) | HTTP surface, event stream, configuration, stores | developers |
 | 8 | [`08-roadmap.md`](08-roadmap.md) | What is built, what is owed, what was rejected — **including the shared results memory** | steering |
 
+Design notes — proposals under discussion, written before the code they describe:
+
+- [`design/execution-on-haps.md`](design/execution-on-haps.md) — running calculations through published HAPS applications instead of agent-written scripts; the execution library that owns the four verbs
+
 ---
 
 ## The three-minute version
