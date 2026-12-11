@@ -51,9 +51,24 @@ CHECKOUTS=(
     "nary-extractor-slapsci    hopa_aom/extractor/nary_extractor_slapsci"
 )
 
+# Taken from their published tag even when a checkout sits beside us. The AOM
+# chain is one FORMAT GENERATION: every pack's memory is written in the schema
+# of the 0.x tags (schéma v1, `system_state`), while the checkouts carry the
+# 1.x format in preparation (`db_info`, `nodes`), which refuses those bases —
+# "no db_info.schema_version: this is not an AOM 1.0.1 database". Overlaying
+# one brick would mix the two; overlaying all would make every memory
+# unreadable. Remove a name here only once the packs' memories are migrated.
+# EXANUM_OVERLAY_AOM=1 overlays them anyway, to work on the new format.
+FROM_TAG=" aom-format aom-query aom-ingest aom-web "
+
 if [ "${EXANUM_PUBLISHED_ONLY:-0}" != 1 ]; then
     for entry in "${CHECKOUTS[@]}"; do
         read -r dist dir <<<"$entry"
+        if [[ "$FROM_TAG" == *" $dist "* && "${EXANUM_OVERLAY_AOM:-0}" != 1 ]]; then
+            [ -f "$ROOT/$dir/pyproject.toml" ] && \
+                echo "→ $dist from its tag in uv.lock (checkout $ROOT/$dir left out: AOM format generation)"
+            continue
+        fi
         if [ -f "$ROOT/$dir/pyproject.toml" ]; then
             echo "→ $dist from $ROOT/$dir (editable, --no-deps)"
             uv pip install -e "$ROOT/$dir" --no-deps --quiet

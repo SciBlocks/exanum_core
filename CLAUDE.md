@@ -683,6 +683,16 @@ facts about the transport, recorded in the design note §10: a buffer's lifespan
 ebuffer serves a deleted buffer's bytes for ~2 s in state -1, so execution-kit
 treats a negative state as lost rather than collect from a race.
 
+**The AOM chain runs from its tags, never from the checkouts beside it.** The
+hopa_aom checkouts carry the 1.x format in preparation (`db_info`, `nodes`);
+every pack's memory is in the schema of the 0.x tags (`system_state`, "schéma
+v1"). `dev-install.sh` used to overlay them like any other sibling, so the
+platform silently read the new format and refused every memory — `no
+db_info.schema_version: this is not an AOM 1.0.1 database`, while CI, on the
+tags, passed. The pins were right all along; the overlay was not. aom-format,
+aom-query, aom-ingest and aom-web are now taken from `uv.lock` unless
+`EXANUM_OVERLAY_AOM=1`, and stay so until the memories are migrated.
+
 ## Where things are
 
 ```
