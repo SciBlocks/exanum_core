@@ -3,8 +3,8 @@ from __future__ import annotations
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
-from platform_backend.auth import AuthenticatedUser, require_user
-from platform_backend.config import Settings, get_settings
+from platform_backend.core.auth import AuthenticatedUser, require_user
+from platform_backend.core.config import Settings, get_settings
 
 router = APIRouter(prefix="/sessions", tags=["workspace"])
 

@@ -34,7 +34,7 @@ pack-kit                  = { git = "https://gitlab.com/l_sim/ia_tools/pack-kit.
 tools-for-agent           = { git = "https://gitlab.com/l_sim/ia_tools/tools_for_agent.git", tag = "v0.1.1" }
 # What packs/remote_execution runs on. Its tools ship INSIDE the pack
 # (`packs/remote_execution/tools/hpc_remote/`) and both consumers load them from
-# there — the pack by `file:`, the backend by path in `platform_backend.execution`.
+# there — the pack by `file:`, the backend by path in `platform_backend.execution.machines`.
 remotemanager             = { git = "https://gitlab.com/l_sim/remotemanager.git", tag = "v0.15.1" }
 # The memory, from hopa_aom — the reference home of AOM since it was split out
 # of always-on-memory. aom-ingest ships `memory_tools`, the module every pack

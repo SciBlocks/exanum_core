@@ -113,7 +113,7 @@ agents:
             - check_method       # errors, warnings, and whether it may attach
             - similar_methods    # what already covers the same ground
           # No `env:`. The module reads METHODS_ROOT and METHODS_PACKS_ROOT at
-          # import, and the HOST exports both (platform_backend.system_packs):
+          # import, and the HOST exports both (platform_backend.packs.system_packs):
           # this pack lives in system_packs/, so `{here}/..` is no longer the
           # packs root, and a guess written here would overwrite the host's
           # answer in os.environ for every pack loaded after it.

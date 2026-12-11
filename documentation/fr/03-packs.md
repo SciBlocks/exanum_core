@@ -259,7 +259,7 @@ chaque bibliothèque ajoutée ensuite.
 ```mermaid
 sequenceDiagram
     participant FE as Packs.tsx
-    participant BE as platform_backend/panels.py
+    participant BE as platform_backend/packs/panels.py
     participant PK as pack_kit.panels
     participant PROV as fournisseur (point d'entrée)
     participant SRV as serveur always-on-memory
@@ -277,7 +277,7 @@ sequenceDiagram
     FE->>BE: iframe → /packs/{pack}/panels/{id}/app/…  (reverse proxy)
 ```
 
-Trois responsabilités dans `platform_backend/panels.py`, et pas une de plus :
+Trois responsabilités dans `platform_backend/packs/panels.py`, et pas une de plus :
 **traduire un rôle en capacités** (le seul endroit qui sait qui est
 l'utilisateur), **tenir le cycle de vie** (le fournisseur dit *comment*, l'hôte
 décide *quand*), et **proxifier** (le panneau écoute sur la boucle locale, sans

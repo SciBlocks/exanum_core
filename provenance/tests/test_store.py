@@ -17,7 +17,7 @@ from provenance import (
 def test_digest_matches_what_chat_py_has_always_written() -> None:
     """The compatibility constraint, pinned.
 
-    `platform_backend.chat._sha256` was `"sha256:" + sha256(text.encode())`.
+    `platform_backend.conversation.chat._sha256` was `"sha256:" + sha256(text.encode())`.
     Records written before the store exist on disk with those strings; if this
     ever diverges, every one of them stops resolving.
     """

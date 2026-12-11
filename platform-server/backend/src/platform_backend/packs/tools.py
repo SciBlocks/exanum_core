@@ -23,6 +23,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 import yaml
+
+import platform_backend
 from slapsci.utils.tool_manager import (
     ToolRegistry,
     convert_to_openai_format,
@@ -31,8 +33,11 @@ from slapsci.utils.tool_manager import (
 
 log = logging.getLogger(__name__)
 
-# Le YAML catalogue vit côté serveur central, à la racine du package backend.
-_BACKEND_ROOT = Path(__file__).resolve().parent.parent.parent
+# The catalogue YAML lives on the central server, at the root of the backend
+# project (platform-server/backend/). Anchored on the PACKAGE, not on this
+# module: counting `.parent`s from `__file__` broke the day this module moved
+# into a sub-package, and the catalogue silently came back empty.
+_BACKEND_ROOT = Path(platform_backend.__file__).resolve().parents[2]
 _CONFIG_PATH = _BACKEND_ROOT / "tools_config.yaml"
 
 
@@ -286,13 +291,13 @@ def load_catalog(config_path: Path | None = None) -> Catalog:
 @dataclass
 class UserSelection:
     """Décrit ce que l'user a activé pour un id donné — sera typiquement
-    construit depuis le JSON prefs (platform_backend.prefs).
+    construit depuis le JSON prefs (platform_backend.stores.prefs).
     """
     enabled: bool
     enabled_functions: list[str] | None = None  # None = utiliser default_enabled du catalogue
     options: dict = field(default_factory=dict)
     # Les api_keys ne passent PAS par ce chemin : elles sont injectées en env vars
-    # par le caller (chat.py) via platform_backend.secrets.
+    # par le caller (chat.py) via platform_backend.stores.secrets.
 
 
 def build_toolset(

@@ -4,8 +4,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from platform_backend import system_packs
-from platform_backend.config import Settings
+from platform_backend.packs import system_packs
+from platform_backend.core.config import Settings
 
 REPO_SYSTEM_PACKS = Path(__file__).resolve().parents[3] / "system_packs"
 

@@ -19,8 +19,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from platform_backend import runs
-from platform_backend.llm import get_chat_client
+from platform_backend.execution import runs
+from platform_backend.core.llm import get_chat_client
 from platform_backend.main import create_app
 
 from .test_auth_mock import _env, _fake_client  # noqa: F401  — tmp roots

@@ -6,10 +6,10 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from platform_backend.config import get_settings
-from platform_backend.llm import get_chat_client
+from platform_backend.core.config import get_settings
+from platform_backend.core.llm import get_chat_client
 from platform_backend.main import create_app
-from platform_backend.server_config import load_server_config
+from platform_backend.core.server_config import load_server_config
 
 
 class _FakeCompletions:
@@ -143,8 +143,7 @@ def test_chat_streaming_yields_chunks_and_writes_provenance(tmp_path, monkeypatc
     route, not the model — the loop it used to exercise now lives in
     agent-slapsci, and mocking the OpenAI client here would intercept nothing.
     """
-    from platform_backend import agent_session
-
+    from platform_backend.conversation import agent_session
     from . import _fake_agent as fake
 
     async def _fake_controller(key, generated):
@@ -214,8 +213,7 @@ def test_stop_interrupts_the_turn_on_the_server(monkeypatch) -> None:
     the controller, not on the request, and it would go on paying for tokens
     with nobody watching.
     """
-    from platform_backend import agent_session
-
+    from platform_backend.conversation import agent_session
     cancelled: list[bool] = []
 
     class _Controller:
@@ -241,8 +239,7 @@ def test_stop_interrupts_the_turn_on_the_server(monkeypatch) -> None:
 def test_stopping_a_session_that_is_gone_is_not_an_error(monkeypatch) -> None:
     """The button is drawn from the client's own idea of busy; a turn that ended
     between the click and the request is a race, not a failure."""
-    from platform_backend import agent_session
-
+    from platform_backend.conversation import agent_session
     monkeypatch.setattr(agent_session, "existing", lambda key: None)
 
     client = _client()
@@ -272,7 +269,7 @@ def test_provenance_records_one_llm_call_per_round_trip(tmp_path) -> None:
     model that produced it, so nothing has to be re-attributed afterwards."""
     from provenance import ObjectStore
 
-    from platform_backend.chat import _llm_calls
+    from platform_backend.conversation.chat import _llm_calls
 
     cfg = load_server_config()
     calls = _llm_calls(
@@ -305,7 +302,7 @@ def test_provenance_falls_back_to_one_untokened_call(tmp_path) -> None:
     claim zero — the record is read as a measurement."""
     from provenance import ObjectStore
 
-    from platform_backend.chat import _llm_calls
+    from platform_backend.conversation.chat import _llm_calls
 
     calls = _llm_calls(
         cfg=load_server_config(),
@@ -327,7 +324,7 @@ def test_provenance_hashes_resolve_in_the_object_store(tmp_path) -> None:
     """
     from provenance import ObjectStore
 
-    from platform_backend.chat import _llm_calls
+    from platform_backend.conversation.chat import _llm_calls
 
     store = ObjectStore(tmp_path / "objects")
     calls = _llm_calls(

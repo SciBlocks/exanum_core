@@ -8,7 +8,7 @@ replayable from it. A hash with no referent is a promise, not evidence.
 
 **The digest format is a compatibility constraint, not a style.**
 `"sha256:<hex>"` over the UTF-8 encoding of the text is exactly what
-`platform_backend.chat` has been writing into records all along. Records
+`platform_backend.conversation.chat` has been writing into records all along. Records
 produced before this store therefore index it unchanged. Change the format and
 every hash already on disk stops resolving.
 

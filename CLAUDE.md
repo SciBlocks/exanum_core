@@ -82,7 +82,7 @@ Repeating them would create a second source of truth.
 **The head agent is a pack too** — `system_packs/conversation/`. The backend composes a
 session from three layers: the pack (base), the catalogue (this user's tools),
 the deployment (`server_config.yaml` decides the LLM). See
-`platform_backend/agent_session.py`.
+`platform_backend/conversation/agent_session.py`.
 
 It is a **pool of one**, deliberately: `use_pack` calls
 `AgentPool.attach_agent()`, and an `Agent` has no such method.
@@ -227,7 +227,7 @@ prints on that pack comes from `memory_tools.py`, which declares no flag — the
 pack prints it identically, and that is how you tell which module is meant.
 
 **The list of run targets is written by the host, at mount time.**
-`platform_backend.execution` declares a machine when a sidecar starts and
+`platform_backend.execution.machines` declares a machine when a sidecar starts and
 withdraws it when it stops — because `hpc_add_machine` is deliberately absent
 from `packs/remote_execution`, so if the host does not write `machines.yaml`
 nobody does, and the agent correctly answers "no default set". Register on the
@@ -325,7 +325,7 @@ where you go when what you want is a shell. Starting one also declares it as the
 default machine, so this is what unblocks the head agent.
 
 **Mounting a container declares the machine; the HEAD AGENT could not see it.**
-`platform_backend.execution` writes machines.yaml and makes the new container
+`platform_backend.execution.machines` writes machines.yaml and makes the new container
 the default — but the head agent had to attach `remote_execution` and delegate
 just to find out whether anything could run. So it planned against a target it
 could not name, and could not tell the user to mount one because it did not know
@@ -692,7 +692,7 @@ methods/               the method format — its own package, like provenance/.
 system_packs/          the packs the PLATFORM is made of — code, versioned here,
                        never installed or removed by a user. The backend
                        mounts each into packs/ as a link at startup
-                       (`platform_backend/system_packs.py`), because use_pack,
+                       (`platform_backend/packs/system_packs.py`), because use_pack,
                        the Packs page and the catalogue read one root; the
                        head agent itself is read from HERE, so a directory
                        named `conversation` in packs/ cannot become it. What
@@ -735,7 +735,7 @@ packs/                 DATA, mostly: installed and local packs. Still tracked
                         directory in the remotemanager checkout — one `git clean`
                         from gone — and were packaged only because the backend
                         imports them too. Both consumers now load them from here:
-                        the pack by `file:`, `platform_backend.execution` by path.
+                        the pack by `file:`, `platform_backend.execution.machines` by path.
                         `tests/check_*.py`, not `test_*.py`: they run their work
                         at import and print a transcript for a human, so pytest
                         collecting them would execute the whole thing
@@ -744,7 +744,14 @@ tests/                  what THIS repository ships, as opposed to what pack-kit
                         description a head agent routes on) and that no pack
                         symlink dangles
 ontologies/             core schemas, UNINSTANTIATED — a design spec, not yet wired
-platform-server/        backend (FastAPI) + frontend (React)
+platform-server/        backend (FastAPI) + frontend (React). The backend is one
+                       sub-package per domain — core, stores, conversation,
+                       packs, runner, execution, capitalisation — mapped in
+                       platform-server/backend/README.md. A root derived from
+                       `__file__` must anchor on the PACKAGE
+                       (`platform_backend.__file__`), never count parents from
+                       a module: moving `tools.py` one level down emptied the
+                       catalogue, and only five tests noticed
 agent-runner/           docker-ctrl + gateway-node, the BYOC side
 verified_information_apptainer/   measured facts, used as test fixtures
 brouillon/              superseded design docs — read, never update

@@ -14,9 +14,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pack_kit import install as pack_install
-from platform_backend import pack_install as route
-from platform_backend.auth import AuthenticatedUser
-from platform_backend.config import Settings
+from platform_backend.packs import pack_install as route
+from platform_backend.core.auth import AuthenticatedUser
+from platform_backend.core.config import Settings
 from platform_backend.main import create_app
 
 
@@ -72,7 +72,7 @@ def test_an_unsupported_url_says_what_is_supported(client):
 
 
 def test_installing_over_an_existing_pack_is_a_409(client, tmp_path, monkeypatch):
-    from platform_backend.config import get_settings
+    from platform_backend.core.config import get_settings
 
     packs_root = get_settings().packs_root
     source = packs_root / "quantum_espresso"
@@ -86,7 +86,7 @@ def test_installing_over_an_existing_pack_is_a_409(client, tmp_path, monkeypatch
 def test_a_real_pack_round_trips(client, tmp_path, monkeypatch):
     """Installer un pack existant sous un autre nom : il doit être lisible par le
     registre, donc chargeable par un agent de tête."""
-    from platform_backend.config import get_settings
+    from platform_backend.core.config import get_settings
 
     settings = get_settings()
     source = settings.packs_root / "quantum_espresso"
@@ -128,7 +128,7 @@ def test_the_route_reports_a_pack_that_would_be_refused(client, tmp_path, monkey
         "  entry_agent: loud_lead\n"
     )
 
-    from platform_backend.config import get_settings
+    from platform_backend.core.config import get_settings
 
     settings = get_settings()
     try:
@@ -174,7 +174,7 @@ def test_a_missing_prompt_is_caught_at_install(tmp_path):
 # ── Building a pack around an image from a catalogue's graph ─────────────
 
 def test_a_pack_is_built_around_an_image(client, tmp_path):
-    from platform_backend.config import get_settings
+    from platform_backend.core.config import get_settings
 
     settings = get_settings()
     image = "oras://reg.example.org/p/somecode.sif:latest"
@@ -197,7 +197,7 @@ def test_a_pack_is_built_around_an_image(client, tmp_path):
 def test_two_packs_never_wrap_the_same_image(client):
     """They would answer the same questions from two empty memories, and nothing
     would say which one to ask."""
-    from platform_backend.config import get_settings
+    from platform_backend.core.config import get_settings
 
     settings = get_settings()
     image = "oras://reg.example.org/p/twice.sif:latest"
@@ -216,7 +216,7 @@ def test_two_packs_never_wrap_the_same_image(client):
 def test_the_name_is_folded_from_the_image(client):
     """`quantum-espresso.sif:latest` has to become something that can be a
     directory, an agent key and an ontology prefix at once."""
-    from platform_backend.pack_install import _slug_from_image
+    from platform_backend.packs.pack_install import _slug_from_image
 
     assert _slug_from_image("oras://r/p/quantum-espresso.sif:latest") == "quantum_espresso"
     assert _slug_from_image("oras://r/p/zeo++.sif") == "zeo"

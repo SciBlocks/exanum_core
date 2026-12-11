@@ -96,7 +96,7 @@ séparation est dans le code, pas encore dans le déploiement.
 | backend | `platform-server/backend/src/platform_backend/` | 8000 | auth, chat/agents, packs, méthodes, capsules, provenance, proxy des panneaux |
 | gateway-node | `agent-runner/gateway-node/src/server.ts` | 9000 | PTY sur WebSocket, reverse proxy `/web/*` pour les UI conteneurisées |
 | docker-ctrl | `agent-runner/docker-ctrl/src/docker_ctrl/` | 9001 | sessions, sidecars, images, API workspace — Docker **et** Apptainer |
-| panneaux | lancés par `platform_backend/panels.py` | éphémère, loopback | un serveur always-on-memory par (utilisateur, pack, panneau), borné par capacités |
+| panneaux | lancés par `platform_backend/packs/panels.py` | éphémère, loopback | un serveur always-on-memory par (utilisateur, pack, panneau), borné par capacités |
 | slapsci-server | dépôt frère, optionnel | 8001 | proxy LLM compatible OpenAI, seulement pour les déploiements qui le veulent |
 
 Tout se lance avec `./scripts/dev.sh` — jamais un `uv sync` nu ; voir §2.8.
@@ -152,7 +152,7 @@ bibliothèque au lieu d'une pile.
 L'agent de tête est **un pack comme les autres** — `system_packs/conversation/` —
 versionné, éditable, et vérifiable par `agent-slapsci --validate`. Le backend
 compose une session à partir de trois couches, de la plus générale à la plus
-spécifique (`platform_backend/agent_session.py::build_agent_config`) :
+spécifique (`platform_backend/conversation/agent_session.py::build_agent_config`) :
 
 ```mermaid
 flowchart TB
@@ -240,7 +240,7 @@ Les points faciles à rater et qui portent tout :
 ## 2.6 Où un calcul devient possible
 
 La liste des cibles d'exécution est écrite par l'**hôte**, au moment du montage
-(`platform_backend/execution.py`). `hpc_add_machine` est délibérément absent de
+(`platform_backend/execution/machines.py`). `hpc_add_machine` est délibérément absent de
 `packs/remote_execution`, donc si l'hôte n'écrit pas `machines.yaml`, personne ne
 l'écrit — et l'agent répond correctement « aucun défaut n'est défini ».
 
@@ -249,7 +249,7 @@ sequenceDiagram
     participant UI as onglet Packs / Terminal
     participant BE as backend /sessions/{id}/sidecars
     participant DC as docker-ctrl
-    participant EX as platform_backend.execution
+    participant EX as platform_backend.execution.machines
     participant HR as hpc_remote
 
     UI->>BE: POST {name, pack?}

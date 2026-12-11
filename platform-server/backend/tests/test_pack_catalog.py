@@ -10,8 +10,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from platform_backend import pack_catalog
-from platform_backend.config import get_settings
+from platform_backend.packs import pack_catalog
+from platform_backend.core.config import get_settings
 from platform_backend.main import create_app
 
 

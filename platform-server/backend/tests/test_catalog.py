@@ -12,11 +12,11 @@ import yaml
 from fastapi.testclient import TestClient
 from slapsci.utils.tool_manager import ToolRegistry, create_tool_from_function
 
-from platform_backend import tools as tools_module
-from platform_backend.config import get_settings
-from platform_backend.llm import get_chat_client
+from platform_backend.packs import tools as tools_module
+from platform_backend.core.config import get_settings
+from platform_backend.core.llm import get_chat_client
 from platform_backend.main import create_app
-from platform_backend.server_config import load_server_config
+from platform_backend.core.server_config import load_server_config
 
 
 # ── Fixture environnement ───────────────────────────────────────────────
@@ -321,7 +321,7 @@ _NoToolsCompletions.last_tools = None
 
 
 def _server_config():
-    from platform_backend.server_config import (
+    from platform_backend.core.server_config import (
         ChatConfig,
         ServerConfig,
         SlapsciServerConfig,
@@ -342,9 +342,9 @@ def test_default_prefs_put_the_catalogue_defaults_in_the_agent_config(tmp_path) 
     longer builds that call — agent-slapsci does, from a generated config — so
     the same question is now put to the config: which functions end up in it.
     """
-    from platform_backend import agent_session
-    from platform_backend import prefs as user_prefs
-    from platform_backend.tools import load_catalog
+    from platform_backend.conversation import agent_session
+    from platform_backend.stores import prefs as user_prefs
+    from platform_backend.packs.tools import load_catalog
 
     catalog = load_catalog()
     selections = user_prefs.effective_selections_for_user(
@@ -358,8 +358,8 @@ def test_default_prefs_put_the_catalogue_defaults_in_the_agent_config(tmp_path) 
 
 
 def test_disabling_an_entry_removes_its_functions(tmp_path) -> None:
-    from platform_backend import agent_session
-    from platform_backend.tools import UserSelection, load_catalog
+    from platform_backend.conversation import agent_session
+    from platform_backend.packs.tools import UserSelection, load_catalog
 
     generated = agent_session.build_agent_config(
         load_catalog(),

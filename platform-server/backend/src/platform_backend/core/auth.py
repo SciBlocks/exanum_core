@@ -9,7 +9,7 @@ from fastapi import Depends, HTTPException, Request, status
 from jose import jwt
 from pydantic import BaseModel
 
-from platform_backend.config import Settings, get_settings
+from platform_backend.core.config import Settings, get_settings
 
 
 class AuthenticatedUser(BaseModel):

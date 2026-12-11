@@ -12,9 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from platform_backend import execution
-
-
+from platform_backend.execution import machines
 @pytest.fixture()
 def state(tmp_path, monkeypatch) -> Path:
     """Point hpc_remote's state at a temp directory for the whole test."""
@@ -44,7 +42,7 @@ def _apptainer(name="pack-quantum_espresso", **over) -> dict:
 
 
 def test_mounting_a_container_declares_it_and_makes_it_the_default(state, tmp_path):
-    execution.register(_apptainer(), tmp_path / "workspace" / "alice")
+    machines.register(_apptainer(), tmp_path / "workspace" / "alice")
 
     data = _read(state)
     assert data["default"] == "pack-quantum_espresso"
@@ -62,7 +60,7 @@ def test_the_workdir_is_absolute(state, tmp_path, monkeypatch):
     the job would write somewhere nobody looks.
     """
     monkeypatch.chdir(tmp_path)
-    execution.register(_apptainer(), Path("./relative/workspace"))
+    machines.register(_apptainer(), Path("./relative/workspace"))
 
     workdir = _read(state)["machines"]["pack-quantum_espresso"]["workdir"]
     assert Path(workdir).is_absolute()
@@ -71,7 +69,7 @@ def test_the_workdir_is_absolute(state, tmp_path, monkeypatch):
 
 def test_a_docker_container_is_addressed_by_its_container_name(state, tmp_path):
     """Any mounted container, not only apptainer, is a place work can run."""
-    execution.register(
+    machines.register(
         _apptainer(name="jupyterlab", runtime="docker", instance=None),
         tmp_path / "ws",
     )
@@ -83,8 +81,8 @@ def test_a_docker_container_is_addressed_by_its_container_name(state, tmp_path):
 
 
 def test_the_latest_container_mounted_becomes_the_default(state, tmp_path):
-    execution.register(_apptainer(name="pack-quantum_espresso"), tmp_path / "ws")
-    execution.register(_apptainer(name="pack-bigdft"), tmp_path / "ws")
+    machines.register(_apptainer(name="pack-quantum_espresso"), tmp_path / "ws")
+    machines.register(_apptainer(name="pack-bigdft"), tmp_path / "ws")
 
     data = _read(state)
     assert data["default"] == "pack-bigdft"
@@ -97,13 +95,13 @@ def test_an_apptainer_without_an_instance_is_not_declared(state, tmp_path):
     The agent would try, fail obscurely, and have no way to tell a broken
     declaration from a container that is still starting.
     """
-    execution.register(_apptainer(instance=None), tmp_path / "ws")
+    machines.register(_apptainer(instance=None), tmp_path / "ws")
 
     assert _read(state).get("machines", {}) == {}
 
 
 def test_an_unknown_runtime_is_not_declared(state, tmp_path):
-    execution.register(_apptainer(runtime="podman"), tmp_path / "ws")
+    machines.register(_apptainer(runtime="podman"), tmp_path / "ws")
 
     assert _read(state).get("machines", {}) == {}
 
@@ -112,8 +110,8 @@ def test_an_unknown_runtime_is_not_declared(state, tmp_path):
 
 
 def test_stopping_a_container_removes_its_machine(state, tmp_path):
-    execution.register(_apptainer(), tmp_path / "ws")
-    execution.unregister("pack-quantum_espresso")
+    machines.register(_apptainer(), tmp_path / "ws")
+    machines.unregister("pack-quantum_espresso")
 
     data = _read(state)
     assert data["machines"] == {}
@@ -123,10 +121,10 @@ def test_stopping_a_container_removes_its_machine(state, tmp_path):
 def test_stopping_the_default_hands_the_default_to_what_is_left(state, tmp_path):
     """Otherwise `default:` names a container that is gone, and every unnamed
     call — which is every call the agent makes — goes to it."""
-    execution.register(_apptainer(name="pack-quantum_espresso"), tmp_path / "ws")
-    execution.register(_apptainer(name="pack-bigdft"), tmp_path / "ws")
+    machines.register(_apptainer(name="pack-quantum_espresso"), tmp_path / "ws")
+    machines.register(_apptainer(name="pack-bigdft"), tmp_path / "ws")
 
-    execution.unregister("pack-bigdft")          # the default
+    machines.unregister("pack-bigdft")          # the default
 
     data = _read(state)
     assert data["default"] == "pack-quantum_espresso"
@@ -135,9 +133,9 @@ def test_stopping_the_default_hands_the_default_to_what_is_left(state, tmp_path)
 def test_unregistering_twice_is_not_an_error(state, tmp_path):
     """A stop must not fail because the machine was already gone — nor must a
     container whose runtime had no exec prefix make its own stop fail."""
-    execution.register(_apptainer(), tmp_path / "ws")
-    execution.unregister("pack-quantum_espresso")
-    execution.unregister("pack-quantum_espresso")
+    machines.register(_apptainer(), tmp_path / "ws")
+    machines.unregister("pack-quantum_espresso")
+    machines.unregister("pack-quantum_espresso")
 
 
 def test_registering_never_raises_on_a_broken_state_dir(tmp_path, monkeypatch):
@@ -149,8 +147,8 @@ def test_registering_never_raises_on_a_broken_state_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("HPC_REMOTE_HOME", str(tmp_path / "file-not-a-dir"))
     (tmp_path / "file-not-a-dir").write_text("in the way")
 
-    execution.register(_apptainer(), tmp_path / "ws")      # must not raise
-    execution.unregister("pack-quantum_espresso")          # nor must this
+    machines.register(_apptainer(), tmp_path / "ws")      # must not raise
+    machines.unregister("pack-quantum_espresso")          # nor must this
 
 
 # ---------------------------------------------------------------------------
@@ -171,7 +169,7 @@ def test_the_head_agent_reads_the_machine_the_host_declared(state, tmp_path) -> 
     import importlib.util
     import sys
 
-    execution.register(_apptainer(name="pack-python", status="running"), tmp_path)
+    machines.register(_apptainer(name="pack-python", status="running"), tmp_path)
     assert _read(state).get("default") == "pack-python"
 
     # Loaded the way the conversation pack loads it — its own module object,

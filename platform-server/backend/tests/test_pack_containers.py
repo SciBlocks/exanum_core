@@ -12,8 +12,8 @@ import pytest
 from fastapi import HTTPException
 
 from pack_kit import containers, registry
-from platform_backend.config import Settings
-from platform_backend.sessions import _pack_container_spec
+from platform_backend.core.config import Settings
+from platform_backend.runner.sessions import _pack_container_spec
 
 QE_SIF = "quantum-espresso.sif"
 

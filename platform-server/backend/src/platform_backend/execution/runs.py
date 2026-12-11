@@ -32,7 +32,7 @@ from typing import Any, Iterable
 
 from provenance import ObjectStore, RemoteExecution
 
-from platform_backend.execution import hpc_remote_module
+from platform_backend.execution.machines import hpc_remote_module
 
 log = logging.getLogger(__name__)
 

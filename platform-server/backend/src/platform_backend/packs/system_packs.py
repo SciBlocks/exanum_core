@@ -23,7 +23,7 @@ import logging
 import os
 from pathlib import Path
 
-from platform_backend.config import Settings
+from platform_backend.core.config import Settings
 
 log = logging.getLogger(__name__)
 

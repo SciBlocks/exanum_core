@@ -34,9 +34,11 @@ from provenance import ObjectStore, load_yaml
 from provenance.capsule import load_manifest
 from provenance.replay import replay
 
-from platform_backend import capsules, runs
-from platform_backend.auth import AuthenticatedUser, require_user
-from platform_backend.config import Settings, get_settings
+from platform_backend.capitalisation import capsules
+
+from platform_backend.execution import runs
+from platform_backend.core.auth import AuthenticatedUser, require_user
+from platform_backend.core.config import Settings, get_settings
 
 router = APIRouter(prefix="/capsules", tags=["capsules"])
 

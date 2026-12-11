@@ -44,9 +44,9 @@ from agent_slapsci.service.controller import SessionController
 from agent_slapsci.service.manager import ControllerManager
 from pack_kit.runtime import pool_context
 
-from platform_backend.server_config import ServerConfig
-from platform_backend.tools import Catalog, UserSelection
-from platform_backend.execution import HPC_RELPATH
+from platform_backend.core.server_config import ServerConfig
+from platform_backend.packs.tools import Catalog, UserSelection
+from platform_backend.execution.machines import HPC_RELPATH
 
 _TOOL_RESULT_PREVIEW_CHARS = 500
 

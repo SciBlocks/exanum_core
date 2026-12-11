@@ -14,8 +14,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pack_kit import panels as kit_panels
-from platform_backend import panels
-from platform_backend.auth import AuthenticatedUser
+from platform_backend.packs import panels
+from platform_backend.core.auth import AuthenticatedUser
 from platform_backend.main import create_app
 
 
