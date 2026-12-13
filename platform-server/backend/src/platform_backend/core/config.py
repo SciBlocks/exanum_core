@@ -28,6 +28,15 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8000
 
+    # Which part of the platform this process is (thin-server.md):
+    #   single — everything in one process, one machine: the platform as it was;
+    #   server — the thin server: identity, the relay, and nothing of a user's;
+    #   daemon — the app a user's daemon runs for that ONE user, reached only
+    #            through the relay, never on a port.
+    role: Literal["single", "server", "daemon"] = "single"
+    # The daemon's owner, from the server's Hello. Only read when role=daemon.
+    daemon_user: str = ""
+
     auth_mode: Literal["mock", "keycloak"] = "mock"
     mock_user_id: str = "devuser"
     mock_secret: str = "dev-only-do-not-use-in-prod"

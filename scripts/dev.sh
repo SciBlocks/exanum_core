@@ -72,9 +72,23 @@ echo "starting gateway-node on :9000"
 (cd agent-runner/gateway-node && npm run dev) &
 pids+=($!)
 
-echo "starting platform-backend on :8000"
-(cd platform-server/backend && uv run platform-backend) &
-pids+=($!)
+# EXANUM_THIN=1: the thin server and a daemon (documentation/design/thin-server.md).
+# The browser talks to the server on :8000 exactly as before; the server keeps
+# identity and the relay, and carries every other request to the daemon, which
+# runs the platform's app for its one user. Same environment, same stores: what
+# changes is which process holds them.
+if [ "${EXANUM_THIN:-0}" = 1 ]; then
+  echo "starting the thin server on :8000"
+  (cd platform-server/backend && PLATFORM_ROLE=server uv run platform-backend) &
+  pids+=($!)
+  echo "starting the daemon (it dials out to the server)"
+  (cd platform-server/backend && uv run exanum-daemon connect http://127.0.0.1:8000) &
+  pids+=($!)
+else
+  echo "starting platform-backend on :8000"
+  (cd platform-server/backend && uv run platform-backend) &
+  pids+=($!)
+fi
 
 echo "starting frontend on :5173"
 (cd platform-server/frontend && npm run dev) &
@@ -83,7 +97,7 @@ pids+=($!)
 echo
 echo "dev stack up:"
 echo "  frontend       : http://localhost:5173"
-echo "  backend        : http://localhost:8000/healthz"
+echo "  backend        : http://localhost:8000/healthz$([ "${EXANUM_THIN:-0}" = 1 ] && echo "  (thin server; daemon: /api/daemon/status)")"
 echo "  runner         : http://localhost:9001/healthz"
 echo "  gateway        : ws://localhost:9000/pty/<session>"
 echo "  slapsci-server : http://localhost:$SLAPSCI_SERVER_PORT/v1 (models: $SLAPSCI_MODELS)"
