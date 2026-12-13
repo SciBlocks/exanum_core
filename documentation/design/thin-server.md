@@ -1,7 +1,8 @@
 # Design note — a thin server, and a daemon on the user's machine
 
-Status: **draft** (2026-12-13), for review. Nothing is built yet. The open
-questions are in §11; the migration in §10 starts only once they are settled.
+Status: **accepted** (2026-12-13). Nothing is built yet. The six open
+questions of §11 are decided, each as recommended; the migration in §10 can
+start.
 Work happens on the `thin-server` branch of `exanum_core`; `main` keeps the
 single-host platform as it stands, which works and stays deployable.
 
@@ -235,20 +236,25 @@ Each step ends with something that runs, on the `thin-server` branch.
 7. **The server loses what moved:** the stores, the agent code, the
    `server_config.yaml` model.
 
-## 11. Open questions
+## 11. Open questions, and what was decided
+
+All six were decided on 2026-12-13, each as recommended below.
 
 **Q1 — Relay, or browser straight to the daemon?** Recommended: the relay, with
 the stated consequence that the server's operator can read conversations and
 files in transit (never keys, §7). If that is not acceptable, the direct path
 (§4) is the alternative, with its constraints.
+*Decided: the relay.*
 
 **Q2 — Keys only on the user's machine, never typed into the web interface?**
 Recommended: yes. It changes two forms (Execution key, Tools API keys) into
 "set it with `exanum-daemon key set …`".
+*Decided: yes.*
 
 **Q3 — Several daemons per user** (a laptop and a workstation)? Recommended:
 one active daemon per user at first; a second connection replaces the first and
 says so. Choosing among several is a later feature with its own interface.
+*Decided: one active daemon per user; a second connection replaces the first.*
 
 **Q4 — Where the code goes.** Recommended: the agent side of today's backend
 (`conversation`, `packs`, `execution`, `capitalisation`, `stores`, `runner`, and
@@ -256,12 +262,15 @@ says so. Choosing among several is a later feature with its own interface.
 the server (identity, relay, catalogue), the frontend, and the frame protocol as
 a small package both sides depend on — it must not pull agent-slapsci into the
 server.
+*Decided: the agent side moves to `exanum_daemon`; `exanum_core` keeps the server, the frontend and the protocol package.*
 
 **Q5 — A job that outlives a sleeping laptop.** The collector runs in the
 daemon, and a HAPS output buffer lives one hour (execution-kit README). A job
 whose user closes their laptop for longer loses its outputs. Recommended: accept
 it as a stated limit now; the cure — the server parking outputs, or longer-lived
 buffers — is a decision about where data may live, and belongs with Q1.
+*Decided: a stated limit for now.*
 
 **Q6 — Nothing of a conversation on the server**, not even an index?
 Recommended: nothing, until a team view is designed (§8).
+*Decided: nothing on the server.*
