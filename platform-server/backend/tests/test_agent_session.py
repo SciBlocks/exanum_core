@@ -8,6 +8,7 @@ Two things are pinned down here, and neither needs an LLM:
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -159,9 +160,13 @@ def test_the_head_pack_supplies_the_prompt_and_the_pack_tools(tmp_path) -> None:
     assert {"list_packs", "use_pack", "delegate"} <= set(generated.enabled_tools)
 
     entry = next(e for e in _native(config) if e["module"] == "pack_kit.tools")
+    # Per-session paths travel with the pool, never through os.environ, which
+    # agent-slapsci would write for good and every other user would then read.
+    assert not any(k.startswith("PACK_KIT_") for k in entry.get("env", {}))
+    settings = generated.pack_settings
     # The workspace is what lets a pack hand a file to another one.
-    assert entry["env"]["PACK_KIT_WORKSPACE"] == str(tmp_path / "ws")
-    assert entry["env"]["PACK_KIT_PACKS_ROOT"] == str(REPO_PACKS)
+    assert settings.workspace == tmp_path / "ws"
+    assert settings.packs_root == REPO_PACKS
 
 
 def test_the_head_pack_is_read_from_the_system_packs_not_the_packs_root(tmp_path) -> None:
@@ -384,3 +389,50 @@ def test_the_head_agent_reads_what_can_run_and_submits_nothing(tmp_path) -> None
 
     run = [e for e in _native(config) if e.get("module") == "execution_kit.tools"]
     assert [e["functions"] for e in run] == [["run_applications"]]
+
+
+def test_the_user_switches_reach_the_pack_tools_through_the_session(tmp_path) -> None:
+    generated = agent_session.build_agent_config(
+        _catalog(), {}, _cfg(),
+        workdir=tmp_path / "ws", config_dir=tmp_path / "cfg",
+        packs_root=REPO_PACKS, system_packs_root=REPO_SYSTEM_PACKS,
+        disabled_packs=["diamond_catalog"], may_build_packs=True,
+    )
+    assert generated.pack_settings.disabled == frozenset({"diamond_catalog"})
+    assert generated.pack_settings.may_build is True
+
+
+@pytest.mark.asyncio
+async def test_a_turn_binds_its_own_session_settings(tmp_path, monkeypatch) -> None:
+    """What a pack tool reads during a turn is that session's, not os.environ's."""
+    from pack_kit import SessionSettings, current_settings
+
+    seen = {}
+
+    class Controller:
+        runner = object()
+
+        def subscribe(self):
+            class Subscription:
+                def __aiter__(self):
+                    return self
+
+                async def __anext__(self):
+                    raise StopAsyncIteration
+
+                def close(self):
+                    pass
+            return Subscription()
+
+        async def send(self, message):
+            async def turn():
+                seen["settings"] = current_settings()
+            await asyncio.create_task(turn())
+
+    monkeypatch.setenv("PACK_KIT_PACKS_ROOT", "/someone/else")
+    mine = SessionSettings(packs_root=tmp_path / "packs", workspace=tmp_path / "ws")
+    stream = agent_session.stream_turn(Controller(), "hi", meta={}, on_finished=lambda *a: None,
+                                       pack_settings=mine)
+    async for _ in stream:
+        pass
+    assert seen["settings"] is mine

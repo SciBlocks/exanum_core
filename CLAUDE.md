@@ -128,6 +128,17 @@ task)` exists from the first turn and forwards to it through the head's own
 registry. The Claude SDK offers no way round it: its in-process MCP bridge drops
 `tools/list_changed`.
 
+**A native item's `env:` is process-global, for good.** agent-slapsci writes
+it into `os.environ` while loading the tools and never takes it back. The head
+agent's pack tools used to get `PACK_KIT_PACKS_ROOT`, `PACK_KIT_WORKSPACE` and
+the switched-off packs that way, so with two users the LAST session built
+decided for both — one user's `use_pack` listing another's packs and writing
+into another's workspace, and, with users bringing their own model, calling it
+with another's key. They travel as `pack_kit.SessionSettings` now, bound with
+the pool by `stream_turn` (`pool_context(runner, settings)`); when settings are
+bound pack-kit does not read the environment at all. Anything per-user that a
+tool needs goes the same way, never through `env:`.
+
 **Tool names must be unique.** The catalogue's `workspace.coding` exposes
 `read_file`, `write_file`, `search_files` — the same names as agent-slapsci's
 `files` and `search` groups — and a provider refuses the whole call. The builtin

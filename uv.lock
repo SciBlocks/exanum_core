@@ -2513,8 +2513,8 @@ wheels = [
 
 [[package]]
 name = "pack-kit"
-version = "0.7.0rc11"
-source = { git = "https://gitlab.com/l_sim/ia_tools/pack-kit.git?tag=v0.7.0rc11#6571820989c80c2dab82920d38e93f11a8f33b32" }
+version = "0.7.0rc12"
+source = { git = "https://gitlab.com/l_sim/ia_tools/pack-kit.git?tag=v0.7.0rc12#c03780b474055c201816894df33eaf0139ebe141" }
 dependencies = [
     { name = "pyyaml" },
 ]
@@ -2749,7 +2749,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "openai", specifier = ">=1.50" },
-    { name = "pack-kit", git = "https://gitlab.com/l_sim/ia_tools/pack-kit.git?tag=v0.7.0rc11" },
+    { name = "pack-kit", git = "https://gitlab.com/l_sim/ia_tools/pack-kit.git?tag=v0.7.0rc12" },
     { name = "provenance", editable = "provenance" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pydantic-settings", specifier = ">=2.4" },

@@ -444,6 +444,7 @@ async def send_message_stream(
         agent_session.stream_turn(
             controller,
             request.message,
+            pack_settings=generated.pack_settings,
             meta={
                 "session_id": session_id,
                 "model": cfg.slapsci_server.model,
