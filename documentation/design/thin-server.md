@@ -1,8 +1,10 @@
 # Design note — a thin server, and a daemon on the user's machine
 
-Status: **accepted** (2026-12-13). Nothing is built yet. The six open
-questions of §11 are decided, each as recommended; the migration in §10 can
-start.
+Status: **accepted** (2026-12-13). The six open questions of §11 are
+decided, each as recommended. Migration (§10): step 1 done — the frames
+(`relay-protocol/`, package `exanum-relay`), the server side
+(`platform_backend.relay`) and the daemon (`SciBlocks/exanum_daemon` 0.1.0),
+verified with the real backend and the real daemon.
 Work happens on the `thin-server` branch of `exanum_core`; `main` keeps the
 single-host platform as it stands, which works and stays deployable.
 
