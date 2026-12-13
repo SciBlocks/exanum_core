@@ -1,0 +1,276 @@
+# Design note — a thin server, and a daemon on the user's machine
+
+Status: **accepted** (2026-12-13). Nothing is built yet. The six open
+questions of §11 are decided, each as recommended; the migration in §10 can
+start.
+Work happens on the `thin-server` branch of `exanum_core`; `main` keeps the
+single-host platform as it stands, which works and stays deployable.
+
+---
+
+## 1. Why change
+
+The platform as it stands runs everything in one backend process: the head
+agent, every pack, the user's workspace, the model's API key, the HAPS
+credentials, the provenance. That is right for one person on their own machine,
+and it is how the first real calculation ran (HCl atomisation energy, BigDFT on
+HAPS, from a clean clone).
+
+It is wrong for a shared server, and four decisions make it wrong rather than
+merely unfinished:
+
+1. **Each user installs their own packs.** Packs are not a property of the
+   deployment; what a materials chemist needs is not what a fluid dynamicist
+   needs.
+2. **Each user brings their own model.** The server provides none, and pays for
+   none.
+3. **The agents run on the user's machine** — the head agent and every pack.
+4. **The runtimes that execute calculations will not stay on the
+   administrator's machine** (they do for now; HAPS makes their location a
+   detail, §7).
+
+A pack is configuration, prompts, Python tools and a SQLite memory, and
+agent-slapsci loads it **into the process of the agent that uses it**. So a pack
+lives where its agent runs, and per-user packs on the server would be work to
+throw away. The same goes for the model's key and the HAPS credentials: if the
+agent runs at the user's, they belong there too, and then **the server holds no
+secret at all**. That last property is the one worth the whole change.
+
+## 2. What does not change
+
+- **The pack model.** One `config.yaml`, four surfaces, `use_pack` loading only
+  `config.yaml`, the attach-time refusal, panels discovered through the
+  `pack_kit.panels` entry point. pack-kit and agent-slapsci are untouched by
+  this note.
+- **Execution on HAPS.** execution-kit, its four verbs and its tools; the
+  administrator's `SciBlocks-packs/haps` gesture (publish, serve). Its
+  `LocalResolver`, which reads `~/.config/execution-kit`, was written for
+  exactly this case: agents on the user's machine.
+- **Methods, capsules, provenance** and every honesty rule attached to them in
+  `CLAUDE.md`. They move, they do not change.
+- **The interface.** The same React pages, the same transcript fed with raw
+  agent-slapsci events. Where a request is answered changes; what it answers
+  does not.
+
+## 3. The split
+
+| piece | today (one process) | server | daemon (user's machine) |
+|---|---|---|---|
+| sign-in (Keycloak) | mock | **yes** | logs in once, holds a refresh token |
+| the web interface (built React) | Vite dev server | **yes** | — |
+| the relay to the user's daemon (§4) | — | **yes** | dials out to it |
+| pack catalogue (what can be downloaded) | backend | **yes** — reads GitHub releases | — |
+| installed packs | `packs/` | — | **yes** |
+| head agent (`system_packs/conversation`) | backend | — | **yes**, shipped with the daemon |
+| the model and its key | `server_config.yaml` | — | **yes** |
+| workspace (the user's files) | `.dev/workspace/<user>` | — | **yes** |
+| HAPS targets, keys, job records, collector | `execution_store`, `secrets_store` | — | **yes** |
+| provenance, objects, capsules | `*_store/` | — | **yes** (§8) |
+| method library and its index | `method_library/`, `system_packs/methods` | — | **yes** for now (§8) |
+| panels (memory graph, pack transcript) | subprocesses of the backend | — | **yes** |
+| containers and terminals (docker-ctrl, gateway-node) | `agent-runner/` | — | **yes** — it was always the BYOC side |
+
+The server is left with four jobs: who you are, the pages, the list of packs to
+download, and carrying traffic between your browser and your daemon. The rest of
+today's backend becomes the daemon.
+
+## 4. The channel
+
+A user's machine is behind a NAT, a lab firewall, a laptop's sleep. Nothing can
+dial *in* to it. So **the daemon dials out**: it opens one WebSocket to the
+server (`wss://<server>/daemon/connect`), authenticated as its user, and keeps it
+open, reconnecting with backoff.
+
+Over that socket the server **tunnels HTTP**: each browser request under `/api/`
+that belongs to the daemon (§5) is sent down as a frame, answered by the daemon,
+and streamed back.
+
+```
+browser ──HTTPS──▶ server ──(the daemon's own WebSocket)──▶ daemon ──▶ FastAPI app
+                      ▲                                            (today's backend)
+                      └── /me, /packs/available, static pages: answered here
+```
+
+Frames are JSON, multiplexed by a request id:
+
+| frame | direction | carries |
+|---|---|---|
+| `request` | server → daemon | id, method, path, query, selected headers, body |
+| `response` | daemon → server | id, status, headers |
+| `chunk` | daemon → server | id, bytes — SSE and large files stream, never buffered |
+| `end` / `error` | daemon → server | id, and a reason for `error` |
+| `cancel` | server → daemon | id — the browser went away |
+| `ws-open` / `ws-data` / `ws-close` | both | a tunnelled WebSocket (terminal, §9) |
+
+Why tunnel HTTP rather than design an RPC: **the daemon then serves today's
+FastAPI routes unchanged.** Chat's SSE stream, the workspace tree, the Execution
+page, capsules, the panels proxy — each is already an HTTP route with tests. A
+tunnel moves them without rewriting them; an RPC would rewrite every one and
+re-test it. The daemon runs the app in-process (ASGI), so a frame never touches
+a TCP port on the user's machine.
+
+**What a cancel must do.** CLAUDE.md records that aborting the SSE fetch does not
+stop a turn; the Stop button calls `POST /chat/cancel` first. That stays true
+through the tunnel: `cancel` frees the stream, `/chat/cancel` stops the agent.
+
+**The alternative considered: the browser talks to the daemon directly**, on
+`http://127.0.0.1:<port>`. No relay, nothing in transit on the server. Rejected
+as the default for three reasons: the page is served by the server's origin, and
+browsers restrict a public page calling a private address (mixed content, Private
+Network Access); it breaks as soon as the browser is not on the machine running
+the daemon (a laptop driving a workstation); and it needs a second sign-in
+scheme on the daemon. It stays available as a fallback (§11, Q1).
+
+## 5. Which routes go where
+
+Answered by the **server**:
+
+- `GET /me` — identity, roles.
+- `GET /packs/available`, `POST /packs/available/refresh` — the catalogue, plus
+  `installed_version` asked of the daemon.
+- `GET /daemon/status` — is my daemon connected, which version, since when.
+  The interface shows "your daemon is not running — start it with
+  `exanum-daemon start`" instead of failing every page.
+
+Tunnelled to the **user's daemon** (everything else under `/api/`):
+
+- `/chat/*` — stream, cancel, approve, choose.
+- `/sessions/*` — sessions, workspace tree and files, sidecars, terminal detach.
+- `/packs`, `/packs/install`, `/packs/from-container`, `/packs/{p}/panels/*`.
+- `/execution/*` — targets, applications, jobs.
+- `/methods/*`, `/capsules/*`.
+- `/tools/*`, `/me/tools`.
+
+One rule decides a new route: **if it reads or writes anything of the user's —
+a file, a key, a pack, a record — it is the daemon's.**
+
+## 6. Identity
+
+- The server signs users in with Keycloak; the browser holds the access token
+  as today (`auth.ts`).
+- `exanum-daemon login <server>` runs the OAuth **device flow**: it prints a
+  code, the user approves it in the browser, the daemon stores a refresh token
+  under `~/.config/exanum-daemon/` (mode 0600). It never sees the password.
+- The daemon presents its token when it dials; the server binds that socket to
+  the user it names. A browser request is forwarded **only to the daemon of the
+  same user**, and each `request` frame carries that user id; the daemon refuses
+  a frame for anyone else. It is a second check, not a second trust: the server
+  routes, and a server that misroutes is a server bug the daemon then catches.
+- Inside the daemon there is **one user**. That is today's `mock` mode, which
+  already serves exactly one person; it becomes `auth_mode: daemon`, the user
+  being the daemon's owner.
+
+## 7. Secrets never cross the server
+
+With the relay, everything the browser sends goes through the server, TLS being
+terminated there. That is acceptable for questions and files — the operator of a
+relay can read what it relays, which is a stated trust in the server — and it is
+**not** acceptable for credentials, which are the one thing this design moves
+off the server.
+
+So keys are not typed into the web interface:
+
+- `exanum-daemon key set llm` and `exanum-daemon key set haps:<target>` read
+  the key on the user's terminal and store it in the daemon's secrets store.
+- Or a page **the daemon serves on localhost** for the same purpose; it is the
+  only page it serves directly.
+- The web interface keeps showing `key set` / `no key`, read from the daemon,
+  and the Execution page keeps declaring targets — URLs, publisher, instance,
+  username are not secrets.
+
+The model is declared the same way (`exanum-daemon model set anthropic
+claude-sonnet-5`, or an OpenAI-compatible URL). With the agents on the user's
+machine, `claude_code` works again: it uses the Claude Code session of whoever
+runs the daemon.
+
+## 8. Data
+
+**Where.** Under XDG directories: `~/.local/share/exanum/` for packs,
+provenance, objects, capsules, job records and the method library;
+`~/.config/exanum-daemon/` for tokens and secrets. The workspace is a directory
+the user chooses (`exanum-daemon start --workspace ~/calculations`), because it
+is where their files are and where a pack's outputs must be readable.
+
+**Provenance stays on the user's machine.** The server keeps nothing of a
+conversation by default. A team view (who ran what, which methods were used) is
+a later decision, and if it comes it will receive records the user chose to
+publish, not a copy of everything.
+
+**The method library stays local for now**, which is what `Architecture.md` §8
+already decided ("everything lands in the local methods memory; sharing is
+deferred"). The four costs that section says to pay now — namespaced names,
+a method's own provenance, methods as untrusted content, no invented publication
+format — are unchanged. A shared library will be a service of the server, and
+the daemon will read it the way it reads the pack catalogue.
+
+## 9. Containers and terminals
+
+docker-ctrl and gateway-node are the BYOC side already: they run where the
+containers run. They move into the daemon's process tree unchanged, and the
+Terminal page's WebSocket is tunnelled like any other (`ws-*` frames). The
+generic environments (Python, JupyterLab, Alpine) stay what they are: local,
+interactive, outside the method path.
+
+This part can come late (§10, step 5): nothing in a calculation on HAPS needs a
+local container.
+
+## 10. Migration
+
+Each step ends with something that runs, on the `thin-server` branch.
+
+1. **The relay, empty.** `/daemon/connect` on the server; `exanum-daemon
+   connect` answers one route (`/api/daemon/ping`). A browser request reaches
+   the daemon and comes back. Mock sign-in on both sides.
+2. **Today's backend behind the relay.** The daemon runs the existing FastAPI
+   app in `auth_mode: daemon`; the server forwards §5's routes. SSE streams
+   through `chunk` frames. Acceptance: the HCl atomisation run, end to end, with
+   the browser on the server's address and the agents on the daemon.
+3. **Secrets set locally** (§7); the forms that took keys show their state only.
+4. **Sign-in:** Keycloak in the frontend, device flow in the daemon; two users,
+   two daemons, and a test that neither reaches the other's files, packs, keys
+   or jobs.
+5. **Terminals and sidecars** through the tunnel.
+6. **Packaging:** `uv tool install git+https://github.com/SciBlocks/exanum_daemon@vX`,
+   a systemd user unit, and a page of documentation written for a user, not for
+   us.
+7. **The server loses what moved:** the stores, the agent code, the
+   `server_config.yaml` model.
+
+## 11. Open questions, and what was decided
+
+All six were decided on 2026-12-13, each as recommended below.
+
+**Q1 — Relay, or browser straight to the daemon?** Recommended: the relay, with
+the stated consequence that the server's operator can read conversations and
+files in transit (never keys, §7). If that is not acceptable, the direct path
+(§4) is the alternative, with its constraints.
+*Decided: the relay.*
+
+**Q2 — Keys only on the user's machine, never typed into the web interface?**
+Recommended: yes. It changes two forms (Execution key, Tools API keys) into
+"set it with `exanum-daemon key set …`".
+*Decided: yes.*
+
+**Q3 — Several daemons per user** (a laptop and a workstation)? Recommended:
+one active daemon per user at first; a second connection replaces the first and
+says so. Choosing among several is a later feature with its own interface.
+*Decided: one active daemon per user; a second connection replaces the first.*
+
+**Q4 — Where the code goes.** Recommended: the agent side of today's backend
+(`conversation`, `packs`, `execution`, `capitalisation`, `stores`, `runner`, and
+`agent-runner/`) moves to `exanum_daemon`, with its tests; `exanum_core` keeps
+the server (identity, relay, catalogue), the frontend, and the frame protocol as
+a small package both sides depend on — it must not pull agent-slapsci into the
+server.
+*Decided: the agent side moves to `exanum_daemon`; `exanum_core` keeps the server, the frontend and the protocol package.*
+
+**Q5 — A job that outlives a sleeping laptop.** The collector runs in the
+daemon, and a HAPS output buffer lives one hour (execution-kit README). A job
+whose user closes their laptop for longer loses its outputs. Recommended: accept
+it as a stated limit now; the cure — the server parking outputs, or longer-lived
+buffers — is a decision about where data may live, and belongs with Q1.
+*Decided: a stated limit for now.*
+
+**Q6 — Nothing of a conversation on the server**, not even an index?
+Recommended: nothing, until a team view is designed (§8).
+*Decided: nothing on the server.*
