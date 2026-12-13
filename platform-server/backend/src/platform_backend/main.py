@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from platform_backend.core.auth import AuthenticatedUser, get_auth_backend, require_user
 from platform_backend.packs.catalog import router as catalog_router
 from platform_backend.conversation.chat import router as chat_router
-from platform_backend.relay.hub import router as relay_router
+from platform_backend.relay.hub import forward_router, router as relay_router
 from platform_backend.core.config import Settings, get_settings
 from platform_backend.capitalisation.capsules_api import router as capsules_router
 from platform_backend.capitalisation.instantiate_api import router as instantiate_router
@@ -39,19 +39,8 @@ async def _lifespan(app: FastAPI):
     await shutdown_panels()
 
 
-def create_app() -> FastAPI:
-    settings = get_settings()
-    app = FastAPI(title="exanum-platform backend", version="0.1.0", lifespan=_lifespan)
-
-    # The platform's own packs live in system_packs/ and are linked into the
-    # packs root, which is what use_pack and the Packs page read. Before any
-    # route, so the first request already sees them.
-    system_packs.mount(settings)
-    # execution-kit's run_* tools serve this platform's users: the agent's
-    # working directory names the user, whose target and key are read here.
-    execution_jobs.install_resolver()
-    system_packs.export_roots(settings)
-
+def _common(app: FastAPI, settings: Settings) -> None:
+    """What every role answers: CORS, health, identity."""
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173"],
@@ -62,7 +51,7 @@ def create_app() -> FastAPI:
 
     @app.get("/healthz")
     async def healthz() -> dict:
-        return {"status": "ok", "auth_mode": settings.auth_mode}
+        return {"status": "ok", "auth_mode": settings.auth_mode, "role": settings.role}
 
     @app.get("/auth/dev-token")
     async def dev_token() -> dict:
@@ -75,6 +64,36 @@ def create_app() -> FastAPI:
     @app.get("/me")
     async def me(user: AuthenticatedUser = Depends(require_user)) -> AuthenticatedUser:
         return user
+
+
+def create_server_app(settings: Settings) -> FastAPI:
+    """The thin server (thin-server.md §3): identity, the relay — and nothing of
+    a user's. No store, no pack, no agent, no collector: every other request is
+    carried to the user's daemon by the catch-all, registered LAST so the
+    routes above win."""
+    app = FastAPI(title="exanum server", version="0.1.0")
+    _common(app, settings)
+    app.include_router(relay_router)           # /daemon/connect, /daemon/status, /daemon/ping
+    app.include_router(forward_router)         # everything else -> the user's daemon
+    return app
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    if settings.role == "server":
+        return create_server_app(settings)
+    app = FastAPI(title="exanum-platform backend", version="0.1.0", lifespan=_lifespan)
+
+    # The platform's own packs live in system_packs/ and are linked into the
+    # packs root, which is what use_pack and the Packs page read. Before any
+    # route, so the first request already sees them.
+    system_packs.mount(settings)
+    # execution-kit's run_* tools serve this platform's users: the agent's
+    # working directory names the user, whose target and key are read here.
+    execution_jobs.install_resolver()
+    system_packs.export_roots(settings)
+
+    _common(app, settings)
 
     app.include_router(chat_router)
     app.include_router(catalog_router)         # /tools/catalog + /me/tools (cf. catalog.py)
@@ -89,7 +108,14 @@ def create_app() -> FastAPI:
     app.include_router(instantiate_router)     # /methods/{id}/plan + /instantiate
     app.include_router(execution_router)       # /execution: targets, keys, default
     app.include_router(execution_jobs.router)  # /execution: jobs, applications
-    app.include_router(relay_router)           # /daemon: the relay to each user's daemon
+    if settings.role == "daemon":
+        # Reached only through the relay. The server's /daemon/ping lands here.
+        @app.get("/daemon/ping")
+        async def daemon_ping(user: AuthenticatedUser = Depends(require_user)) -> dict:
+            return {"pong": True, "user": user.user_id, "role": "daemon"}
+    else:
+        # role=single keeps the relay routes: harmless, and what step 1 tested.
+        app.include_router(relay_router)       # /daemon: the relay to each user's daemon
     return app
 
 

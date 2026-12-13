@@ -4,7 +4,10 @@ Status: **accepted** (2026-12-13). The six open questions of §11 are
 decided, each as recommended. Migration (§10): step 1 done — the frames
 (`relay-protocol/`, package `exanum-relay`), the server side
 (`platform_backend.relay`) and the daemon (`SciBlocks/exanum_daemon` 0.1.0),
-verified with the real backend and the real daemon.
+verified with the real backend and the real daemon. Step 2 built — one setting,
+`role` (`single`, the default and the platform as it was; `server`; `daemon`),
+`EXANUM_THIN=1 ./scripts/dev.sh` to run it; its acceptance (the HCl run from a
+browser) is the one check left to a person.
 Work happens on the `thin-server` branch of `exanum_core`; `main` keeps the
 single-host platform as it stands, which works and stays deployable.
 
@@ -227,6 +230,24 @@ Each step ends with something that runs, on the `thin-server` branch.
    app in `auth_mode: daemon`; the server forwards §5's routes. SSE streams
    through `chunk` frames. Acceptance: the HCl atomisation run, end to end, with
    the browser on the server's address and the agents on the daemon.
+
+   *As built.* Not `auth_mode: daemon` but a `role` setting, because what
+   changes is which routes a process HAS, not only how it checks a user. A
+   `server` app is identity, `/daemon/*` and a catch-all registered last that
+   forwards everything else — §5's routes are "whatever the server does not
+   answer", which needs no list to keep in step. A `daemon` app is today's app
+   with `require_user` answering the owner named in the server's Hello: the
+   relay forwards no credentials, and the daemon refuses a frame naming anybody
+   else. Two things moved to the server for that reason. The panel cookie: it
+   was set by the app from the browser's token, which no longer reaches it, so
+   the server sets it on the answer to `…/panels/{id}/open` and accepts it on
+   the iframe's requests. And the first-frame timeout, 30 s → 600 s, since
+   installing a pack or replaying a capsule works before answering at all. The
+   daemon builds the app ONCE and runs its lifespan for its own lifetime, not a
+   connection's: a dropped socket must not restart the collector or the panels;
+   SIGTERM runs the shutdown like Ctrl-C. Terminals still go straight to the
+   gateway (step 5). Both processes share one machine in development, so the
+   stores are the same directories: nothing to migrate to try it.
 3. **Secrets set locally** (§7); the forms that took keys show their state only.
 4. **Sign-in:** Keycloak in the frontend, device flow in the daemon; two users,
    two daemons, and a test that neither reaches the other's files, packs, keys

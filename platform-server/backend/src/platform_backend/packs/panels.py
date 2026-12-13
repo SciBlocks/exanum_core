@@ -47,7 +47,14 @@ from pack_kit import known_containers as known_containers_reader
 from pack_kit import panels as kit_panels
 from pack_kit import registry
 from platform_backend.conversation.agent_session import HEAD_PACK
-from platform_backend.core.auth import AuthBackend, AuthenticatedUser, get_auth_backend, require_user
+from platform_backend.core.auth import (
+    PANEL_COOKIE,
+    AuthBackend,
+    AuthenticatedUser,
+    daemon_owner,
+    get_auth_backend,
+    require_user,
+)
 from platform_backend.core.config import Settings, get_settings
 
 log = logging.getLogger(__name__)
@@ -98,7 +105,6 @@ def capabilities_for(user: AuthenticatedUser) -> frozenset[str]:
 # cookie, c'est ouvrir chaque route POST au CSRF pour le confort d'une iframe.
 # Ici la portée est une seule route, et son contenu est le jeton que le
 # navigateur détient déjà — aucun pouvoir nouveau, un second véhicule.
-PANEL_COOKIE = "bigdft_panel_token"
 
 
 async def require_panel_user(
@@ -107,6 +113,9 @@ async def require_panel_user(
 ) -> AuthenticatedUser:
     """Comme `require_user`, mais accepte aussi le cookie posé par `open`."""
     header = request.headers.get("authorization", "")
+    owner = daemon_owner()
+    if owner is not None:
+        return owner
     token = header[7:] if header.lower().startswith("bearer ") else request.cookies.get(PANEL_COOKIE)
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing bearer token or panel cookie")
@@ -429,9 +438,15 @@ async def open_panel(
         "capabilities": sorted(panel.granted),
         "ready": panel.ready,
     })
+    header = request.headers.get("authorization", "")
+    if not header.lower().startswith("bearer "):
+        # Behind the relay (role=daemon) there is no browser token here: the
+        # server keeps it, and sets this cookie itself on the way back
+        # (relay.hub), since it is the server that checks the iframe's requests.
+        return response
     response.set_cookie(
         PANEL_COOKIE,
-        request.headers["authorization"][7:],
+        header[7:],
         httponly=True,
         samesite="lax",
         # Portée `/` et non le chemin du panneau : en développement le proxy

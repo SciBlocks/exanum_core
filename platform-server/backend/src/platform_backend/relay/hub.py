@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -41,7 +42,13 @@ from fastapi import Request as HttpRequest
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import ValidationError
 
-from platform_backend.core.auth import AuthenticatedUser, get_auth_backend, require_user
+from platform_backend.core.auth import (
+    PANEL_COOKIE,
+    AuthBackend,
+    AuthenticatedUser,
+    get_auth_backend,
+    require_user,
+)
 
 log = logging.getLogger(__name__)
 
@@ -51,7 +58,14 @@ router = APIRouter(tags=["relay"])
 REPLACED = 4000
 #: How long the first answer frame may take. A stream may then last as long as
 #: it lasts; it is the start of an answer that must not hang a browser forever.
-FIRST_FRAME_TIMEOUT_S = 30.0
+#: Generous, because some routes work before answering at all: installing a
+#: pack downloads its archive, replaying a capsule runs the calculation.
+FIRST_FRAME_TIMEOUT_S = 600.0
+
+#: The route that opens a pack's panel. Its answer carries the cookie the
+#: panel's iframe then authenticates with; the browser's token never reaches the
+#: daemon, so the SERVER sets it, as the daemon's app used to.
+_PANEL_OPEN = re.compile(r"^/packs/[^/]+/panels/[^/]+/open$")
 
 #: Hop-by-hop and transport headers, which describe a connection and not a
 #: message: the relay is two connections, and each sets its own.
@@ -177,8 +191,20 @@ class DaemonHub:
                 if not finished:                # the browser went away first
                     await _quiet_send(link, Cancel(id=rid))
 
-        headers = {k: v for k, v in first.headers if k.lower() not in _HOP}
-        return StreamingResponse(body(), status_code=first.status, headers=headers)
+        response = StreamingResponse(body(), status_code=first.status)
+        for k, v in first.headers:              # repeated headers (set-cookie) kept
+            if k.lower() not in _HOP:
+                response.headers.append(k, v)
+        token = _bearer(request)
+        if token and first.status < 400 and _PANEL_OPEN.match(path):
+            response.set_cookie(PANEL_COOKIE, token, httponly=True, samesite="lax", path="/",
+                                secure=request.url.scheme == "https")
+        return response
+
+
+def _bearer(request: HttpRequest) -> str | None:
+    header = request.headers.get("authorization", "")
+    return header[7:] if header.lower().startswith("bearer ") else None
 
 
 async def _quiet_send(link: _Link, frame) -> None:
@@ -234,3 +260,31 @@ async def daemon_status(user: AuthenticatedUser = Depends(require_user)) -> dict
 async def daemon_ping(request: HttpRequest, user: AuthenticatedUser = Depends(require_user)):
     """Step 1's one forwarded route: proves a request reaches the daemon and back."""
     return await hub.forward(user.user_id, request, "/daemon/ping")
+
+
+# ── The thin server's catch-all ──────────────────────────────────────────────
+
+
+async def require_browser_user(
+    request: HttpRequest,
+    backend: AuthBackend = Depends(get_auth_backend),
+) -> AuthenticatedUser:
+    """The browser's user: a bearer token, or the panel cookie an iframe carries."""
+    token = _bearer(request) or request.cookies.get(PANEL_COOKIE)
+    if not token:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing bearer token or panel cookie")
+    return await backend.verify(token)
+
+
+#: Mounted LAST by the server app: whatever the server does not answer itself
+#: belongs to the user's daemon (thin-server.md §5 — anything that reads or
+#: writes something of the user's).
+forward_router = APIRouter(tags=["relay"])
+
+
+@forward_router.api_route(
+    "/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+)
+async def forward_to_daemon(path: str, request: HttpRequest,
+                            user: AuthenticatedUser = Depends(require_browser_user)):
+    return await hub.forward(user.user_id, request, "/" + path)

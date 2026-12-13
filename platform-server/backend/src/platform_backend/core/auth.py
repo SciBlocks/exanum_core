@@ -107,10 +107,34 @@ def get_auth_backend() -> AuthBackend:
     return MockAuthBackend(settings)
 
 
+#: The cookie an iframe carries instead of an Authorization header (panels.py).
+PANEL_COOKIE = "bigdft_panel_token"
+
+
+def daemon_owner() -> AuthenticatedUser | None:
+    """In a daemon, the one user it serves; None in any other role.
+
+    A daemon's app is reached only through the relay, which authenticated the
+    browser on the server and names the user in every frame — and the daemon
+    refuses a frame naming anybody else (exanum_daemon.client). There is no
+    token to check here: the relay does not forward the browser's credentials.
+    """
+    settings = get_settings()
+    if settings.role != "daemon":
+        return None
+    if not settings.daemon_user:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            "daemon role without an owner (PLATFORM_DAEMON_USER)")
+    return AuthenticatedUser(user_id=settings.daemon_user)
+
+
 async def require_user(
     request: Request,
     backend: AuthBackend = Depends(get_auth_backend),
 ) -> AuthenticatedUser:
+    owner = daemon_owner()
+    if owner is not None:
+        return owner
     header = request.headers.get("authorization", "")
     if not header.lower().startswith("bearer "):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing bearer token")
