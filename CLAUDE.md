@@ -588,8 +588,17 @@ process stands. Loading it *by path* from the pack made the loader silently
 return `None` after any `chdir`: no machine declared, no run recorded, one
 `log.info`. It is resolved absolutely now and cached on first success, and the
 miss logs a **warning** naming the resolved path and the cwd, because the
-symptom ("no default set") points nowhere near the cause. Every other root in
-`Settings` is relative too.
+symptom ("no default set") points nowhere near the cause.
+
+The other roots in `Settings` stayed relative, and the same trap closed on
+them: agent-slapsci chdirs the WHOLE PROCESS into a pack's workspace while one
+of its tools runs (`workdir_scope`, for modules that take no `_root` —
+`memory_tools` is one), and `get_settings()` builds a fresh Settings per call.
+`run_applications`, called by pybigdft, read the user's targets from
+`<workspace>/<user>/pybigdft/execution_store` and answered "[NO TARGET]" a few
+minutes after the Execution page had checked that very target. Every relative
+path setting is now anchored on the directory the backend was started from,
+captured once at import (`config._STARTUP_CWD`).
 
 **A root derived from `__file__` is a bet on where the code lives, and moving
 the code collects it.** The same failure one layer up, found while splitting

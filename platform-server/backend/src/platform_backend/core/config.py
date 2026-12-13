@@ -7,10 +7,21 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+# The directory the backend was started from, taken ONCE, at import. Every
+# relative root below is anchored here, not on the cwd of the moment: during a
+# pack's tool call agent-slapsci chdirs the whole process into the pack's
+# workspace (`PolicyToolRegistry.workdir_scope`, for tool modules that take no
+# `_root`), and `get_settings()` builds a fresh Settings on every call. A
+# relative `execution_root` then named `<workspace>/<user>/<pack>/execution_store`
+# — empty — and `run_applications` answered "[NO TARGET]" to a user whose target
+# the Execution page had just checked.
+_STARTUP_CWD = Path.cwd()
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="PLATFORM_",
-        env_file=".env",
+        env_file=str(_STARTUP_CWD / ".env"),
         extra="ignore",
     )
 
@@ -109,6 +120,10 @@ class Settings(BaseSettings):
 
 
     def model_post_init(self, _context: object) -> None:
+        for name in type(self).model_fields:
+            value = getattr(self, name)
+            if isinstance(value, Path) and not value.is_absolute():
+                setattr(self, name, _STARTUP_CWD / value)
         if self.methods_root is None:
             self.methods_root = self.packs_root.parent / "method_library"
 
