@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from platform_backend.core.auth import AuthenticatedUser, get_auth_backend, require_user
 from platform_backend.packs.catalog import router as catalog_router
 from platform_backend.conversation.chat import router as chat_router
+from platform_backend.relay.hub import router as relay_router
 from platform_backend.core.config import Settings, get_settings
 from platform_backend.capitalisation.capsules_api import router as capsules_router
 from platform_backend.capitalisation.instantiate_api import router as instantiate_router
@@ -88,6 +89,7 @@ def create_app() -> FastAPI:
     app.include_router(instantiate_router)     # /methods/{id}/plan + /instantiate
     app.include_router(execution_router)       # /execution: targets, keys, default
     app.include_router(execution_jobs.router)  # /execution: jobs, applications
+    app.include_router(relay_router)           # /daemon: the relay to each user's daemon
     return app
 
 
