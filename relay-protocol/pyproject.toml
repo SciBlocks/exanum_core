@@ -1,0 +1,16 @@
+[project]
+name = "exanum-relay"
+version = "0.1.0"
+description = "The frames a thin exanum server and a user's daemon exchange over one WebSocket"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+# pydantic and nothing else: the server depends on this package, and must never
+# pull in what the daemon runs (agent-slapsci, the packs, their models).
+dependencies = ["pydantic>=2.7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/exanum_relay"]

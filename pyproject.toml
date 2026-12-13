@@ -11,11 +11,13 @@ members = [
     "methods",
     "platform-server/backend",
     "agent-runner/docker-ctrl",
+    "relay-protocol",
 ]
 
 [tool.uv.sources]
 provenance = { workspace = true }
 methods = { workspace = true }
+exanum-relay = { workspace = true }
 # Every l_sim package comes from its PUBLISHED repository, by TAG — never a bare
 # URL, which resolves whatever the default branch holds on the day of the
 # install, and never a sibling path, which only exists on the author's disk.

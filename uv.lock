@@ -15,6 +15,7 @@ resolution-markers = [
 members = [
     "docker-ctrl",
     "exanum-platform",
+    "exanum-relay",
     "methods",
     "platform-backend",
     "provenance",
@@ -854,6 +855,17 @@ dev = [
     { name = "pytest-asyncio", specifier = ">=0.24" },
     { name = "ruff", specifier = ">=0.6" },
 ]
+
+[[package]]
+name = "exanum-relay"
+version = "0.1.0"
+source = { editable = "relay-protocol" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.7" }]
 
 [[package]]
 name = "exceptiongroup"
@@ -2724,6 +2736,7 @@ dependencies = [
     { name = "agent-slapsci" },
     { name = "aom-ingest" },
     { name = "aom-web" },
+    { name = "exanum-relay" },
     { name = "execution-kit" },
     { name = "fastapi" },
     { name = "httpx" },
@@ -2745,6 +2758,7 @@ requires-dist = [
     { name = "agent-slapsci", git = "https://gitlab.com/l_sim/ia_tools/agent-slapsci.git?tag=v0.5.0" },
     { name = "aom-ingest", git = "https://gitlab.com/hopa_aom/aom_ingest.git?tag=v0.2.3" },
     { name = "aom-web", git = "https://gitlab.com/hopa_aom/aom_web.git?tag=v0.2.3" },
+    { name = "exanum-relay", editable = "relay-protocol" },
     { name = "execution-kit", git = "https://github.com/SciBlocks/execution-kit.git?tag=v0.2.1" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },
