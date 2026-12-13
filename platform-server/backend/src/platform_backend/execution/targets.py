@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from platform_backend.core.auth import AuthenticatedUser, require_user
 from platform_backend.core.config import Settings, get_settings
-from platform_backend.stores import secrets
+from platform_backend.stores import local_keys, secrets
 
 #: Where a target's API key is kept in the secrets store.
 SECRET_TOOL_PREFIX = "execution."
@@ -137,10 +137,15 @@ class DefaultBody(BaseModel):
 def _public(settings: Settings, user_id: str) -> dict:
     data = load(settings, user_id)
     keys = secrets.load_user_api_keys(settings.secrets_root, user_id)
+    entry = local_keys.key_entry(settings)
     return {
         "default": data.default,
-        "targets": [{**t.model_dump(), "has_key": bool((keys.get(secret_id(t.name)) or {})
-                                                       .get(SECRET_ENV))}
+        # "form": the page takes the key; "local": it shows the command instead.
+        "key_entry": entry,
+        "targets": [{**t.model_dump(),
+                     "has_key": bool((keys.get(secret_id(t.name)) or {}).get(SECRET_ENV)),
+                     **({"key_command": local_keys.command(f"haps:{t.name}")}
+                        if entry["mode"] == "local" else {})}
                     for t in data.targets],
     }
 
@@ -182,7 +187,7 @@ def delete_target(name: str, user: AuthenticatedUser = Depends(require_user),
     return _public(settings, user.user_id)
 
 
-@router.put("/targets/{name}/key")
+@router.put("/targets/{name}/key", dependencies=[Depends(local_keys.refuse_typed_keys)])
 def put_key(name: str, body: KeyBody, user: AuthenticatedUser = Depends(require_user),
             settings: Settings = Depends(get_settings)) -> dict:
     if load(settings, user.user_id).get(name) is None:
