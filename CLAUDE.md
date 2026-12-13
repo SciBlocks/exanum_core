@@ -693,6 +693,19 @@ expire unread; and ebuffer serves a deleted buffer's bytes for ~2 s in state
 -1, so execution-kit treats a negative state as lost rather than collect from
 a race.
 
+**The applications are served by `SciBlocks-packs/haps`, before the platform
+starts.** A pack declares its HAPS applications (`pack: applications:`) and
+never ships what runs them: `haps serve --env FILE` reads every pack of the
+organisation, matches each application to a service of its `services/` by
+MIME type, publishes, runs the runtimes on the administrator's machine and
+unpublishes on Ctrl-C — the demo's `serve_remote.sh`, for every service. What
+a platform user then declares on the Execution page must agree with that
+file: `publisher` = `HAPS_MAINTAINER_EMAIL`, `instance` =
+`HAPS_APPLICATION_INSTANCE`, and `username` when the server logs in by
+account (the password goes in the key field). A shared server may cap a
+buffer below the 1024 MB the target reserves for outputs: the measured test
+server caps at 500, hence `output_reserve_mb` on the form.
+
 **A pack is downloaded as a RELEASE, because its memory is not in git.**
 The Packs page lists what `pack_catalogues` offers (`github:SciBlocks-packs` by
 default): every public repository whose latest non-draft release carries a
