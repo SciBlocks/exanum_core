@@ -53,6 +53,8 @@ interface UserToolPrefs {
 export interface MyToolsResponse {
   prefs: { enabled: Record<string, UserToolPrefs> };
   api_keys_status: Record<string, Record<string, boolean>>;
+  /** "local" behind the relay: keys are set on the daemon's machine, not here. */
+  key_entry?: { mode: "form" | "local"; command?: string };
   warnings: string[];
 }
 
@@ -223,6 +225,7 @@ export function ToolsModal({ open, onClose, onActiveCountChange }: ToolsModalPro
             entry={catalog.entries.find((e) => e.id === settingsForId)!}
             currentPrefs={myTools.prefs.enabled[settingsForId]}
             apiKeysStatus={myTools.api_keys_status[settingsForId] || {}}
+            keyCommand={myTools.key_entry?.mode === "local" ? myTools.key_entry.command : undefined}
             onClose={() => setSettingsForId(null)}
             onSaved={refetch}
           />
@@ -429,6 +432,8 @@ interface ToolSettingsModalProps {
   entry: CatalogEntry;
   currentPrefs: UserToolPrefs | undefined;
   apiKeysStatus: Record<string, boolean>;
+  /** Set behind the relay: the command that sets a key, instead of a field. */
+  keyCommand?: string;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -437,6 +442,7 @@ function ToolSettingsModal({
   entry,
   currentPrefs,
   apiKeysStatus,
+  keyCommand,
   onClose,
   onSaved,
 }: ToolSettingsModalProps) {
@@ -571,6 +577,13 @@ function ToolSettingsModal({
                         <span className="api-key-set-badge">✓ set</span>
                       )}
                     </div>
+                    {keyCommand ? (
+                      <div className="execution-key-local">
+                        {apiKeysStatus[k.name] ? "Set on your machine. To replace it, run there:"
+                                               : "On the machine running your daemon, run:"}
+                        <code>{`${keyCommand} tool:${entry.id}:${k.name}`}</code>
+                      </div>
+                    ) : (
                     <div className="api-key-input-row">
                       <input
                         type="password"
@@ -588,6 +601,7 @@ function ToolSettingsModal({
                         Save
                       </button>
                     </div>
+                    )}
                   </li>
                 ))}
               </ul>

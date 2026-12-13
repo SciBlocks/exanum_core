@@ -23,7 +23,7 @@ from platform_backend.runner import apptainers as apptainers_mod
 from platform_backend.packs import pack_catalog
 from platform_backend.core import audit
 from platform_backend.stores import prefs
-from platform_backend.stores import secrets
+from platform_backend.stores import local_keys, secrets
 from platform_backend.core.auth import AuthenticatedUser, require_user
 from platform_backend.core.config import Settings, get_settings
 from platform_backend.packs.tools import Catalog, load_catalog
@@ -83,6 +83,7 @@ async def get_my_tools(
     return {
         "prefs": cleaned,
         "api_keys_status": secrets.mask_status_for_tools(api_keys),
+        "key_entry": local_keys.key_entry(settings),
         "warnings": warnings,
     }
 
@@ -161,7 +162,7 @@ class SetApiKeyRequest(BaseModel):
     value: str = Field(..., min_length=1)
 
 
-@router.put("/me/tools/{tool_id}/api-key")
+@router.put("/me/tools/{tool_id}/api-key", dependencies=[Depends(local_keys.refuse_typed_keys)])
 async def set_tool_api_key(
     tool_id: str,
     req: SetApiKeyRequest,

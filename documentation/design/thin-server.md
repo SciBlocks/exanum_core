@@ -6,8 +6,8 @@ decided, each as recommended. Migration (§10): step 1 done — the frames
 (`platform_backend.relay`) and the daemon (`SciBlocks/exanum_daemon` 0.1.0),
 verified with the real backend and the real daemon. Step 2 built — one setting,
 `role` (`single`, the default and the platform as it was; `server`; `daemon`),
-`EXANUM_THIN=1 ./scripts/dev.sh` to run it; its acceptance (the HCl run from a
-browser) is the one check left to a person.
+`EXANUM_THIN=1 ./scripts/dev.sh` to run it; accepted, the HCl run from a
+browser going through. Step 3 done: `exanum-daemon key set|unset|list`.
 Work happens on the `thin-server` branch of `exanum_core`; `main` keeps the
 single-host platform as it stands, which works and stays deployable.
 
@@ -249,6 +249,24 @@ Each step ends with something that runs, on the `thin-server` branch.
    gateway (step 5). Both processes share one machine in development, so the
    stores are the same directories: nothing to migrate to try it.
 3. **Secrets set locally** (§7); the forms that took keys show their state only.
+
+   *As built.* Two routes took a key — a target's (`PUT /execution/targets/
+   {name}/key`) and a catalogue tool's (`PUT /me/tools/{id}/api-key`). In a
+   daemon both refuse with 403 and the command to type, through one dependency
+   (`stores.local_keys.refuse_typed_keys`): the refusal must not depend on what
+   the page shows, or an older page, or a `curl`, would carry a key through the
+   server. The pages read `key_entry` from the same responses and show the
+   command instead of a field; a single-host platform keeps its forms.
+   `exanum-daemon key set haps:<target>` / `tool:<id>:<ENV>` writes the SAME
+   store the forms wrote, so nothing downstream changes and a key already set
+   is still set. The grammar lives in the platform (`local_keys`), the daemon
+   only parses a command line. It finds the store through a state file the
+   daemon writes when it starts — owner and absolute roots — because the user
+   types the command in some other shell, without the daemon's environment or
+   working directory. Deleting a key stays possible from the page: nothing
+   secret travels. Not done here: `exanum-daemon model set`. The model is
+   still read from `server_config.yaml`, which now sits with the daemon, so it
+   is already local; a command for it is a convenience, not a fix.
 4. **Sign-in:** Keycloak in the frontend, device flow in the daemon; two users,
    two daemons, and a test that neither reaches the other's files, packs, keys
    or jobs.

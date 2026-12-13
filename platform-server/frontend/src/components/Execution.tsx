@@ -6,7 +6,10 @@
  * to change the default. A control an agent could overrule would be decoration.
  *
  * The API key is written here and never read back: the backend answers with
- * `has_key`, not the key. The form forgets it as soon as it is saved.
+ * `has_key`, not the key. The form forgets it as soon as it is saved. Behind
+ * the relay (thin-server.md §7) there is no form: a key typed into this page
+ * would cross the server, so the page shows the command that sets it on the
+ * machine running the daemon, and the daemon refuses a key sent over HTTP.
  *
  * The jobs list is the registry the backend collects from — what the agents
  * submitted, where, and whether the outputs came home before their buffers
@@ -24,9 +27,15 @@ type TargetRow = {
   instance: string;
   username: string;
   has_key: boolean;
+  /** Behind the relay: what to type on the daemon's machine to set the key. */
+  key_command?: string;
 };
 
-type Targets = { default: string | null; targets: TargetRow[] };
+type Targets = {
+  default: string | null;
+  key_entry?: { mode: "form" | "local"; command?: string };
+  targets: TargetRow[];
+};
 
 type AppRow = {
   name: string;
@@ -179,6 +188,13 @@ export function Execution() {
                 {t.instance && <span>instance {t.instance}</span>}
                 {t.username && <span>password login as {t.username}</span>}
               </div>
+              {t.key_command ? (
+                <div className="execution-key-local">
+                  {t.has_key ? "Key set on your machine. To replace it, run there:"
+                             : "No key yet. On the machine running your daemon, run:"}
+                  <code>{t.key_command}</code>
+                </div>
+              ) : (
               <div className="execution-key">
                 <input
                   className="methods-search"
@@ -193,6 +209,7 @@ export function Execution() {
                   Save
                 </button>
               </div>
+              )}
               {typeof listed === "string" && listed !== "" && (
                 <div className={listed === "…" ? "methods-ok" : "methods-warn"}>{listed}</div>
               )}
