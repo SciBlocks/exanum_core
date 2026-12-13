@@ -24,6 +24,7 @@ src/platform_backend/
     catalog.py        its routes, filtered by role
     pack_catalog.py   installed packs as catalogue entries
     pack_install.py   installing a pack
+    pack_catalogue.py the packs to download: releases of github:<owner>, read at startup
     panels.py         the panels each library publishes (pack_kit.panels)
     system_packs.py   mounting system_packs/ into the packs root at startup
   runner/           the user's interactive environments, through agent-runner

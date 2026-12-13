@@ -51,7 +51,10 @@ type JobRow = {
   outputs: number;
 };
 
-const EMPTY = { name: "", ebservice_url: "", ebuffer_url: "", publisher: "", instance: "" };
+const EMPTY = {
+  name: "", ebservice_url: "", ebuffer_url: "", publisher: "", instance: "", username: "",
+  output_reserve_mb: "",
+};
 
 async function readError(resp: Response): Promise<string> {
   try {
@@ -101,7 +104,9 @@ export function Execution() {
 
   async function addTarget(e: React.FormEvent) {
     e.preventDefault();
-    if (await call(`/execution/targets/${encodeURIComponent(form.name)}`, "PUT", form)) {
+    // An empty field is a default, not a value: "" is no number of megabytes.
+    const declared = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== ""));
+    if (await call(`/execution/targets/${encodeURIComponent(form.name)}`, "PUT", declared)) {
       setForm(EMPTY);
     }
   }
@@ -172,7 +177,7 @@ export function Execution() {
                 <span>{t.ebservice_url}</span>
                 {t.publisher && <span>applications by {t.publisher}</span>}
                 {t.instance && <span>instance {t.instance}</span>}
-                {t.username && <span>password login as {t.username} (development)</span>}
+                {t.username && <span>password login as {t.username}</span>}
               </div>
               <div className="execution-key">
                 <input
@@ -221,6 +226,12 @@ export function Execution() {
               ["ebuffer_url", "ebuffer URL"],
               ["publisher", "publisher email (optional: only their applications)"],
               ["instance", "runtime instance (optional)"],
+              // A server that logs in by account rather than API key: the
+              // password is then what goes in the key field below.
+              ["username", "username (optional: password login instead of an API key)"],
+              // Reserved for each job's outputs before anyone knows their size;
+              // a server may cap a buffer below the default (1024).
+              ["output_reserve_mb", "output buffer in MB (optional, default 1024)"],
             ] as const
           ).map(([field, placeholder]) => (
             <input

@@ -14,6 +14,7 @@ from platform_backend.capitalisation.capsules_api import router as capsules_rout
 from platform_backend.capitalisation.instantiate_api import router as instantiate_router
 from platform_backend.capitalisation.methods_api import router as methods_router
 from platform_backend.packs.pack_install import router as pack_install_router
+from platform_backend.packs import pack_catalogue
 from platform_backend.packs.panels import router as panels_router, shutdown_all as shutdown_panels
 from platform_backend.runner.sessions import router as sessions_router
 from platform_backend.packs.tools import load_toolset
@@ -26,7 +27,10 @@ async def _lifespan(app: FastAPI):
     await load_toolset()
     # Outputs of finished jobs come home on a timer, before their buffers expire.
     execution_jobs.start_collector(get_settings())
+    # The packs available to install: read now, in the background, then hourly.
+    pack_catalogue.start_refresher(get_settings())
     yield
+    pack_catalogue.stop_refresher()
     execution_jobs.stop_collector()
     # Les panneaux sont des sous-processus : sans ça, un rechargement du backend
     # laisse un serveur de mémoire par pack ouvert, sur un port qu'il faudra
@@ -78,6 +82,7 @@ def create_app() -> FastAPI:
     app.include_router(sidecars_router)
     app.include_router(panels_router)          # /packs + les panneaux des kits
     app.include_router(pack_install_router)    # POST /packs/install (cf. pack_install.py)
+    app.include_router(pack_catalogue.router)  # /packs/available: what can be downloaded
     app.include_router(methods_router)         # /methods + le geste de promotion
     app.include_router(capsules_router)        # /capsules : geler un run, le rejouer
     app.include_router(instantiate_router)     # /methods/{id}/plan + /instantiate

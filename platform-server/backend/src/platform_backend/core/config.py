@@ -94,6 +94,14 @@ class Settings(BaseSettings):
     # `use_pack`, the Packs page and the catalogue all read that one root.
     system_packs_root: Path = Path("./system_packs")
 
+    # Where the Packs page finds packs to install: `github:<owner>` lists the
+    # public repositories of that organisation whose latest release carries a
+    # pack archive. Read at startup, then every `pack_catalogue_refresh_s`
+    # seconds (0: only when asked). As JSON in the environment:
+    # PLATFORM_PACK_CATALOGUES='["github:SciBlocks-packs"]'; '[]' for none.
+    pack_catalogues: list[str] = ["github:SciBlocks-packs"]
+    pack_catalogue_refresh_s: int = 3600
+
     # URL de l'agent local (docker-ctrl) : pull/run apptainers, lifecycle sidecars.
     # MVP "tout sur la même machine" → localhost. À remplacer par l'URL du daemon
     # local user en multi-machine (BYOC distribué).

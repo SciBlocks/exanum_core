@@ -289,3 +289,18 @@ def test_the_app_makes_execution_kits_tools_serve_its_users(env):
     kit.set_resolver(None)
     create_app()
     assert kit._resolver is jobs.resolve
+
+
+def test_a_password_account_and_a_smaller_output_buffer_are_declared_from_the_form(client, auth):
+    # What the Execution page sends: every field a string, empty ones left out.
+    body = {"name": "shared", "ebservice_url": "https://s.example.org/api/v1",
+            "ebuffer_url": "https://b.example.org/api/v1", "publisher": "m@example.org",
+            "instance": "lab", "username": "alice", "output_reserve_mb": "256"}
+    assert client.put("/execution/targets/shared", json=body, headers=auth).status_code == 200
+    assert client.put("/execution/targets/shared/key", json={"api_key": "pw"},
+                      headers=auth).status_code == 200
+
+    target = targets.target(get_settings(), "devuser", "shared")
+
+    assert target.username == "alice" and target.password.get_secret_value() == "pw"
+    assert target.output_reserve_mb == 256 and target.instance == "lab"

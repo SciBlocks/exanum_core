@@ -693,6 +693,31 @@ expire unread; and ebuffer serves a deleted buffer's bytes for ~2 s in state
 -1, so execution-kit treats a negative state as lost rather than collect from
 a race.
 
+**The applications are served by `SciBlocks-packs/haps`, before the platform
+starts.** A pack declares its HAPS applications (`pack: applications:`) and
+never ships what runs them: `haps serve --env FILE` reads every pack of the
+organisation, matches each application to a service of its `services/` by
+MIME type, publishes, runs the runtimes on the administrator's machine and
+unpublishes on Ctrl-C — the demo's `serve_remote.sh`, for every service. What
+a platform user then declares on the Execution page must agree with that
+file: `publisher` = `HAPS_MAINTAINER_EMAIL`, `instance` =
+`HAPS_APPLICATION_INSTANCE`, and `username` when the server logs in by
+account (the password goes in the key field). A shared server may cap a
+buffer below the 1024 MB the target reserves for outputs: the measured test
+server caps at 500, hence `output_reserve_mb` on the form.
+
+**A pack is downloaded as a RELEASE, because its memory is not in git.**
+The Packs page lists what `pack_catalogues` offers (`github:SciBlocks-packs` by
+default): every public repository whose latest non-draft release carries a
+`.tar.gz`, read in a background thread at startup and hourly, so a closed
+network costs an empty list with a reason and never a backend that will not
+start. The archive holds the pack AND `memory/<pack>.db` — the database is
+gitignored, so a repository archive would install a specialist that answers
+"not in memory" to everything. Download is the existing `POST /packs/install`
+with the archive URL; installing never overwrites, so an update is not a
+button yet. Before publishing a memory, look in its `system_state`: it
+records the absolute path the ontology was read from.
+
 **The AOM chain runs from its tags, never from the checkouts beside it.** The
 hopa_aom checkouts carry the 1.x format in preparation (`db_info`, `nodes`);
 every pack's memory is in the schema of the 0.x tags (`system_state`, "schéma

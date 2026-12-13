@@ -46,10 +46,12 @@ class TargetDeclaration(BaseModel):
     #: The suffix that selects a runtime: `<mime_type>-<instance>`.
     instance: str = ""
     insecure_skip_tls_verify: bool = False
+    #: Reserved per output buffer; a server may cap a buffer below this.
     output_reserve_mb: int = Field(default=1024, ge=1)
     buffer_lifespan_s: int = Field(default=3600, ge=60)
-    #: The development stack authenticates with a password file, not keys.
-    #: Never for a real server; the password is a secret too.
+    #: An account that logs in with a password rather than an API key — the
+    #: development stack, and servers that authenticate by account. The
+    #: password is then what the key store holds: a secret like a key.
     username: str = ""
 
 
