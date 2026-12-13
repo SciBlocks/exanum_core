@@ -6,7 +6,7 @@ import { Packs } from "./components/Packs";
 import { Methods } from "./components/Methods";
 import { Execution } from "./components/Execution";
 import { DockedContainer } from "./components/DockedContainer";
-import { apiFetch } from "./auth";
+import { apiFetch, authConfig, signOut } from "./auth";
 import { SessionProvider } from "./session";
 
 type TabId = "chat" | "packs" | "methods" | "execution" | "terminal" | "workspace";
@@ -31,6 +31,10 @@ function Shell() {
   const [docked, setDocked] = useState<string | null>(null);
   const [health, setHealth] = useState<Health>("unknown");
   const [me, setMe] = useState<Me | null>(null);
+  const [canSignOut, setCanSignOut] = useState(false);
+  useEffect(() => {
+    authConfig().then((c) => setCanSignOut(c.mode === "keycloak"));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,6 +101,11 @@ function Shell() {
               <circle cx="12" cy="7" r="4" />
             </svg>
             <strong>{me.name || me.user_id}</strong>
+            {canSignOut && (
+              <button className="btn btn-ghost user-signout" onClick={() => signOut()}>
+                Sign out
+              </button>
+            )}
           </div>
         )}
       </header>

@@ -88,6 +88,13 @@ class KeycloakAuthBackend(AuthBackend):
             )
         except Exception as exc:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from exc
+        if not payload.get("sub"):
+            # A Keycloak 25 client without the `basic` scope issues valid,
+            # signed tokens with no subject — nobody to serve, and every store
+            # is keyed by it.
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED,
+                                f"token from {payload.get('azp')!r} carries no `sub`: "
+                                "give that client the `basic` client scope")
         return AuthenticatedUser(
             user_id=payload["sub"],
             email=payload.get("email"),

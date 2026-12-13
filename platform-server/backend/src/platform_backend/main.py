@@ -61,6 +61,18 @@ def _common(app: FastAPI, settings: Settings) -> None:
             return {"error": "dev tokens only available in mock mode"}
         return {"token": token}
 
+    @app.get("/auth/config")
+    async def auth_config() -> dict:
+        """How to sign in here: read by the page, and by `exanum-daemon login`.
+
+        Public on purpose — it is what a client needs before it holds a token.
+        """
+        if settings.auth_mode == "keycloak":
+            return {"mode": "keycloak", "issuer": settings.keycloak_issuer,
+                    "client_id": settings.keycloak_client_id,
+                    "daemon_client_id": settings.keycloak_daemon_client_id}
+        return {"mode": "mock"}
+
     @app.get("/me")
     async def me(user: AuthenticatedUser = Depends(require_user)) -> AuthenticatedUser:
         return user
