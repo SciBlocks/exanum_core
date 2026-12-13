@@ -156,7 +156,7 @@ def test_the_head_pack_supplies_the_prompt_and_the_pack_tools(tmp_path) -> None:
     # From the pack, not invented here.
     assert agent["prompt_file"].endswith("prompts/head.md")
     assert Path(agent["prompt_file"]).exists(), "{here} must be resolved against the pack"
-    assert {"list_packs", "use_pack"} <= set(generated.enabled_tools)
+    assert {"list_packs", "use_pack", "delegate"} <= set(generated.enabled_tools)
 
     entry = next(e for e in _native(config) if e["module"] == "pack_kit.tools")
     # The workspace is what lets a pack hand a file to another one.

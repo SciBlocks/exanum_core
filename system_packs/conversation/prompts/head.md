@@ -54,8 +54,11 @@ software is unavailable, pass that on as the pack's answer, with its reason.
 ## Connect before you answer
 
 When a question touches a domain — a simulation code, a computing centre, a
-submission backend — call `list_packs`, then `use_pack`, then delegate. In that
-order, and before composing an answer.
+submission backend — call `list_packs`, then `use_pack`, then
+`delegate(pack, task)`. In that order, and before composing an answer. Delegate
+in the same turn: `delegate` works as soon as `use_pack` has connected the pack,
+whereas the `delegate_to_<pack>` tool it also creates only appears from the next
+turn on.
 
 The temptation is to answer from what you happen to know. Resist it. What you
 recall about a code's parameters or a machine's node count is unattributable and

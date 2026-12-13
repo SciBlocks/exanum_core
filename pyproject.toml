@@ -30,7 +30,7 @@ slapsci                   = { git = "https://gitlab.com/l_sim/slapsci.git", tag 
 agent-slapsci             = { git = "https://gitlab.com/l_sim/ia_tools/agent-slapsci.git", tag = "v0.5.0" }
 # The machinery a pack maintainer needs — scaffold, learn, serve, the registry,
 # the panel contract. It left this repository; this one is a consumer of it.
-pack-kit                  = { git = "https://gitlab.com/l_sim/ia_tools/pack-kit.git", tag = "v0.7.0rc10" }
+pack-kit                  = { git = "https://gitlab.com/l_sim/ia_tools/pack-kit.git", tag = "v0.7.0rc11" }
 tools-for-agent           = { git = "https://gitlab.com/l_sim/ia_tools/tools_for_agent.git", tag = "v0.1.1" }
 # What packs/remote_execution runs on. Its tools ship INSIDE the pack
 # (`packs/remote_execution/tools/hpc_remote/`) and both consumers load them from

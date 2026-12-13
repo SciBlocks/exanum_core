@@ -119,6 +119,15 @@ had failed.
 fuzzy match above ~85 %, so zero rejects can equally mean the extractor proposed
 nothing. For contrast, the HPC pack's database holds 75 over 895 triplets.
 
+**A tool created mid-turn does not exist until the next turn.** A turn's tool
+list is fixed when it starts — the Claude Code CLI receives it once, an API
+provider re-sends the same list at each iteration — so the `delegate_to_<pack>`
+that `use_pack` creates was refused with "No such tool available" when the head
+agent called it right away, which it always does. `pack_kit.tools.delegate(pack,
+task)` exists from the first turn and forwards to it through the head's own
+registry. The Claude SDK offers no way round it: its in-process MCP bridge drops
+`tools/list_changed`.
+
 **Tool names must be unique.** The catalogue's `workspace.coding` exposes
 `read_file`, `write_file`, `search_files` — the same names as agent-slapsci's
 `files` and `search` groups — and a provider refuses the whole call. The builtin
