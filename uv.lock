@@ -869,8 +869,8 @@ wheels = [
 
 [[package]]
 name = "execution-kit"
-version = "0.2.0"
-source = { git = "https://github.com/SciBlocks/execution-kit.git?tag=v0.2.0#bf09eb8babd49ca27f346fc814ff331138a5f8d8" }
+version = "0.2.1"
+source = { git = "https://github.com/SciBlocks/execution-kit.git?tag=v0.2.1#4448bf79c66ed6e50ecb30da6ffe38d235dc158c" }
 dependencies = [
     { name = "haps-client" },
     { name = "pydantic" },
@@ -2745,7 +2745,7 @@ requires-dist = [
     { name = "agent-slapsci", git = "https://gitlab.com/l_sim/ia_tools/agent-slapsci.git?tag=v0.5.0" },
     { name = "aom-ingest", git = "https://gitlab.com/hopa_aom/aom_ingest.git?tag=v0.2.3" },
     { name = "aom-web", git = "https://gitlab.com/hopa_aom/aom_web.git?tag=v0.2.3" },
-    { name = "execution-kit", git = "https://github.com/SciBlocks/execution-kit.git?tag=v0.2.0" },
+    { name = "execution-kit", git = "https://github.com/SciBlocks/execution-kit.git?tag=v0.2.1" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "openai", specifier = ">=1.50" },

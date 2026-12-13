@@ -722,7 +722,12 @@ file: `publisher` = `HAPS_MAINTAINER_EMAIL`, `instance` =
 `HAPS_APPLICATION_INSTANCE`, and `username` when the server logs in by
 account (the password goes in the key field). A shared server may cap a
 buffer below the 1024 MB the target reserves for outputs: the measured test
-server caps at 500, hence `output_reserve_mb` on the form.
+server caps at 500, hence `output_reserve_mb` on the form. And live buffers
+count against the ACCOUNT: seven output buffers of 256 MB, kept for their
+hour, and every later write was refused (HTTP 409 `BackendWriteError`) — an
+agent's burst of dry runs filled it in a minute. execution-kit 0.2.1 deletes
+each buffer once nothing will read it; keep the reserve near what the
+application writes (a BigDFT log for a small molecule is ~40 KB).
 
 **A pack is downloaded as a RELEASE, because its memory is not in git.**
 The Packs page lists what `pack_catalogues` offers (`github:SciBlocks-packs` by
