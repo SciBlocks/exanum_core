@@ -48,7 +48,7 @@ triplet-extractor-slapsci = { git = "https://gitlab.com/hopa_aom/extractor/tripl
 nary-extractor-slapsci    = { git = "https://gitlab.com/hopa_aom/extractor/nary_extractor_slapsci.git", tag = "v0.4.0rc5" }
 # Running calculations on HAPS: the four verbs and the record of a job
 # (documentation/design/execution-on-haps.md). A SciBlocks library.
-execution-kit             = { git = "https://github.com/SciBlocks/execution-kit.git", tag = "v0.2.0" }
+execution-kit             = { git = "https://github.com/SciBlocks/execution-kit.git", tag = "v0.2.1" }
 
 [dependency-groups]
 dev = [
