@@ -42,7 +42,7 @@ from agent_slapsci.service import protocol as p
 from agent_slapsci.tools import resolve_builtin_names
 from agent_slapsci.service.controller import SessionController
 from agent_slapsci.service.manager import ControllerManager
-from pack_kit.runtime import pool_context
+from pack_kit.runtime import SessionSettings, pool_context
 
 from platform_backend.core.server_config import ServerConfig
 from platform_backend.packs.tools import Catalog, UserSelection
@@ -92,6 +92,9 @@ class GeneratedConfig:
     path: Path
     enabled_tools: list[str] = field(default_factory=list)
     skipped: list[dict[str, str]] = field(default_factory=list)
+    #: What this session's pack tools need — its packs, its workspace — bound
+    #: around each turn by `stream_turn`. None for an agent with no pack tools.
+    pack_settings: SessionSettings | None = None
 
 
 #: The head agent is a pack like any other — versioned, editable, validatable.
@@ -268,23 +271,26 @@ def build_agent_config(
             tools_cfg.setdefault("native", []).append({**item, "functions": kept})
 
     # The head agent's pack tools need per-session paths the pack cannot know.
-    # setdefault, not [...]: a pack may declare no native tools at all, and a
-    # user may have ticked none either.
+    # They travel as SessionSettings, bound with the pool around each turn
+    # (`stream_turn`) — NOT as an `env:` block: agent-slapsci writes that into
+    # os.environ for good, and with two users the last session built decided
+    # for both which packs exist and where they write.
+    pack_settings: SessionSettings | None = None
     for item in tools_cfg.setdefault("native", []):
         if item.get("module") == "pack_kit.tools":
-            item.setdefault("env", {}).update({
-                "PACK_KIT_PACKS_ROOT": str(packs_root),
-                "PACK_KIT_WORKSPACE": str(workdir),
-                # Packs this user switched off under Tools. A pack is installed
-                # for the deployment, ruled out per user: pack_kit.tools hides
-                # them from list_packs AND refuses them in use_pack, because
-                # hiding alone leaves a model free to attach one by name.
-                "PACK_KIT_DISABLED_PACKS": ",".join(disabled_packs or []),
-                # Same rule as the `+` button, decided by the host: a tool that
-                # writes into a shared packs directory must not be governed from
-                # inside the conversation that calls it.
-                "PACK_KIT_MAY_BUILD_PACKS": "true" if may_build_packs else "false",
-            })
+            if packs_root is not None:
+                pack_settings = SessionSettings(
+                    packs_root=packs_root,
+                    workspace=workdir,
+                    # Packs this user switched off under Tools: pack_kit.tools
+                    # hides them from list_packs AND refuses them in use_pack,
+                    # because hiding alone leaves a model free to attach one.
+                    disabled=frozenset(disabled_packs or []),
+                    # Same rule as the `+` button, decided by the host: a tool
+                    # that writes packs must not be governed from inside the
+                    # conversation that calls it.
+                    may_build=may_build_packs,
+                )
             enabled += [f for f in item.get("functions", []) if f not in enabled]
 
     # ── 3. the deployment: which LLM, and where the user's files live ─────
@@ -307,7 +313,8 @@ def build_agent_config(
 
     path = config_dir / "agent.yaml"
     path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
-    return GeneratedConfig(path=path, enabled_tools=enabled, skipped=skipped)
+    return GeneratedConfig(path=path, enabled_tools=enabled, skipped=skipped,
+                           pack_settings=pack_settings)
 
 
 def _resolve_here_in(node: Any, here: Path) -> None:
@@ -402,6 +409,7 @@ async def stream_turn(
     *,
     meta: dict[str, Any],
     on_finished,
+    pack_settings: SessionSettings | None = None,
 ) -> AsyncGenerator[bytes, None]:
     """Run one turn and yield it as SSE.
 
@@ -424,7 +432,9 @@ async def stream_turn(
     # pool_context must be active when send() creates its task: asyncio copies
     # the context at task creation, so the turn keeps the binding even after
     # this block exits. Verified — without it, use_pack cannot find its pool.
-    with pool_context(controller.runner):
+    # The session's settings ride along, so this turn's pack tools see this
+    # user's packs and workspace whatever another session did meanwhile.
+    with pool_context(controller.runner, pack_settings):
         await controller.send(message)
 
     try:
