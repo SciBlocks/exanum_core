@@ -8,8 +8,11 @@ verified with the real backend and the real daemon. Step 2 built — one setting
 `role` (`single`, the default and the platform as it was; `server`; `daemon`),
 `EXANUM_THIN=1 ./scripts/dev.sh` to run it; accepted, the HCl run from a
 browser going through. Step 3 done: `exanum-daemon key set|unset|list`.
-Work happens on the `thin-server` branch of `exanum_core`; `main` keeps the
-single-host platform as it stands, which works and stays deployable.
+Step 4 done: Keycloak sign-in in the page, `exanum-daemon login` (device code),
+and two users with two daemons tested apart.
+Work happens on a branch named `thin-server` in every repository it touches
+(`exanum_core`, `exanum_daemon`); `main` keeps the single-host platform as it
+stands, which works and stays deployable.
 
 ---
 
@@ -270,6 +273,37 @@ Each step ends with something that runs, on the `thin-server` branch.
 4. **Sign-in:** Keycloak in the frontend, device flow in the daemon; two users,
    two daemons, and a test that neither reaches the other's files, packs, keys
    or jobs.
+
+   *As built.* `GET /auth/config` (public) tells a client how to sign in: `mock`,
+   or Keycloak's issuer and client ids. The page runs the authorization-code
+   flow with PKCE itself — no library, a public client, tokens in
+   sessionStorage, refreshed 30 s before expiry, a refused refresh sending back
+   to sign-in — and gains a *Sign out* that ends the Keycloak session too.
+   `exanum-daemon login <server>` runs the device flow on a second public
+   client (`exanum-daemon`), asks for `offline_access` so a daemon reconnects
+   after days without a person, and keeps the refresh token alone (0600, per
+   server); an access token is fetched at each connection and never written.
+   A daemon not yet signed in waits and says which command to type, rather than
+   exit. The user id is the token's `sub`, so a Keycloak user's stores are
+   named by a UUID, not by a login that an administrator may rename.
+
+   Three things the realm lacked, each found against a real Keycloak 25, each
+   silent until a token is actually checked: an **audience mapper** (the
+   backend checks `aud`, and Keycloak puts the client's own id there only when
+   told — so the `keycloak` mode had never accepted a token); **`offline_access`
+   on the users** (an imported user holds only the roles listed for it, not the
+   defaults a hand-made user gets: "Offline tokens not allowed"); and the
+   daemon client's **default scopes**, listed explicitly, because a client
+   imported with optional scopes only gets no default ones — and `basic` is
+   what puts `sub` in the token: valid, signed, and naming nobody. The backend
+   now refuses such a token by name instead of failing on a missing key.
+
+   Isolation is structural — one process and one set of stores per user — and
+   tested as such: `test_two_users.py` runs two real `exanum-daemon` processes
+   and checks that a pack, a target, a key, a job of Alice's are invisible to
+   Bob, that a request cannot name its way into another daemon, and that Bob's
+   daemon stopping answers Bob with 503, never with Alice's. Terminals and the
+   gateway are unchanged (step 5); the gateway already verifies Keycloak tokens.
 5. **Terminals and sidecars** through the tunnel.
 6. **Packaging:** `uv tool install git+https://github.com/SciBlocks/exanum_daemon@vX`,
    a systemd user unit, and a page of documentation written for a user, not for

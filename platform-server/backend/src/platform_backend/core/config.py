@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     keycloak_issuer: str = "http://localhost:8080/realms/bigdft-platform"
     keycloak_client_id: str = "bigdft-platform-spa"
     keycloak_audience: str = "bigdft-platform-spa"
+    #: The public client a daemon signs in with (device flow): no browser on
+    #: the daemon's side, possibly no screen at all.
+    keycloak_daemon_client_id: str = "exanum-daemon"
 
     agent_runner_url: str = "http://127.0.0.1:9001"
     gateway_node_public_ws: str = "ws://127.0.0.1:9000"

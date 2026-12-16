@@ -84,6 +84,12 @@ if [ "${EXANUM_THIN:-0}" = 1 ]; then
   echo "starting the daemon (it dials out to the server)"
   (cd platform-server/backend && uv run exanum-daemon connect http://127.0.0.1:8000) &
   pids+=($!)
+  if [ "$AUTH_MODE" = keycloak ]; then
+    # The daemon signs in with a device code, once; until then it waits and
+    # says so in its log, and connects by itself as soon as the sign-in exists.
+    echo "  keycloak: sign the daemon in once, from another terminal:"
+    echo "    $ROOT/.venv/bin/exanum-daemon login http://127.0.0.1:8000"
+  fi
 else
   echo "starting platform-backend on :8000"
   (cd platform-server/backend && uv run platform-backend) &
@@ -101,6 +107,6 @@ echo "  backend        : http://localhost:8000/healthz$([ "${EXANUM_THIN:-0}" = 
 echo "  runner         : http://localhost:9001/healthz"
 echo "  gateway        : ws://localhost:9000/pty/<session>"
 echo "  slapsci-server : http://localhost:$SLAPSCI_SERVER_PORT/v1 (models: $SLAPSCI_MODELS)"
-echo "  auth mode      : $AUTH_MODE"
+echo "  auth mode      : $AUTH_MODE$([ "$AUTH_MODE" = keycloak ] && echo "  (Keycloak on :8080: docker compose -f infra/keycloak/docker-compose.yml up -d; open the page on localhost, not 127.0.0.1)")"
 echo
 wait

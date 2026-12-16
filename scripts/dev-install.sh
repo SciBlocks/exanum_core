@@ -80,13 +80,15 @@ fi
 # not in uv.lock: it depends on THIS repository's relay protocol, and a git
 # source for exanum-relay beside the workspace member would be a "conflicting
 # URLs" error. Its other dependencies are all here already, so it goes on top,
-# --no-deps: the checkout beside us, else its published main.
+# --no-deps: the checkout beside us, else its published `thin-server` branch.
+# Every repository keeps `main` single-user and the multi-user work on a
+# branch of the same name, `thin-server`.
 if [ "${EXANUM_PUBLISHED_ONLY:-0}" != 1 ] && [ -f "$ROOT/exanum_daemon/pyproject.toml" ]; then
     echo "→ exanum-daemon from $ROOT/exanum_daemon (editable, --no-deps)"
     uv pip install -e "$ROOT/exanum_daemon" --no-deps --quiet
 else
-    echo "→ exanum-daemon from github.com/SciBlocks/exanum_daemon (--no-deps)"
-    uv pip install --no-deps --quiet "exanum-daemon @ git+https://github.com/SciBlocks/exanum_daemon.git@main"
+    echo "→ exanum-daemon from github.com/SciBlocks/exanum_daemon@thin-server (--no-deps)"
+    uv pip install --no-deps --quiet "exanum-daemon @ git+https://github.com/SciBlocks/exanum_daemon.git@thin-server"
 fi
 
 # What actually answers each import. Module names, not distribution names:

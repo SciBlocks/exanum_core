@@ -2448,3 +2448,4 @@ code, pre, .status-badge, .nav-badge, .composer-hint, .tree-size, .viewer-meta,
 .execution-apps li { margin-bottom: 0.3rem; }
 .execution-form { display: flex; flex-direction: column; gap: 0.45rem; max-width: 520px; }
 .execution-form .btn { align-self: flex-start; }
+.user-signout { margin-left: 0.5rem; padding: 0 0.4rem; font-size: 12px; }
