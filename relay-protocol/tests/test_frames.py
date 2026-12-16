@@ -26,3 +26,18 @@ def test_the_type_field_selects_the_frame():
 def test_a_malformed_frame_is_refused(text):
     with pytest.raises(ValidationError):
         decode(text)
+
+
+def test_websocket_frames_survive_the_trip():
+    from exanum_relay import WsAccept, WsClose, WsData, WsOpen
+
+    for sent in (
+        WsOpen(id="3", user="alice", path="/pty/s1", query="a=1",
+               headers=[("origin", "http://localhost:5173")],
+               subprotocols=["v1.kernel.websocket.jupyter.org"]),
+        WsAccept(id="3", subprotocol="v1.kernel.websocket.jupyter.org"),
+        WsData(id="3", text="ls\r"),
+        WsData(id="3", data=Body.of(b"\x00\xff")),
+        WsClose(id="3", code=1011, reason="gone"),
+    ):
+        assert decode(encode(sent)) == sent

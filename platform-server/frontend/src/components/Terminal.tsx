@@ -390,7 +390,7 @@ export function PtyPane({ target, visible }: { target: PtyTarget; visible: boole
       fitRef.current = fit;
 
       ws = new WebSocket(
-        `${target.ptyUrl}?token=${encodeURIComponent(token)}`,
+        `${socketUrl(target.ptyUrl)}?token=${encodeURIComponent(token)}`,
       );
       ws.binaryType = "arraybuffer";
       ws.onopen = () => {
@@ -443,4 +443,14 @@ export function PtyPane({ target, visible }: { target: PtyTarget; visible: boole
       style={{ display: visible ? "block" : "none" }}
     />
   );
+}
+
+
+/** A terminal's socket address. On a single host the backend gives the
+ *  gateway's own `ws://…`; behind the thin server it gives a path on the page's
+ *  origin (`/api/pty/…`), which the server's relay carries to the daemon. */
+function socketUrl(url: string): string {
+  if (!url.startsWith("/")) return url;
+  const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${scheme}//${window.location.host}${url}`;
 }

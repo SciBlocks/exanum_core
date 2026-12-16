@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     agent_runner_url: str = "http://127.0.0.1:9001"
     gateway_node_public_ws: str = "ws://127.0.0.1:9000"
     gateway_node_public_http: str = "http://127.0.0.1:9000"
+    # role=daemon: where THIS machine's gateway listens, and the secret the
+    # daemon proves itself with in place of the browser's token, which stays
+    # on the server (runner/gateway_proxy.py). The gateway reads the same value
+    # as GATEWAY_LOCAL_SECRET; empty, terminals and web sidecars are refused.
+    gateway_node_url: str = "http://127.0.0.1:9000"
+    gateway_local_secret: str = ""
 
     # ── Stores per-user (un sous-dossier par user_id sous chacun) ─────────
     provenance_root: Path = Path("./provenance_store")

@@ -1,5 +1,6 @@
 import http from "node:http";
 import net from "node:net";
+import { timingSafeEqual } from "node:crypto";
 import { URL } from "node:url";
 import { WebSocketServer } from "ws";
 import Docker from "dockerode";
@@ -16,6 +17,14 @@ const KEYCLOAK_ISSUER =
   process.env.KEYCLOAK_ISSUER ?? "http://localhost:8080/realms/bigdft-platform";
 const KEYCLOAK_AUDIENCE = process.env.KEYCLOAK_AUDIENCE ?? "bigdft-platform-spa";
 const DOCKER_CTRL_URL = process.env.DOCKER_CTRL_URL ?? "http://127.0.0.1:9001";
+// Behind the thin server the browser's token stays on the server, and what
+// reaches this gateway is the user's DAEMON, on this machine
+// (platform_backend/runner/gateway_proxy.py). It proves itself with a secret it
+// shares with this process and names its owner; the ownership checks below are
+// unchanged. Unset (single host), only tokens are accepted.
+const LOCAL_SECRET = process.env.GATEWAY_LOCAL_SECRET ?? "";
+const SECRET_HEADER = "x-exanum-local-secret";
+const USER_HEADER = "x-exanum-user";
 
 const docker = new Docker();
 
@@ -48,6 +57,21 @@ async function verifyToken(token: string): Promise<AuthedPayload> {
     audience: "bigdft-platform-dev",
   });
   return payload as AuthedPayload;
+}
+
+/** The user a local daemon vouches for, or null. Always strips both headers:
+ *  the secret must never reach a sidecar, which runs code of anybody's. */
+function localUser(req: http.IncomingMessage): string | null {
+  const given = req.headers[SECRET_HEADER];
+  const user = req.headers[USER_HEADER];
+  delete req.headers[SECRET_HEADER];
+  delete req.headers[USER_HEADER];
+  if (!LOCAL_SECRET || typeof given !== "string" || typeof user !== "string" || !user) {
+    return null;
+  }
+  const a = Buffer.from(given);
+  const b = Buffer.from(LOCAL_SECRET);
+  return a.length === b.length && timingSafeEqual(a, b) ? user : null;
 }
 
 const proxy = httpProxy.createProxyServer({
@@ -125,6 +149,13 @@ server.on("upgrade", (req, socket, head) => {
   if (ptyMatch) {
     const sessionId = ptyMatch[1];
     const targetName = ptyMatch[2] ?? null;
+    const local = localUser(req);
+    if (local) {
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        void handlePty(ws, sessionId, targetName, { sub: local });
+      });
+      return;
+    }
     const token = url.searchParams.get("token") ?? "";
     verifyToken(token)
       .then((payload) => {
@@ -242,7 +273,14 @@ async function handlePty(
   targetName: string | null,
   user: AuthedPayload,
 ) {
+  // Held until the pty exists: resolving the container takes a round trip to
+  // Docker or docker-ctrl, and what arrives meanwhile — xterm's first resize,
+  // whatever was typed — used to be dropped, leaving the terminal at 80x24.
+  const early: import("ws").RawData[] = [];
+  const hold = (raw: import("ws").RawData) => early.push(raw);
+  ws.on("message", hold);
   const target = await resolveTarget(user.sub, sessionId, targetName);
+  ws.off("message", hold);
   if (target === null) {
     ws.close(1011, `container not found or not owned`);
     return;
@@ -261,7 +299,7 @@ async function handlePty(
   });
   pty.onExit(() => ws.close());
 
-  ws.on("message", (raw) => {
+  const onMessage = (raw: import("ws").RawData) => {
     const data = raw.toString();
     if (data.startsWith("{")) {
       try {
@@ -275,7 +313,9 @@ async function handlePty(
       }
     }
     pty.write(data);
-  });
+  };
+  for (const raw of early) onMessage(raw);
+  ws.on("message", onMessage);
   ws.on("close", () => pty.kill());
 }
 
@@ -334,6 +374,8 @@ async function authenticateWebRequest(
   | { kind: "redirect"; cookie: string; location: string }
   | { kind: "unauthorized"; reason: string }
 > {
+  const local = localUser(req);
+  if (local) return { kind: "ok", userId: local };
   const cookies = parseCookies(req.headers.cookie);
   const cookieToken = cookies[WEB_COOKIE];
 
@@ -455,10 +497,13 @@ async function handleWebUpgrade(
   // cookie (normal case — set by the initial HTTP request) or a token query
   // for first-time WS-only clients.
   let userId: string;
+  const local = localUser(req);
   const cookies = parseCookies(req.headers.cookie);
   const cookieToken = cookies[WEB_COOKIE];
   try {
-    if (cookieToken) {
+    if (local) {
+      userId = local;
+    } else if (cookieToken) {
       const payload = await verifyToken(cookieToken);
       userId = payload.sub;
     } else {

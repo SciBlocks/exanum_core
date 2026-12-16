@@ -7,6 +7,11 @@ one `Response` (status and headers), any number of `Chunk`s, and exactly one
 the server bound the socket to, so the daemon can refuse any request that names
 somebody else (thin-server.md §6).
 
+A WebSocket travels the same way (a terminal, a JupyterLab kernel, §9).
+`WsOpen` goes server -> daemon; the daemon answers `WsAccept` or `WsClose`;
+then `WsData` flows both ways under the same id until either side sends
+`WsClose`.
+
 Bytes travel as base64 inside JSON. A binary framing would be smaller; this one
 can be read in a log, and the volumes of step 1 do not argue otherwise.
 """
@@ -19,7 +24,7 @@ from typing import Annotated, Literal, Union
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 #: Bumped when a frame changes shape; both sides say which one they speak.
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 
 
 class _Frame(BaseModel):
@@ -88,8 +93,46 @@ class Cancel(_Frame):
     id: str
 
 
+class WsOpen(_Frame):
+    """A browser opened a WebSocket; the daemon's app decides whether to accept."""
+
+    type: Literal["ws-open"] = "ws-open"
+    id: str
+    #: As on `Request`: the user the server authenticated, checked again there.
+    user: str
+    path: str
+    query: str = ""
+    headers: list[tuple[str, str]] = []
+    subprotocols: list[str] = []
+
+
+class WsAccept(_Frame):
+    type: Literal["ws-accept"] = "ws-accept"
+    id: str
+    subprotocol: str | None = None
+
+
+class WsData(_Frame):
+    """One WebSocket message: `text`, or bytes in `data`, never both."""
+
+    type: Literal["ws-data"] = "ws-data"
+    id: str
+    text: str | None = None
+    data: Body | None = None
+
+
+class WsClose(_Frame):
+    """Either side closed; before a `WsAccept`, the daemon refused the socket."""
+
+    type: Literal["ws-close"] = "ws-close"
+    id: str
+    code: int = 1000
+    reason: str = ""
+
+
 Frame = Annotated[
-    Union[Hello, Request, Response, Chunk, End, Error, Cancel],
+    Union[Hello, Request, Response, Chunk, End, Error, Cancel,
+          WsOpen, WsAccept, WsData, WsClose],
     Field(discriminator="type"),
 ]
 _ADAPTER: TypeAdapter[Frame] = TypeAdapter(Frame)

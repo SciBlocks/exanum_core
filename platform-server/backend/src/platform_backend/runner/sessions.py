@@ -70,7 +70,11 @@ class JobResult(BaseModel):
 
 
 def _pty_url(settings: Settings, session_id: str, sidecar_name: str | None = None) -> str:
-    base = f"{settings.gateway_node_public_ws}/pty/{session_id}"
+    # Behind the thin server the browser cannot reach this machine's gateway:
+    # it opens the socket on the page's own origin, under /api like every other
+    # call, and the relay carries it here (runner/gateway_proxy.py).
+    root = "/api" if settings.role == "daemon" else settings.gateway_node_public_ws
+    base = f"{root}/pty/{session_id}"
     return base if sidecar_name is None else f"{base}/{sidecar_name}"
 
 
