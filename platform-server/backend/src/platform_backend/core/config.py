@@ -45,7 +45,8 @@ class Settings(BaseSettings):
     keycloak_client_id: str = "bigdft-platform-spa"
     keycloak_audience: str = "bigdft-platform-spa"
     #: The public client a daemon signs in with (device flow): no browser on
-    #: the daemon's side, possibly no screen at all.
+    #: the daemon's side, possibly no screen at all. Also the `azp` that tells
+    #: a daemon's token from the page's, in both auth modes (auth.is_daemon_token).
     keycloak_daemon_client_id: str = "exanum-daemon"
 
     agent_runner_url: str = "http://127.0.0.1:9001"

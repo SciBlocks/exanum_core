@@ -18,7 +18,8 @@ import httpx
 import pytest
 import uvicorn
 import websockets
-from exanum_relay import Body, Cancel, Chunk, End, Hello, Request, Response, decode, encode
+from exanum_relay import (Body, Cancel, Chunk, End, Hello, Renew, Renewed, Request, Response,
+                          Waiting, decode, encode)
 from fastapi import FastAPI
 from jose import jwt
 
@@ -27,11 +28,14 @@ from platform_backend.core.config import get_settings
 from platform_backend.relay import hub as relay
 
 
-def _token(user: str) -> str:
+def _token(user: str, *, daemon: bool = False, lifetime: float = 3600) -> str:
+    """A browser's token, or with *daemon* one issued to the daemon's client."""
     now = datetime.now(timezone.utc)
-    return jwt.encode({"sub": user, "aud": "bigdft-platform-dev", "iat": int(now.timestamp()),
-                       "exp": int((now + timedelta(hours=1)).timestamp())},
-                      get_settings().mock_secret, algorithm="HS256")
+    claims = {"sub": user, "aud": "bigdft-platform-dev", "iat": int(now.timestamp()),
+              "exp": int((now + timedelta(seconds=lifetime)).timestamp())}
+    if daemon:
+        claims["azp"] = get_settings().keycloak_daemon_client_id
+    return jwt.encode(claims, get_settings().mock_secret, algorithm="HS256")
 
 
 @pytest.fixture(scope="module")
@@ -64,9 +68,17 @@ def _browser(server: str, user: str) -> httpx.AsyncClient:
                              headers={"Authorization": f"Bearer {_token(user)}"})
 
 
-async def _dial(server: str, user: str):
-    ws = await websockets.connect(f"ws://{server}/daemon/connect",
-                                  additional_headers={"Authorization": f"Bearer {_token(user)}"})
+async def _connect(server: str, user: str, *, installation: str = "install-a",
+                   host: str = "laptop", lifetime: float = 3600):
+    return await websockets.connect(
+        f"ws://{server}/daemon/connect",
+        additional_headers={"Authorization": f"Bearer {_token(user, daemon=True, lifetime=lifetime)}",
+                            "X-Exanum-Daemon-Id": installation,
+                            "X-Exanum-Daemon-Host": host})
+
+
+async def _dial(server: str, user: str, **kwargs):
+    ws = await _connect(server, user, **kwargs)
     hello = decode(await ws.recv())
     assert isinstance(hello, Hello) and hello.user == user
     return ws
@@ -150,7 +162,7 @@ async def test_requests_go_only_to_the_daemon_of_the_same_user(server):
 
 
 @pytest.mark.asyncio
-async def test_a_second_connection_replaces_the_first(server):
+async def test_the_same_installation_coming_back_replaces_its_link(server):
     first = await _dial(server, "alice")
     second = await _dial(server, "alice")
     with pytest.raises(websockets.ConnectionClosed) as closed:
@@ -187,3 +199,108 @@ async def test_a_browser_that_leaves_cancels_the_request_on_the_daemon(server):
         rid, after = await task
     await ws.close()
     assert isinstance(after, Cancel) and after.id == rid
+
+
+# ── Who may hold a user's link (documentation/security/architecture.md, R11) ──
+
+
+@pytest.mark.asyncio
+async def test_a_browser_token_cannot_hold_the_relay(server):
+    """A token lifted from a tab must not let anybody be served that user's requests."""
+    with pytest.raises(websockets.InvalidStatus):
+        await websockets.connect(f"ws://{server}/daemon/connect",
+                                 additional_headers={"Authorization": f"Bearer {_token('alice')}"})
+
+
+@pytest.mark.asyncio
+async def test_a_daemon_token_opens_no_route_of_the_page(server):
+    async with httpx.AsyncClient(base_url=f"http://{server}", timeout=10) as client:
+        r = await client.get("/daemon/status",
+                             headers={"Authorization": f"Bearer {_token('alice', daemon=True)}"})
+    assert r.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_another_installation_waits_until_the_user_accepts_it(server):
+    first = await _dial(server, "alice", installation="install-a", host="laptop")
+    second = await _connect(server, "alice", installation="install-b", host="intruder")
+    waiting = decode(await second.recv())
+    assert isinstance(waiting, Waiting) and "laptop" in waiting.holder
+
+    async with _browser(server, "alice") as browser:
+        # The link is still the first one's: the newcomer is served nothing.
+        answering = asyncio.create_task(_answer(first))
+        assert (await browser.get("/daemon/ping")).text == "pong"
+        await answering
+        status = (await browser.get("/daemon/status")).json()
+        assert status["daemon"]["host"] == "laptop"
+        assert status["waiting"]["host"] == "intruder"
+        assert any("waiting" in e["what"] for e in status["events"])
+
+        assert (await browser.post("/daemon/approve")).json() == {"accepted": True}
+        hello = decode(await second.recv())
+        assert isinstance(hello, Hello) and hello.user == "alice"
+        with pytest.raises(websockets.ConnectionClosed) as closed:
+            await asyncio.wait_for(first.recv(), 2)
+        assert closed.value.rcvd.code == relay.REPLACED
+
+        answering = asyncio.create_task(_answer(second))
+        assert (await browser.get("/daemon/ping")).text == "pong"
+        await answering
+    await second.close()
+
+
+@pytest.mark.asyncio
+async def test_a_refused_daemon_is_closed_and_told_so(server):
+    first = await _dial(server, "alice", installation="install-a")
+    second = await _connect(server, "alice", installation="install-b", host="intruder")
+    assert isinstance(decode(await second.recv()), Waiting)
+    async with _browser(server, "alice") as browser:
+        assert (await browser.post("/daemon/refuse")).status_code == 200
+        with pytest.raises(websockets.ConnectionClosed) as closed:
+            await asyncio.wait_for(second.recv(), 2)
+        assert closed.value.rcvd.code == relay.REFUSED
+        status = (await browser.get("/daemon/status")).json()
+        assert status["waiting"] is None and status["daemon"]["host"] == "laptop"
+        assert (await browser.post("/daemon/refuse")).status_code == 404
+    await first.close()
+
+
+@pytest.mark.asyncio
+async def test_a_link_ends_with_its_token(server, monkeypatch):
+    monkeypatch.setattr(relay, "RENEW_GRACE_S", 0)
+    ws = await _connect(server, "alice", lifetime=2)
+    hello = decode(await ws.recv())
+    assert isinstance(hello, Hello) and 0 < hello.expires_in <= 2
+    with pytest.raises(websockets.ConnectionClosed) as closed:
+        await asyncio.wait_for(ws.recv(), 5)
+    assert closed.value.rcvd.code == relay.EXPIRED
+
+
+@pytest.mark.asyncio
+async def test_a_fresh_token_keeps_the_link(server, monkeypatch):
+    monkeypatch.setattr(relay, "RENEW_GRACE_S", 0)
+    ws = await _connect(server, "alice", lifetime=2)
+    assert isinstance(decode(await ws.recv()), Hello)
+    await ws.send(encode(Renew(token=_token("alice", daemon=True, lifetime=3600))))
+    renewed = decode(await ws.recv())
+    assert isinstance(renewed, Renewed) and renewed.expires_in > 3000
+    await asyncio.sleep(3)                      # past the first token's end
+    async with _browser(server, "alice") as browser:
+        answering = asyncio.create_task(_answer(ws))
+        assert (await browser.get("/daemon/ping")).text == "pong"
+        await answering
+    await ws.close()
+
+
+@pytest.mark.asyncio
+async def test_a_renewal_must_be_a_daemon_token_of_the_same_user(server):
+    ws = await _dial(server, "alice")
+    await ws.send(encode(Renew(token=_token("bob", daemon=True))))
+    with pytest.raises(websockets.ConnectionClosed):
+        await asyncio.wait_for(ws.recv(), 2)
+    ws = await _dial(server, "alice")
+    await ws.send(encode(Renew(token=_token("alice"))))     # the page's token
+    with pytest.raises(websockets.ConnectionClosed) as closed:
+        await asyncio.wait_for(ws.recv(), 2)
+    assert closed.value.rcvd.code == relay.EXPIRED

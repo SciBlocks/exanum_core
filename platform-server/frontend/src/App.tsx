@@ -6,6 +6,7 @@ import { Packs } from "./components/Packs";
 import { Methods } from "./components/Methods";
 import { Execution } from "./components/Execution";
 import { DockedContainer } from "./components/DockedContainer";
+import { DaemonStatus } from "./components/DaemonStatus";
 import { apiFetch, authConfig, signOut } from "./auth";
 import { SessionProvider } from "./session";
 
@@ -30,6 +31,8 @@ function Shell() {
   // Terminal existe toujours.
   const [docked, setDocked] = useState<string | null>(null);
   const [health, setHealth] = useState<Health>("unknown");
+  // Only a thin server has a daemon to show (documentation/design/thin-server.md).
+  const [thin, setThin] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
   const [canSignOut, setCanSignOut] = useState(false);
   useEffect(() => {
@@ -42,6 +45,7 @@ function Shell() {
       try {
         const r = await fetch("/api/healthz");
         if (!cancelled) setHealth(r.ok ? "online" : "offline");
+        if (!cancelled && r.ok) setThin((await r.json()).role === "server");
       } catch {
         if (!cancelled) setHealth("offline");
       }
@@ -84,6 +88,7 @@ function Shell() {
                 : "…"}
           </span>
         </div>
+        {thin && <DaemonStatus />}
         <div className="header-spacer" />
         {me && (
           <div className="user-pill">

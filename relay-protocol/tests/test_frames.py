@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from exanum_relay import Body, Chunk, Hello, Request, decode, encode
+from exanum_relay import Body, Chunk, Hello, Renew, Renewed, Request, Waiting, decode, encode
 
 
 def test_a_request_survives_the_trip_with_its_bytes():
@@ -41,3 +41,11 @@ def test_websocket_frames_survive_the_trip():
         WsClose(id="3", code=1011, reason="gone"),
     ):
         assert decode(encode(sent)) == sent
+
+
+def test_the_lease_frames_survive_the_trip():
+    frames = [Hello(user="u", expires_in=300), Waiting(reason="another daemon", holder="h (1.2.3.4)"),
+              Renew(token="t"), Renewed(expires_in=290), Hello(user="u")]
+    for frame in frames:
+        assert decode(encode(frame)) == frame
+    assert Hello(user="u").expires_in is None       # a token that never expires

@@ -166,6 +166,21 @@ a file, a key, a pack, a record — it is the daemon's.**
   same user**, and each `request` frame carries that user id; the daemon refuses
   a frame for anyone else. It is a second check, not a second trust: the server
   routes, and a server that misroutes is a server bug the daemon then catches.
+- **Who may hold the link** (hardened 2026-12-16, after a security review of
+  the relay):
+  - only a token issued to the daemon's client (`azp` = `exanum-daemon`) opens
+    `/daemon/connect`, and such a token opens no route of the page. Before,
+    any token of the user would do, one lifted from a browser tab included;
+  - the link lasts as long as its token. `Hello` says how long; the daemon
+    sends `Renew` with a fresh token at three quarters of that time, and the
+    server closes the link (4001) if none comes. A token was checked once, at
+    the handshake, and a five-minute token held the link for good;
+  - a daemon names its installation (`x-exanum-daemon-id`, a random id kept
+    0600 beside its credentials) and its host. The same installation replaces
+    its previous link; another one gets `Waiting` and holds nothing until the
+    user accepts it (`POST /daemon/approve`) or refuses it (`/daemon/refuse`,
+    close 4003, and the daemon stops). The page shows the connected daemon and
+    the last events of the link. Protocol version 3.
 - Inside the daemon there is **one user**. That is today's `mock` mode, which
   already serves exactly one person; it becomes `auth_mode: daemon`, the user
   being the daemon's owner.
@@ -411,6 +426,12 @@ Recommended: yes. It changes two forms (Execution key, Tools API keys) into
 one active daemon per user at first; a second connection replaces the first and
 says so. Choosing among several is a later feature with its own interface.
 *Decided: one active daemon per user; a second connection replaces the first.*
+*Amended 2026-12-16 (documentation/security/architecture.md, R11): still one
+active daemon per user, but "the newest replaces" let anyone holding a token of
+the user take the link silently, and the real daemon then stopped. A restart of
+the SAME installation still replaces its link at once; another installation
+waits until the user accepts it in the page, which shows the connected daemon's
+host and address. See §6.*
 
 **Q4 — Where the code goes.** Recommended: the agent side of today's backend
 (`conversation`, `packs`, `execution`, `capitalisation`, `stores`, `runner`, and

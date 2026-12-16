@@ -89,12 +89,14 @@ def stack(tmp_path: Path, monkeypatch):
 async def _with_daemon(stack, body):
     """Run *body(browser)* while a daemon serving devuser is connected."""
     address, daemon_app = stack
-    token = get_auth_backend().issue_dev_token()
+    token = get_auth_backend().issue_dev_token()            # the page's
+    daemon_token = get_auth_backend().issue_dev_token(get_settings().keycloak_daemon_client_id)
 
     async def token_source() -> str:
-        return token
+        return daemon_token
 
-    daemon = Daemon(f"http://{address}", token_source, lambda owner: Served(asgi=daemon_app))
+    daemon = Daemon(f"http://{address}", token_source, lambda owner: Served(asgi=daemon_app),
+                    installation="test-installation")
     running = asyncio.create_task(daemon.run_forever())
     try:
         await asyncio.wait_for(daemon.connected.wait(), 10)

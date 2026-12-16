@@ -53,6 +53,7 @@ from platform_backend.core.auth import (
     AuthenticatedUser,
     daemon_owner,
     get_auth_backend,
+    refuse_daemon_token,
     require_user,
 )
 from platform_backend.core.config import Settings, get_settings
@@ -119,7 +120,7 @@ async def require_panel_user(
     token = header[7:] if header.lower().startswith("bearer ") else request.cookies.get(PANEL_COOKIE)
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing bearer token or panel cookie")
-    return await backend.verify(token)
+    return refuse_daemon_token(await backend.verify(token))
 
 
 # ── Cycle de vie des processus ───────────────────────────────────────────

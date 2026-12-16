@@ -17,6 +17,10 @@ class AuthenticatedUser(BaseModel):
     email: str | None = None
     name: str | None = None
     roles: list[str] = []
+    #: The client the token was issued to (`azp`): the page, or a daemon.
+    client: str | None = None
+    #: When the token expires (`exp`, epoch seconds).
+    expires_at: int | None = None
 
 
 class AuthBackend(ABC):
@@ -24,8 +28,8 @@ class AuthBackend(ABC):
     async def verify(self, token: str) -> AuthenticatedUser: ...
 
     @abstractmethod
-    def issue_dev_token(self) -> str | None:
-        """Dev-only helper. Real backends return None."""
+    def issue_dev_token(self, client: str | None = None) -> str | None:
+        """Dev-only helper. Real backends return None. *client* sets `azp`."""
 
 
 class MockAuthBackend(AuthBackend):
@@ -47,9 +51,11 @@ class MockAuthBackend(AuthBackend):
             email=payload.get("email"),
             name=payload.get("name"),
             roles=payload.get("roles", []),
+            client=payload.get("azp"),
+            expires_at=payload.get("exp"),
         )
 
-    def issue_dev_token(self) -> str:
+    def issue_dev_token(self, client: str | None = None) -> str:
         now = datetime.now(timezone.utc)
         payload = {
             "sub": self._settings.mock_user_id,
@@ -60,6 +66,8 @@ class MockAuthBackend(AuthBackend):
             "exp": int((now + timedelta(hours=12)).timestamp()),
             "roles": ["numerician"],
         }
+        if client:
+            payload["azp"] = client
         return jwt.encode(payload, self._settings.mock_secret, algorithm="HS256")
 
 
@@ -100,9 +108,11 @@ class KeycloakAuthBackend(AuthBackend):
             email=payload.get("email"),
             name=payload.get("preferred_username"),
             roles=payload.get("realm_access", {}).get("roles", []),
+            client=payload.get("azp"),
+            expires_at=payload.get("exp"),
         )
 
-    def issue_dev_token(self) -> None:
+    def issue_dev_token(self, client: str | None = None) -> None:
         return None
 
 
@@ -116,6 +126,28 @@ def get_auth_backend() -> AuthBackend:
 
 #: The cookie an iframe carries instead of an Authorization header (panels.py).
 PANEL_COOKIE = "bigdft_panel_token"
+
+
+# ── Whose token: the page's or a daemon's (documentation/security, R11) ──────
+#
+# A daemon's token opens the relay and nothing else; the page's token opens
+# everything but the relay. Before this split, ANY valid token of a user —
+# one lifted from a tab's sessionStorage, or the panel cookie — could connect
+# a daemon in that user's name and be sent every request their browser made.
+# Keycloak names the client a token was issued to in `azp`; the mock backend
+# writes the same claim when asked for a daemon's token.
+
+def is_daemon_token(user: AuthenticatedUser, settings: Settings | None = None) -> bool:
+    settings = settings or get_settings()
+    return user.client == settings.keycloak_daemon_client_id
+
+
+def refuse_daemon_token(user: AuthenticatedUser) -> AuthenticatedUser:
+    """For every route a browser calls: a daemon's token is not a browser's."""
+    if is_daemon_token(user):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED,
+                            "a daemon's token opens the relay only, not the page's routes")
+    return user
 
 
 def daemon_owner() -> AuthenticatedUser | None:
@@ -145,4 +177,4 @@ async def require_user(
     header = request.headers.get("authorization", "")
     if not header.lower().startswith("bearer "):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing bearer token")
-    return await backend.verify(header[7:])
+    return refuse_daemon_token(await backend.verify(header[7:]))
