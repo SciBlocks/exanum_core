@@ -1,11 +1,11 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// EXANUM_THIN=1 (scripts/dev.sh): the gateway is the daemon's, on a machine the
-// browser cannot reach; the server's relay carries /web there, as it carries
-// /api. On a single host the page talks to the gateway directly.
-const webTarget =
-  process.env.EXANUM_THIN === "1" ? "http://127.0.0.1:8000" : "http://127.0.0.1:9000";
+// EXANUM_THIN=1 or server (scripts/dev.sh): the gateway is the daemon's, on a
+// machine the browser cannot reach; the server's relay carries /web there, as it
+// carries /api. On a single host the page talks to the gateway directly.
+const thin = ["1", "server"].includes(process.env.EXANUM_THIN ?? "0");
+const webTarget = thin ? "http://127.0.0.1:8000" : "http://127.0.0.1:9000";
 
 export default defineConfig({
   plugins: [react()],

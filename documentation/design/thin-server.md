@@ -9,8 +9,9 @@ verified with the real backend and the real daemon. Step 2 built — one setting
 `EXANUM_THIN=1 ./scripts/dev.sh` to run it; accepted, the HCl run from a
 browser going through. Step 3 done: `exanum-daemon key set|unset|list`.
 Step 4 done: Keycloak sign-in in the page, `exanum-daemon login` (device code),
-and two users with two daemons tested apart. Step 5 built: terminals and web
-sidecars (JupyterLab) through the relay.
+and two users with two daemons tested apart. Step 5 done: terminals and web
+sidecars (JupyterLab) through the relay. Step 6 built: `exanum-daemon setup`,
+`run` and `service install`.
 Work happens on a branch named `thin-server` in every repository it touches
 (`exanum_core`, `exanum_daemon`); `main` keeps the single-host platform as it
 stands, which works and stays deployable.
@@ -342,6 +343,52 @@ Each step ends with something that runs, on the `thin-server` branch.
 6. **Packaging:** `uv tool install git+https://github.com/SciBlocks/exanum_daemon@vX`,
    a systemd user unit, and a page of documentation written for a user, not for
    us.
+
+   *As built.* Not `uv tool install` of a self-contained package, because the
+   daemon RUNS the platform, and the platform is not one: its app reads
+   `system_packs/` and `agent-runner/` by path, and four l_sim packages go in
+   `--no-deps` (the "conflicting URLs" of CLAUDE.md). Wheels for all of that
+   would be a second way of installing the platform, kept in step with the
+   first by nobody. So the daemon installs the platform the way a developer
+   does, in a place the user never looks at: `uvx --from
+   git+…/exanum_daemon@<ref> exanum-daemon setup --server <url>` fetches
+   exanum_core at `--ref` into `$XDG_DATA_HOME/exanum-daemon/platform`, runs its
+   own `dev-install.sh` on the published versions — which installs the daemon
+   too, at `--daemon-ref` (`EXANUM_DAEMON_REF`) — runs `npm ci` for the
+   gateway, builds the terminal image when Docker is there and the image is
+   not, and links `~/.local/bin/exanum-daemon` to the daemon in that
+   environment. Running it again is the upgrade: the platform is replaced,
+   `data/` is not. `uvx` is only the bootstrap; no second copy of the daemon
+   stays installed to drift from the one that runs.
+
+   `exanum-daemon run` is the installed form of `connect`. It names every root
+   the platform reads, under `$XDG_DATA_HOME/exanum-daemon/data` (mode 700) —
+   a root left to its default would resolve against whatever directory systemd
+   started it in — and starts docker-ctrl (uvicorn directly: the package's
+   entry point runs with `reload=True`) and gateway-node, restarted with
+   backoff and stopped with the daemon. The gateway runs with
+   `GATEWAY_LOCAL_ONLY=1`: it refuses every browser token, since only its daemon
+   ever calls it, and on a shared machine anybody reaches 127.0.0.1 with the
+   public mock secret. `dev.sh` sets it too in thin mode.
+
+   `exanum-daemon service install` writes a systemd user unit running `run`. Two
+   things it must carry that a shell has and systemd does not: the PATH `setup`
+   found Node.js and uv with (nvm installs under `$HOME`), and the model's key,
+   from an `EnvironmentFile` the user writes (0600, created empty with a
+   comment). The daemon writes no key there: the key is the user's
+   configuration, as `export` was. `Restart=on-failure`, and a daemon replaced
+   by a newer one of the same user exits 0, so it is not brought back to fight.
+
+   Measured on a clean `$HOME`, no clone anywhere: `setup` from the branch
+   (platform, daemon, gateway; image present), then `run` under systemd —
+   ping, the Packs page, a target declared and its key refused over HTTP (403)
+   then set with the installed `key set`, a Docker terminal through the relay,
+   the gateway refusing a token presented to it directly (401), reconnection
+   four seconds after the server came back, and `systemctl stop` stopping the
+   app, the gateway and docker-ctrl in order. A second `setup` upgraded in
+   place and kept the server, the ports, the key and the configuration. The
+   platform's environment is several gigabytes; with `/tmp` on a small root
+   partition, the first attempt filled it.
 7. **The server loses what moved:** the stores, the agent code, the
    `server_config.yaml` model.
 

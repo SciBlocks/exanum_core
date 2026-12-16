@@ -23,6 +23,11 @@ const DOCKER_CTRL_URL = process.env.DOCKER_CTRL_URL ?? "http://127.0.0.1:9001";
 // shares with this process and names its owner; the ownership checks below are
 // unchanged. Unset (single host), only tokens are accepted.
 const LOCAL_SECRET = process.env.GATEWAY_LOCAL_SECRET ?? "";
+// GATEWAY_LOCAL_ONLY=1: the daemon is the only caller, and no browser token is
+// accepted at all — behind the thin server no browser can reach this port, and
+// a token check that is never needed is one more way in (the mock secret is
+// public, and on a shared machine anybody can reach 127.0.0.1).
+const LOCAL_ONLY = process.env.GATEWAY_LOCAL_ONLY === "1";
 const SECRET_HEADER = "x-exanum-local-secret";
 const USER_HEADER = "x-exanum-user";
 
@@ -46,6 +51,9 @@ const jwks =
     : null;
 
 async function verifyToken(token: string): Promise<AuthedPayload> {
+  if (LOCAL_ONLY) {
+    throw new Error("this gateway serves its local daemon only (GATEWAY_LOCAL_ONLY=1)");
+  }
   if (AUTH_MODE === "keycloak") {
     const { payload } = await jwtVerify(token, jwks!, {
       issuer: KEYCLOAK_ISSUER,
@@ -529,7 +537,9 @@ async function handleWebUpgrade(
 }
 
 server.listen(PORT, "127.0.0.1", () => {
-  console.log(`gateway-node listening on http://127.0.0.1:${PORT} (auth=${AUTH_MODE})`);
+  console.log(
+    `gateway-node listening on http://127.0.0.1:${PORT} (auth=${LOCAL_ONLY ? "local daemon only" : AUTH_MODE})`,
+  );
 });
 
 if (process.env.DEV_PRINT_TOKEN === "1" && AUTH_MODE === "mock") {
