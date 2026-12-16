@@ -724,10 +724,16 @@ a race.
 
 **The applications are served by `SciBlocks-packs/haps`, before the platform
 starts.** A pack declares its HAPS applications (`pack: applications:`) and
-never ships what runs them: `haps serve --env FILE` reads every pack of the
+never ships what runs them: `haps publish --env FILE` reads every pack of the
 organisation, matches each application to a service of its `services/` by
-MIME type, publishes, runs the runtimes on the administrator's machine and
-unpublishes on Ctrl-C — the demo's `serve_remote.sh`, for every service. What
+MIME type and publishes it, once; `haps serve --env FILE` runs the runtimes on
+the administrator's machine and, on Ctrl-C, stops them and LEAVES the
+applications published. Publishing and serving were one gesture, the demo's
+`serve_remote.sh`, which unpublished on the way out: every restart gave the
+applications and their runtimes new UUIDs. Now they stay the same from one
+`serve` to the next, and a job posted while nothing serves waits PENDING — for
+the hour its input buffers live. `haps unpublish` retires the applications;
+the next `publish` gets new UUIDs. What
 a platform user then declares on the Execution page must agree with that
 file: `publisher` = `HAPS_MAINTAINER_EMAIL`, `instance` =
 `HAPS_APPLICATION_INSTANCE`, and `username` when the server logs in by
