@@ -59,12 +59,13 @@ def _serve(app) -> tuple[str, uvicorn.Server, threading.Thread]:
 
 async def _with_daemon(address: str, app, body):
     """Run *body()* while a daemon serving devuser, answering from *app*, is connected."""
-    token = get_auth_backend().issue_dev_token()
+    token = get_auth_backend().issue_dev_token(get_settings().keycloak_daemon_client_id)
 
     async def token_source() -> str:
         return token
 
-    daemon = Daemon(f"http://{address}", token_source, lambda owner: Served(asgi=app))
+    daemon = Daemon(f"http://{address}", token_source, lambda owner: Served(asgi=app),
+                    installation="test-installation")
     running = asyncio.create_task(daemon.run_forever())
     try:
         await asyncio.wait_for(daemon.connected.wait(), 10)

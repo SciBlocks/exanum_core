@@ -12,6 +12,13 @@ A WebSocket travels the same way (a terminal, a JupyterLab kernel, §9).
 then `WsData` flows both ways under the same id until either side sends
 `WsClose`.
 
+A link lives as long as the daemon's token, not as long as the socket
+(documentation/security/architecture.md, R11): `Hello` says in how many seconds
+that token expires, the daemon sends `Renew` with a fresh one before then, the
+server answers `Renewed` — or closes the link. A daemon the server does not
+admit at once (another installation is connected) is told so by `Waiting`, and
+gets its `Hello` only if the user accepts it from the page.
+
 Bytes travel as base64 inside JSON. A binary framing would be smaller; this one
 can be read in a log, and the volumes of step 1 do not argue otherwise.
 """
@@ -24,7 +31,7 @@ from typing import Annotated, Literal, Union
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 #: Bumped when a frame changes shape; both sides say which one they speak.
-PROTOCOL_VERSION = 2
+PROTOCOL_VERSION = 3
 
 
 class _Frame(BaseModel):
@@ -49,6 +56,34 @@ class Hello(_Frame):
     type: Literal["hello"] = "hello"
     protocol: int = PROTOCOL_VERSION
     user: str
+    #: Seconds until the token this link was opened with expires, counted when
+    #: the frame was sent (relative, so the two clocks need not agree). None:
+    #: the token does not expire, and nothing needs renewing.
+    expires_in: int | None = None
+
+
+class Waiting(_Frame):
+    """Server -> daemon: connected, not admitted. Another installation of the
+    same user holds the link; this one waits for the user to accept it."""
+
+    type: Literal["waiting"] = "waiting"
+    reason: str
+    #: The daemon that holds the link: its host and address, as the server saw them.
+    holder: str = ""
+
+
+class Renew(_Frame):
+    """Daemon -> server: a fresh token, before the current one expires."""
+
+    type: Literal["renew"] = "renew"
+    token: str
+
+
+class Renewed(_Frame):
+    """Server -> daemon: the fresh token was accepted; it expires in `expires_in` s."""
+
+    type: Literal["renewed"] = "renewed"
+    expires_in: int | None = None
 
 
 class Request(_Frame):
@@ -131,7 +166,7 @@ class WsClose(_Frame):
 
 
 Frame = Annotated[
-    Union[Hello, Request, Response, Chunk, End, Error, Cancel,
+    Union[Hello, Waiting, Renew, Renewed, Request, Response, Chunk, End, Error, Cancel,
           WsOpen, WsAccept, WsData, WsClose],
     Field(discriminator="type"),
 ]

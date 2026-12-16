@@ -55,9 +55,12 @@ def _common(app: FastAPI, settings: Settings) -> None:
         return {"status": "ok", "auth_mode": settings.auth_mode, "role": settings.role}
 
     @app.get("/auth/dev-token")
-    async def dev_token() -> dict:
+    async def dev_token(client: str | None = None) -> dict:
+        """Mock mode only. `?client=daemon`: a daemon's token, the only kind
+        `/daemon/connect` accepts (auth.is_daemon_token)."""
         backend = get_auth_backend()
-        token = backend.issue_dev_token()
+        token = backend.issue_dev_token(
+            settings.keycloak_daemon_client_id if client == "daemon" else None)
         if token is None:
             return {"error": "dev tokens only available in mock mode"}
         return {"token": token}

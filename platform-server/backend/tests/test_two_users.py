@@ -42,12 +42,15 @@ REPO = Path(__file__).resolve().parents[3]
 DAEMON = Path(sys.executable).with_name("exanum-daemon")
 
 
-def _token(user: str) -> str:
+def _token(user: str, *, daemon: bool = False) -> str:
+    """The page's token, or with *daemon* the one the relay accepts (azp)."""
     now = datetime.now(timezone.utc)
-    return jwt.encode({"sub": user, "aud": "bigdft-platform-dev", "name": user,
-                       "iat": int(now.timestamp()),
-                       "exp": int((now + timedelta(hours=1)).timestamp())},
-                      get_settings().mock_secret, algorithm="HS256")
+    claims = {"sub": user, "aud": "bigdft-platform-dev", "name": user,
+              "iat": int(now.timestamp()),
+              "exp": int((now + timedelta(hours=1)).timestamp())}
+    if daemon:
+        claims["azp"] = get_settings().keycloak_daemon_client_id
+    return jwt.encode(claims, get_settings().mock_secret, algorithm="HS256")
 
 
 def _free_port() -> int:
@@ -59,7 +62,7 @@ def _free_port() -> int:
 def _daemon_env(home: Path, user: str) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("PLATFORM_")}
     env.update({
-        "UV_NO_SYNC": "1", "EXANUM_DAEMON_TOKEN": _token(user),
+        "UV_NO_SYNC": "1", "EXANUM_DAEMON_TOKEN": _token(user, daemon=True),
         "EXANUM_DAEMON_STATE": str(home / "state.json"),
         "EXANUM_DAEMON_CREDENTIALS": str(home / "credentials.json"),
         "PLATFORM_PACK_CATALOGUES": "[]",

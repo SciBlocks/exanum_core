@@ -2449,3 +2449,17 @@ code, pre, .status-badge, .nav-badge, .composer-hint, .tree-size, .viewer-meta,
 .execution-form { display: flex; flex-direction: column; gap: 0.45rem; max-width: 520px; }
 .execution-form .btn { align-self: flex-start; }
 .user-signout { margin-left: 0.5rem; padding: 0 0.4rem; font-size: 12px; }
+
+/* A daemon waiting for the user's decision (components/DaemonStatus.tsx). Fixed
+   under the header: it must be seen whatever page is open. */
+.daemon-banner {
+  position: fixed; top: var(--header-h); left: 0; right: 0; z-index: 50;
+  display: flex; align-items: center; gap: 16px;
+  padding: 10px 18px;
+  background: #fbf1e4;
+  border-bottom: 1px solid var(--amber);
+  font-size: 13px;
+}
+.daemon-banner-hint { margin-top: 4px; font-size: 12px; color: var(--text-dim); }
+.daemon-banner-error { margin-top: 4px; color: var(--red); }
+.daemon-banner-actions { display: flex; gap: 8px; margin-left: auto; }

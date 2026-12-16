@@ -1,0 +1,73 @@
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 45, "rankSpacing": 70}, "themeVariables": {"fontSize": "15px", "fontFamily": "DejaVu Sans, Arial"}}}%%
+flowchart TB
+
+  subgraph ZB["ZONE A — Any network: the user's browser"]
+    BR["<b>Browser — React SPA</b><br/>page token in sessionStorage<br/>(OIDC authorization code + PKCE S256)<br/>shows the connected daemon (host, address)<br/>and Accept / Refuse for a waiting one<br/>pack panels: cookie bigdft_panel_token<br/>HttpOnly, SameSite=Lax, path=/ ⚠ R4"]
+  end
+
+  subgraph ZS["ZONE B — Server host (operated by the platform)<br/>trusted to RELAY, never to hold a user's data or keys"]
+    RP["<b>Reverse proxy, TLS :443</b><br/>⚠ R2 not provided by the repository"]
+    FE["Static frontend<br/>(dev: Vite :5173)"]
+    TS["<b>Thin server</b> — FastAPI, role=server<br/>listens 127.0.0.1:8000<br/>identity + relay only: no store, no agent, no key<br/>JWT RS256 checked against Keycloak JWKS<br/>/daemon/connect: daemon tokens ONLY (azp)<br/>page routes: refuse daemon tokens<br/>link closed when its token expires<br/>another installation waits for the user<br/>strips Authorization, Cookie, x-exanum-*<br/>⚠ R1 reads relayed content in clear (never keys)<br/>⚠ R12 mock mode: public dev tokens"]
+    KC["<b>Keycloak</b> :8080 — realm bigdft-platform<br/>client bigdft-platform-spa (public, PKCE)<br/>client exanum-daemon (public, device flow,<br/>offline token ⚠ R11 residual)"]
+  end
+
+  subgraph ZU["ZONE C — User's machine: behind NAT / firewall, NO inbound port"]
+    subgraph DP["Process exanum-daemon — systemd user unit, uid = the user"]
+      RC["<b>Relay client</b><br/>dials OUT; sends installation id + host<br/>renews its token at 3/4 of its life<br/>refuses frames whose user ≠ its owner<br/>stops when replaced or refused"]
+      APP["<b>Platform app, IN PROCESS</b><br/>(ASGI, no TCP port)<br/>head agent, packs, methods, provenance<br/>a key sent over HTTP is refused (403)"]
+      NT["<b>Pack native tools</b><br/>Python in the same process<br/>⚠ R9 reads the process env (model key)<br/>and the secrets store"]
+    end
+    PS["<b>Pack panel servers</b><br/>child processes, 127.0.0.1:random port<br/>no authentication, CORS *<br/>capabilities gated at route registration<br/>⚠ R13"]
+    CLI["<b>CLI</b> on the user's terminal<br/>exanum-daemon login / logout<br/>exanum-daemon key set (getpass)"]
+    FS[("<b>Files</b><br/>~/.config/exanum-daemon/ 0700<br/>credentials: refresh token 0600 ⚠ R11<br/>installation: id 0600<br/>env: model API key 0600 ⚠ R10<br/>~/.local/share/exanum-daemon/data/ 0700<br/>secrets_store: HAPS + tool keys,<br/>plaintext JSON 0600 ⚠ R10<br/>workspace, provenance, packs, jobs")]
+  end
+
+  subgraph ZE["ZONE D — External services (outbound HTTPS only)"]
+    LLM["<b>Model API</b><br/>e.g. api.anthropic.com<br/>key: ANTHROPIC_API_KEY"]
+    HAPS["<b>HAPS</b> ebservice + ebuffer<br/>key or password per target"]
+    GH["<b>GitHub</b><br/>pack catalogue + release archives<br/>⚠ R9 an archive is code,<br/>no signature checked"]
+  end
+
+  subgraph ZH["ZONE E — HAPS administrator's machine"]
+    HS["<b>haps publish / serve</b><br/>credentials ~/.config/haps/*.env, 0600<br/>runtimes in Apptainer execute the jobs<br/>of every user of the application ⚠ R14"]
+  end
+
+  BR -->|"[1] HTTPS + page token"| RP
+  BR -->|"[2] OIDC + PKCE"| KC
+  RP --> FE
+  RP -->|"HTTP on the host"| TS
+  TS -->|"[3] JWKS"| KC
+
+  RC ==>|"[4] WSS /daemon/connect, opened by the daemon<br/>daemon token, renewed (Renew / Renewed)"| TS
+  CLI -->|"[5] device flow · refresh"| KC
+
+  RC --> APP
+  APP --- NT
+  APP -->|"[6] HTTP, panels"| PS
+  CLI -->|"[7] key set"| FS
+  APP --- FS
+
+  APP -->|"[8]"| LLM
+  APP -->|"[9]"| HAPS
+  APP -->|"[10]"| GH
+  HS -->|"[11] outbound"| HAPS
+
+  classDef zoneA fill:#eef4ff,stroke:#3b6fd8,color:#111
+  classDef zoneB fill:#fff4e6,stroke:#d9822b,color:#111
+  classDef zoneC fill:#ecf8ef,stroke:#2f8f4e,color:#111
+  classDef zoneD fill:#f3f0fa,stroke:#7356b8,color:#111
+  classDef zoneE fill:#f4f4f4,stroke:#666,color:#111
+  classDef risk fill:#ffe9e9,stroke:#c62828,stroke-width:2px,color:#111
+  class BR zoneA
+  class RP,FE,TS,KC zoneB
+  class RC,APP,CLI zoneC
+  class LLM,HAPS zoneD
+  class HS zoneE
+  class NT,FS,PS,GH risk
+  style ZB fill:#f7faff,stroke:#3b6fd8,stroke-width:2px
+  style ZS fill:#fffaf3,stroke:#d9822b,stroke-width:2px
+  style ZU fill:#f6fcf7,stroke:#2f8f4e,stroke-width:2px
+  style DP fill:#e3f3e7,stroke:#2f8f4e,stroke-dasharray: 5 4
+  style ZE fill:#faf8fd,stroke:#7356b8,stroke-width:2px
+  style ZH fill:#fafafa,stroke:#666,stroke-width:2px

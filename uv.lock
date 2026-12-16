@@ -858,7 +858,7 @@ dev = [
 
 [[package]]
 name = "exanum-relay"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "relay-protocol" }
 dependencies = [
     { name = "pydantic" },
