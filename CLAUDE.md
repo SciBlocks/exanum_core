@@ -14,7 +14,7 @@ already paid for. `brouillon/` holds what came before, superseded.
 
 ```bash
 ./scripts/dev-install.sh     # ALWAYS this, never a bare `uv sync`
-./scripts/dev.sh             # the stack: :5173 front, :8000 back, :9000/:9001 runner
+./scripts/dev.sh             # the stack: :5173 front, :8000 back
 ```
 
 **`uv sync` alone breaks the environment.** Four l_sim packages are installed
@@ -67,11 +67,10 @@ frontend renders tabs from the response. A kit with a new component grows a tab
 without a line of TSX changing — that is the whole point of the contract, and the
 one rule not to break when editing `components/Packs.tsx`.
 
-**A pack's container is declared once**, in its `container:` block. The backend
-carries the spec to docker-ctrl (`spec:` on `POST /sessions/{id}/sidecars`);
-`sidecars.yaml` keeps only the generic environments. A *specialist* container
-belongs to its pack, a *generic* one (alpine, python, jupyterlab) belongs to
-nobody and gets no pack — it would have no ontology, no memory, no prompt.
+**A pack's container is declared once**, in its `container:` block. The
+platform no longer starts it: docker-ctrl, the terminals and JupyterLab were
+removed on this branch (`documentation/security/remaining-work.md`), and a
+pack's code runs on HAPS. `main` keeps them, single-user.
 
 **One file per pack.** The `pack:` block lives at the top of `config.yaml`;
 agent-slapsci ignores keys it does not know. There is no `pack.yaml`: the
@@ -173,12 +172,6 @@ Use `in_line`. On a closed network the failure is not an error but a hang: each
 request waits out its timeout, and a graph that takes twenty seconds reads as
 broken.
 
-**`position: absolute; inset: 0` anchors to the viewport when nothing else is
-positioned.** `.terminal-host` and `.web-pane-iframe` rely on `.terminal-hosts`
-being `position: relative`. Dropped into a new container without one, they
-covered the entire screen — which looks like a bug in the new component and is a
-missing line in it.
-
 **Tool `workdir` is a boundary for builtins, a `cwd` for the shell, and nothing
 at all for native tools.** `tools/_sandbox.py:_validate_path` resolves before
 comparing and is bound per agent, so a pack's compartment genuinely holds.
@@ -190,30 +183,6 @@ blocks go with the turn — so a delegation's answer used to vanish, and the
 assistant appeared to forget mid-conversation. `make_delegate_tool(caller=…)`
 now writes it into the caller's history, whole by default
 (`pool.delegation_memory_chars` bounds it if ever needed).
-
-**Never bind a directory under a different name.** docker-ctrl mounts the
-workspace at its own path (`--bind <dir>:<dir>`), not at `/workspace`. A
-renaming bind gives one directory two names, and anything crossing the container
-boundary then has to know which one it holds: remotemanager `mkdir -p`s through
-the container and then rsyncs to **the same string** on the host, because rsync
-cannot address a container. Under the old bind the second half wrote to a host
-`/workspace` that does not exist.
-
-**`apptainer instance start` rejects `--pwd`; `exec` requires it.** Hence
-`bind_args` and `pwd_args` as two helpers in `docker_ctrl/apptainer.py` rather
-than the one convenient helper — which fails at the only step with no fallback,
-with `unknown flag: --pwd`. And an `exec` inherits the *caller's* directory, not
-the instance's, so dropping `--pwd` there opens terminals in whatever directory
-the server was started from.
-
-**A sidecar must be an instance, not a series of `exec`s.** A detached process
-started inside a one-shot `apptainer exec` dies with that exec, so "submit and
-poll" had nothing left to poll. `_pull_and_start` starts the instance in the
-same background thread as the pull, and its failure marks the handle `failed` —
-a pulled `.sif` is not yet a sidecar. Corollary for tests: monkeypatch
-`_launch_pull_thread` to call the real `_pull_and_start`, never to reimplement
-it; the previous helper duplicated the body and went on passing after the real
-one grew this step.
 
 **The attach-time refusal reads builtin groups, not native modules.**
 `Pack.refusal()` builds `declared_forbidden` from `tools.builtin`, so a pack that
@@ -245,16 +214,6 @@ Now moot for this entry, structurally: `packs/remote_execution` loads
 cannot name the re-exporting package by accident. The warning `--validate` still
 prints on that pack comes from `memory_tools.py`, which declares no flag — the QE
 pack prints it identically, and that is how you tell which module is meant.
-
-**The list of run targets is written by the host, at mount time.**
-`platform_backend.execution.machines` declares a machine when a sidecar starts and
-withdraws it when it stops — because `hpc_add_machine` is deliberately absent
-from `packs/remote_execution`, so if the host does not write `machines.yaml`
-nobody does, and the agent correctly answers "no default set". Register on the
-POST, not on the listing poll: the poll is not guaranteed to have run before the
-next turn. An apptainer sidecar is still `pulling` at that moment and has no live
-instance, but its instance *name* is already fixed, so the declaration is right
-and an early command fails honestly.
 
 **A native function is registered under its own `__name__`.** Two `native:`
 entries exposing `query_memory` — a pack's own memory and another pack's — do not
@@ -320,34 +279,19 @@ looks identical; and `stdout_hash` stays **absent** rather than hashing what
 `hpc_output` clipped, because a missing measurement is honest and a wrong one is
 not.
 
-**Docker was making a renaming bind, and it broke submission.** `apptainer.py`
-states the rule — *never bind a directory under a different name* — and
-`sidecars.py`/`sessions.py` mounted the workspace at `/workspace` anyway. Two
-things then held different names for one directory: `execution.register()`
-declares the machine's workdir and can only know the HOST path, so a job did
-`mkdir /home/<user>/…` **inside** the container and got "Permission denied" —
-which reads as a rights problem and is a naming one; and `hpc_fetch` rsyncs on
-the host, so it would have pulled from a host `/workspace` that does not exist.
-Docker now uses the identity bind, like apptainer: one path, both sides.
-
 **`raise_errors=False` covers what a transport reports, not what it hits on the
 way.** An OSError from inside `transport.transfer()` reached the agent as a
 traceback, which it cannot act on and which contradicts what the module
 promises. `_push` and `_pull` return the message instead.
 
-**A generic environment had no way to be started at all.** `session.tsx` fetched
-`/sidecars/catalog` into the context and **no component read it**, so Python,
-JupyterLab and Alpine were unreachable from the interface — and `startSidecar`
-had never had a caller. They are not on the Packs page for a good reason (a
-generic container wraps no code: no ontology, no memory, no pack), but "not
-there" had become "nowhere". They live on the **Terminal** tab now, which is
-where you go when what you want is a shell. Starting one also declares it as the
-default machine, so this is what unblocks the head agent.
-
-**Mounting a container declares the machine; the HEAD AGENT could not see it.**
-`platform_backend.execution.machines` writes machines.yaml and makes the new container
-the default — but the head agent had to attach `remote_execution` and delegate
-just to find out whether anything could run. So it planned against a target it
+**No container is mounted any more, so no machine is declared — and that is
+the honest state.** docker-ctrl is gone on this branch; `machines.yaml` had one
+writer, the host, at mount time (`hpc_add_machine` is deliberately withheld from
+`packs/remote_execution`). `remote_execution` therefore answers "no default
+set" until HAPS execution replaces it. The traps that lived in that code — the
+renaming bind, `apptainer --pwd`, a sidecar as an instance — are on `main`'s
+CLAUDE.md, with the code. What stays here: the head agent had to attach
+`remote_execution` and delegate just to find out whether anything could run. So it planned against a target it
 could not name, and could not tell the user to mount one because it did not know
 none was there. `hpc_check_machine` is now given to the head agent as a
 `native:` read — the target, its workdir, whether it schedules — by the HOST
@@ -584,7 +528,7 @@ are composed rather than rewritten. A page the platform itself serves — Method
 over its own `/methods` and `/capsules` routes — has no provider to write and no
 process to proxy: routing it through the entry point would add an indirection and
 nothing else. The rule "never hand-write a tab" is about a **kit's panels** in
-`Packs.tsx`; a sidebar page beside Workspace and Terminal is a different object.
+`Packs.tsx`; a sidebar page beside Workspace and Execution is a different object.
 
 **`apiFetch` already prefixes `/api`, and TypeScript will never tell you.**
 `auth.ts:buildRequest` does `fetch(`/api${path}`)`, so `apiFetch("/api/methods")`
@@ -843,13 +787,12 @@ tests/                  what THIS repository ships, as opposed to what pack-kit
 ontologies/             core schemas, UNINSTANTIATED — a design spec, not yet wired
 platform-server/        backend (FastAPI) + frontend (React). The backend is one
                        sub-package per domain — core, stores, conversation,
-                       packs, runner, execution, capitalisation — mapped in
+                       packs, relay, execution, capitalisation — mapped in
                        platform-server/backend/README.md. A root derived from
                        `__file__` must anchor on the PACKAGE
                        (`platform_backend.__file__`), never count parents from
                        a module: moving `tools.py` one level down emptied the
                        catalogue, and only five tests noticed
-agent-runner/           docker-ctrl + gateway-node, the BYOC side
 verified_information_apptainer/   measured facts, used as test fixtures
 brouillon/              superseded design docs — read, never update
 ```
@@ -906,8 +849,5 @@ Not visible in a diff of this repo, and nothing is committed anywhere:
 `config.yaml` — image, measured digest, code version. It used to be declared
 three times: there, in the backend's `tools_config.yaml` (`apptainer.qe`), and in
 the runner's `sidecars.yaml`, the last two carrying a mutable `latest` tag where
-the pack carries a digest. The backend now reads the pack and **carries the spec**
-to `POST /sessions/{id}/sidecars` (`spec:` field); `sidecars.yaml` keeps only the
-generic environments — a shell, a Python, a JupyterLab — which belong to nobody in
-particular. One consequence worth the trouble: the measured digest was read by no
-one and is now verified against the pulled `.sif`.
+the pack carries a digest. The runner is gone on this branch, and with it the
+`.sif` pull that verified the digest: nothing on this branch checks it now.

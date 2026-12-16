@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     daemon_user: str = ""
 
     auth_mode: Literal["mock", "keycloak"] = "mock"
+    #: A SERVER in mock mode hands a valid token to whoever asks
+    #: (/auth/dev-token, a public HS256 secret): it refuses to start unless this
+    #: is set, which only scripts/dev.sh does (documentation/security, R12).
+    allow_mock: bool = False
     mock_user_id: str = "devuser"
     mock_secret: str = "dev-only-do-not-use-in-prod"
 
@@ -48,16 +52,6 @@ class Settings(BaseSettings):
     #: the daemon's side, possibly no screen at all. Also the `azp` that tells
     #: a daemon's token from the page's, in both auth modes (auth.is_daemon_token).
     keycloak_daemon_client_id: str = "exanum-daemon"
-
-    agent_runner_url: str = "http://127.0.0.1:9001"
-    gateway_node_public_ws: str = "ws://127.0.0.1:9000"
-    gateway_node_public_http: str = "http://127.0.0.1:9000"
-    # role=daemon: where THIS machine's gateway listens, and the secret the
-    # daemon proves itself with in place of the browser's token, which stays
-    # on the server (runner/gateway_proxy.py). The gateway reads the same value
-    # as GATEWAY_LOCAL_SECRET; empty, terminals and web sidecars are refused.
-    gateway_node_url: str = "http://127.0.0.1:9000"
-    gateway_local_secret: str = ""
 
     # ── Stores per-user (un sous-dossier par user_id sous chacun) ─────────
     provenance_root: Path = Path("./provenance_store")
@@ -105,11 +99,11 @@ class Settings(BaseSettings):
 
     server_config_path: Path = Path("./server_config.yaml")
 
-    # The user workspaces, as docker-ctrl sees them (RUNNER_WORKSPACE_ROOT).
-    # The head agent and every pack it connects write here, each pack into its
-    # own subdirectory: it is the one place readable from the shell container,
-    # from every sidecar, and from the packs at once, so it is where a file has
-    # to be for one agent to hand it to another.
+    # The user workspaces, one directory per user. The head agent and every
+    # pack it connects write here, each pack into its own subdirectory: it is
+    # the one place every pack reads, so it is where a file has to be for one
+    # agent to hand it to another. The Workspace page browses it
+    # (stores/workspace.py).
     workspace_root: Path = Path("./.dev/workspace")
 
     # Where installed packs are found — DATA: what a deployment installs, and
@@ -131,11 +125,6 @@ class Settings(BaseSettings):
     # PLATFORM_PACK_CATALOGUES='["github:SciBlocks-packs"]'; '[]' for none.
     pack_catalogues: list[str] = ["github:SciBlocks-packs"]
     pack_catalogue_refresh_s: int = 3600
-
-    # URL de l'agent local (docker-ctrl) : pull/run apptainers, lifecycle sidecars.
-    # MVP "tout sur la même machine" → localhost. À remplacer par l'URL du daemon
-    # local user en multi-machine (BYOC distribué).
-    docker_ctrl_url: str = "http://127.0.0.1:9001"
 
 
     def model_post_init(self, _context: object) -> None:

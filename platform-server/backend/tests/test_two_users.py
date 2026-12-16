@@ -81,6 +81,7 @@ def two_daemons(tmp_path: Path, monkeypatch):
     if not DAEMON.is_file():
         pytest.skip("exanum-daemon is not installed in this environment")
     monkeypatch.setenv("PLATFORM_ROLE", "server")
+    monkeypatch.setenv("PLATFORM_ALLOW_MOCK", "1")      # a test server, reachable by nobody
     monkeypatch.setenv("PLATFORM_PACK_CATALOGUES", "[]")
     get_auth_backend.cache_clear()
     monkeypatch.setattr(relay, "hub", relay.DaemonHub())

@@ -5,6 +5,11 @@
 > produit ici. Ce dossier est une traduction destinée à présenter l'approche,
 > pas une seconde source de vérité. En cas de divergence, l'anglais fait foi.
 
+> **Sur la branche `thin-server`**, la page Terminal, JupyterLab, docker-ctrl,
+> gateway-node et les conteneurs qu'ils lançaient sont **supprimés**
+> (2026-12-16, `documentation/security/remaining-work.md`). Les passages qui les
+> décrivent valent pour `main`, la plateforme mono-utilisateur, qui les garde.
+
 **ExaNum** est une plateforme agentique pour la science des matériaux numérique.
 Un agent de tête parle à l'utilisateur et connecte des **packs** — des agents
 spécialistes qui connaissent chacun un code, une infrastructure, un métier — au

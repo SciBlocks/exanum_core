@@ -9,6 +9,11 @@ human-validated) and **capsules** (the run, frozen and replayable).
 This directory describes **what is actually built**, read from the code, and what
 is designed and still owed. It is written to be usable as presentation material.
 
+> **On the `thin-server` branch** the Terminal page, JupyterLab, docker-ctrl,
+> gateway-node and the containers they started are **removed** (2026-12-16,
+> `documentation/security/remaining-work.md`). Passages below describing them
+> describe `main`, the single-user platform, which keeps them.
+
 > The single working design document is [`../Architecture.md`](../Architecture.md).
 > It is longer, argumentative, and records decisions with their reasons. These
 > files are the readable projection of it, plus a factual audit of the source

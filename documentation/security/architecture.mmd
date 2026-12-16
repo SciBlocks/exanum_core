@@ -8,8 +8,8 @@ flowchart TB
   subgraph ZS["ZONE B — Server host (operated by the platform)<br/>trusted to RELAY, never to hold a user's data or keys"]
     RP["<b>Reverse proxy, TLS :443</b><br/>⚠ R2 not provided by the repository"]
     FE["Static frontend<br/>(dev: Vite :5173)"]
-    TS["<b>Thin server</b> — FastAPI, role=server<br/>listens 127.0.0.1:8000<br/>identity + relay only: no store, no agent, no key<br/>JWT RS256 checked against Keycloak JWKS<br/>/daemon/connect: daemon tokens ONLY (azp)<br/>page routes: refuse daemon tokens<br/>link closed when its token expires<br/>another installation waits for the user<br/>strips Authorization, Cookie, x-exanum-*<br/>⚠ R1 reads relayed content in clear (never keys)<br/>⚠ R12 mock mode: public dev tokens"]
-    KC["<b>Keycloak</b> :8080 — realm bigdft-platform<br/>client bigdft-platform-spa (public, PKCE)<br/>client exanum-daemon (public, device flow,<br/>offline token ⚠ R11 residual)"]
+    TS["<b>Thin server</b> — FastAPI, role=server<br/>listens 127.0.0.1:8000<br/>identity + relay only: no store, no agent, no key<br/>JWT RS256 checked against Keycloak JWKS<br/>/daemon/connect: daemon tokens ONLY (azp)<br/>page routes: refuse daemon tokens<br/>link closed when its token expires<br/>another installation waits for the user<br/>strips Authorization, Cookie, x-exanum-*<br/>⚠ R1 reads relayed content in clear (never keys)<br/>refuses to start in mock mode"]
+    KC["<b>Keycloak</b> :8080 — realm bigdft-platform<br/>client bigdft-platform-spa (public, PKCE)<br/>client exanum-daemon (public, device flow,<br/>offline token: rotated, used once,<br/>14 d idle / 60 d max ⚠ R11 residual)"]
   end
 
   subgraph ZU["ZONE C — User's machine: behind NAT / firewall, NO inbound port"]
@@ -19,7 +19,7 @@ flowchart TB
       NT["<b>Pack native tools</b><br/>Python in the same process<br/>⚠ R9 reads the process env (model key)<br/>and the secrets store"]
     end
     PS["<b>Pack panel servers</b><br/>child processes, 127.0.0.1:random port<br/>no authentication, CORS *<br/>capabilities gated at route registration<br/>⚠ R13"]
-    CLI["<b>CLI</b> on the user's terminal<br/>exanum-daemon login / logout<br/>exanum-daemon key set (getpass)"]
+    CLI["<b>CLI</b> on the user's terminal<br/>exanum-daemon login / logout (revokes)<br/>exanum-daemon key set (getpass)"]
     FS[("<b>Files</b><br/>~/.config/exanum-daemon/ 0700<br/>credentials: refresh token 0600 ⚠ R11<br/>installation: id 0600<br/>env: model API key 0600 ⚠ R10<br/>~/.local/share/exanum-daemon/data/ 0700<br/>secrets_store: HAPS + tool keys,<br/>plaintext JSON 0600 ⚠ R10<br/>workspace, provenance, packs, jobs")]
   end
 
@@ -40,7 +40,7 @@ flowchart TB
   TS -->|"[3] JWKS"| KC
 
   RC ==>|"[4] WSS /daemon/connect, opened by the daemon<br/>daemon token, renewed (Renew / Renewed)"| TS
-  CLI -->|"[5] device flow · refresh"| KC
+  CLI -->|"[5] device flow · refresh · revoke"| KC
 
   RC --> APP
   APP --- NT

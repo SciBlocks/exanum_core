@@ -65,6 +65,7 @@ def stack(tmp_path: Path, monkeypatch):
     # at request time the daemon's routes read role=daemon, which is what the
     # daemon process would hold, and the server's forwarding never reads it.
     monkeypatch.setenv("PLATFORM_ROLE", "server")
+    monkeypatch.setenv("PLATFORM_ALLOW_MOCK", "1")      # a test server, reachable by nobody
     server_app = main.create_app()
     monkeypatch.setenv("PLATFORM_ROLE", "daemon")
     monkeypatch.setenv("PLATFORM_DAEMON_USER", "devuser")
@@ -194,3 +195,16 @@ async def test_opening_a_panel_sets_the_cookie_on_the_server(stack):
     assert opened.status_code == 200
     assert cookie, "no panel cookie: the iframe could not authenticate"
     assert frame.status_code == 200 and frame.json() == {"served": True}
+
+
+def test_a_server_refuses_mock_mode_unless_told_it_is_a_development_one(monkeypatch):
+    """Mock mode gives a valid token to whoever asks (documentation/security, R12)."""
+    from platform_backend import main
+
+    monkeypatch.setenv("PLATFORM_ROLE", "server")
+    monkeypatch.setenv("PLATFORM_AUTH_MODE", "mock")
+    monkeypatch.delenv("PLATFORM_ALLOW_MOCK", raising=False)
+    with pytest.raises(RuntimeError, match="mock auth mode"):
+        main.create_app()
+    monkeypatch.setenv("PLATFORM_ALLOW_MOCK", "1")
+    assert main.create_app() is not None

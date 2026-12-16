@@ -8,6 +8,11 @@ scientists, and an agent architecture built on ontological memory. This document
 is what they agreed on, and it distinguishes throughout between **what is built
 and measured**, **what is designed and owed**, and **what was tried and rejected**.
 
+> **On the `thin-server` branch** the Terminal page, JupyterLab, docker-ctrl,
+> gateway-node and the containers they started are **removed** (2026-12-16,
+> `documentation/security/remaining-work.md`). Passages below describing them
+> describe `main`, the single-user platform, which keeps them.
+
 ---
 
 ## 1. The thesis

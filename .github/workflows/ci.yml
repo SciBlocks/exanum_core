@@ -38,6 +38,3 @@ jobs:
       - name: Frontend
         working-directory: platform-server/frontend
         run: npm ci && npx tsc --noEmit -p .
-      - name: Gateway
-        working-directory: agent-runner/gateway-node
-        run: npm ci && npx tsc --noEmit -p tsconfig.json

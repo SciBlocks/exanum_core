@@ -14,7 +14,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, forgetBackendReady } from "../auth";
-import { useSession } from "../session";
 
 // ── Types alignés sur platform_backend/panels.py ───────────────────────
 
@@ -60,7 +59,7 @@ const PLATFORM_TABS = [
   { id: "config", label: "Configuration", enabled: false, why: "coming soon" },
 ] as const;
 
-export function Packs({ onLaunched }: { onLaunched: (sidecarName: string) => void }) {
+export function Packs() {
   const [packs, setPacks] = useState<PackSummary[] | null>(null);
   const [capabilities, setCapabilities] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -133,7 +132,6 @@ export function Packs({ onLaunched }: { onLaunched: (sidecarName: string) => voi
         pack={current}
         capabilities={capabilities}
         onBack={() => setSelected(null)}
-        onLaunched={onLaunched}
       />
     );
   }
@@ -492,34 +490,14 @@ function PackDetail({
   pack,
   capabilities,
   onBack,
-  onLaunched,
 }: {
   pack: PackSummary;
   capabilities: string[];
   onBack: () => void;
-  onLaunched: (sidecarName: string) => void;
 }) {
   const [panels, setPanels] = useState<PanelSpec[] | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const { startPackContainer } = useSession();
-  const [launching, setLaunching] = useState(false);
-  const [launchErr, setLaunchErr] = useState<string | null>(null);
-
-  const launch = useCallback(async () => {
-    setLaunching(true);
-    setLaunchErr(null);
-    try {
-      const name = await startPackContainer(pack.name);
-      // On bascule sur le Chat : le conteneur s'amarre dessous, parce qu'il sert
-      // pendant la conversation et pas à côté d'elle.
-      onLaunched(name);
-    } catch (e) {
-      setLaunchErr(String(e));
-    } finally {
-      setLaunching(false);
-    }
-  }, [pack.name, startPackContainer, onLaunched]);
 
   useEffect(() => {
     (async () => {
@@ -546,19 +524,12 @@ function PackDetail({
         <h2>{pack.name}</h2>
         {pack.version && <span className="pack-card-version">v{pack.version}</span>}
         <div className="header-spacer" />
-        {pack.container && (
-          <button className="pack-launch" onClick={launch} disabled={launching}>
-            {launching ? "launching…" : "Launch the container"}
-          </button>
-        )}
         <span className={`pack-caps ${readOnly ? "ro" : "rw"}`} title={capabilities.join(", ")}>
           {readOnly ? "lecture seule" : capabilities.join(" · ")}
         </span>
       </div>
 
       <p className="pack-detail-desc">{pack.description}</p>
-
-      {launchErr && <div className="packs-empty">Launch failed: {launchErr}</div>}
 
       {pack.container && (
         <div className="pack-container-line">
