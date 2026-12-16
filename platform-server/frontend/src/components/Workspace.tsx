@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../auth";
-import { useSession } from "../session";
 import { FileTree } from "./FileTree";
 import { Mol3D } from "./renderers/Mol3D";
 import { TextEditor } from "./renderers/TextEditor";
@@ -58,7 +57,6 @@ type Loaded = {
 };
 
 export function Workspace() {
-  const { session, loading, error } = useSession();
   const [selected, setSelected] = useState<{ path: string; name: string } | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [fileErr, setFileErr] = useState<string | null>(null);
@@ -69,7 +67,7 @@ export function Workspace() {
   }, []);
 
   useEffect(() => {
-    if (!session || !selected) return;
+    if (!selected) return;
     let cancel = false;
     (async () => {
       setFileLoading(true);
@@ -78,7 +76,7 @@ export function Workspace() {
       try {
         const kind = pickKind(selected.name);
         const r = await apiFetch(
-          `/sessions/${session.session_id}/workspace/file?path=${encodeURIComponent(selected.path)}`,
+          `/workspace/file?path=${encodeURIComponent(selected.path)}`,
         );
         if (!r.ok) throw new Error(await r.text());
         const size = Number(r.headers.get("x-file-size") ?? "0");
@@ -99,24 +97,8 @@ export function Workspace() {
     return () => {
       cancel = true;
     };
-  }, [session, selected]);
+  }, [selected]);
 
-  if (loading) {
-    return (
-      <>
-        <div className="panel-title">Workspace</div>
-        <div className="workspace-panel">starting the session…</div>
-      </>
-    );
-  }
-  if (error || !session) {
-    return (
-      <>
-        <div className="panel-title">Workspace</div>
-        <div className="alert error">{error ?? "no active session"}</div>
-      </>
-    );
-  }
 
   return (
     <>

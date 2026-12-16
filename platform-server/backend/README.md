@@ -16,6 +16,7 @@ src/platform_backend/
   stores/           per-user state the backend alone reads and writes
     prefs.py          which tools a user has enabled
     secrets.py        a user's API keys, mode 0600
+    workspace.py      the user's workspace, as the Workspace page browses it
   conversation/     the head agent's conversation
     agent_session.py  composes a session: head pack + user's catalogue + deployment
     chat.py           the /chat routes: streaming a turn, cancelling, provenance
@@ -27,15 +28,11 @@ src/platform_backend/
     pack_catalogue.py the packs to download: releases of github:<owner>, read at startup
     panels.py         the panels each library publishes (pack_kit.panels)
     system_packs.py   mounting system_packs/ into the packs root at startup
-  runner/           the user's interactive environments, through agent-runner
-    sessions.py       sessions and sidecars on docker-ctrl
-    workspace.py      the workspace tree, read through docker-ctrl
-    apptainers.py     whether an image is present
   execution/        running calculations, and the record of what ran
     targets.py        a user's execution targets (HAPS) and their routes; key in secrets
     jobs.py           a user's job registry, the resolver execution-kit's run_*
                       tools use, the collector, its routes
-    machines.py       declaring a mounted container as a run target (hpc_remote)
+    machines.py       where hpc_remote is, and how a machine is named
     runs.py           what a turn executed, read from the job registries
   capitalisation/   turning runs into knowledge
     distiller.py      a session distilled into a method draft

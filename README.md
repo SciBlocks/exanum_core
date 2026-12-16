@@ -36,10 +36,7 @@ What the work produces is kept, not just displayed:
 platform-server/
   backend/          FastAPI — sessions, agent turns (SSE), packs, methods,
                     capsules, provenance, workspace
-  frontend/         React + Vite SPA — Chat, Packs, Methods, Workspace, Terminal
-agent-runner/       runs on the user's machine (bring your own compute)
-  docker-ctrl/      FastAPI — sessions, sidecar containers (Docker or Apptainer)
-  gateway-node/     Node + node-pty — terminals and web panes into containers
+  frontend/         React + Vite SPA — Chat, Packs, Methods, Execution, Workspace
 system_packs/       the packs the platform is made of: conversation (the head
                     agent) and methods (the method library's index)
 packs/              installed packs — data; remote_execution is still shipped
@@ -48,7 +45,6 @@ methods/            the method format (a package): parsing, validation, library
 method_library/     the method files themselves (data written by the platform)
 provenance/         provenance records, object store, capsules, replay
 ontologies/         core schemas (design spec, not yet wired)
-container-image/    the user's persistent "shell" container
 infra/              Keycloak and dev compose files
 scripts/            dev-install.sh, dev.sh
 ```
@@ -58,10 +54,7 @@ scripts/            dev-install.sh, dev.sh
 | tool | version | notes |
 |---|---|---|
 | Python | 3.11+ | managed with [uv](https://docs.astral.sh/uv/) |
-| Node.js | 20+ | with `npm` |
-| Docker Engine | recent | socket usable without sudo |
-| `acl` (`setfacl`) | — | lets Docker sidecars write to the shared workspace with their own UID |
-| Apptainer | 1.3+ | only for `runtime: apptainer` sidecars (pack containers such as Quantum ESPRESSO) |
+| Node.js | 20+ | with `npm`, for the web page only |
 | Keycloak | — | optional; a mock authentication is provided for development |
 
 The platform builds on the [l_sim](https://gitlab.com/l_sim) libraries —
@@ -78,12 +71,8 @@ clone is the next piece of work.
 # four l_sim packages are installed with --no-deps and a plain sync removes them.
 ./scripts/dev-install.sh
 
-# Node dependencies
+# The web page's dependencies
 (cd platform-server/frontend && npm install)
-(cd agent-runner/gateway-node && npm install)
-
-# The user's shell container (UID/GID aligned with the host)
-./container-image/build.sh
 
 # LLM configuration: platform-server/backend/server_config.yaml (gitignored;
 # dev.sh creates it from server_config.example.yaml on first run). Set `model:`
@@ -91,7 +80,7 @@ clone is the next piece of work.
 # (ANTHROPIC_API_KEY, OPENAI_API_KEY, …) — or give a bare model name to go
 # through a slapsci-server / OpenAI-compatible endpoint.
 
-# The whole stack: :5173 frontend, :8000 backend, :9000/:9001 runner
+# The whole stack: :5173 frontend, :8000 backend
 ./scripts/dev.sh
 ```
 

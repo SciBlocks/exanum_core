@@ -19,7 +19,6 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
-from platform_backend.runner import apptainers as apptainers_mod
 from platform_backend.packs import pack_catalog
 from platform_backend.core import audit
 from platform_backend.stores import prefs
@@ -190,55 +189,6 @@ async def set_tool_api_key(
 
 
 # ── DELETE /me/tools/{tool_id}/api-key/{env_name} ────────────────────────
-
-# ── Apptainers : status / install / uninstall ───────────────────────────
-# Les routes passent par la couche ApptainerExecutor (apptainers.py) qui
-# permettra plus tard de router vers un exécuteur distant sans toucher l'API.
-
-@router.get("/tools/apptainers/{tool_id}/status")
-async def apptainer_status(
-    tool_id: str,
-    user: AuthenticatedUser = Depends(require_user),
-    settings: Settings = Depends(get_settings),
-) -> dict:
-    """État d'install d'un apptainer (ready / not_installed / downloading / failed / unknown)."""
-    cat = _catalog_for_user(user)
-    entry = cat.by_id(tool_id)
-    if entry is None or entry.kind != "apptainer":
-        raise HTTPException(status_code=404, detail=f"Apptainer '{tool_id}' inconnu")
-    if not entry.sidecar_name:
-        raise HTTPException(status_code=500, detail=f"Apptainer '{tool_id}' sans sidecar_name")
-    executor = apptainers_mod.get_executor(settings.docker_ctrl_url)
-    status_obj = await executor.status(entry.sidecar_name, user.user_id)
-    return {"tool_id": tool_id, **status_obj.to_dict()}
-
-
-@router.post("/tools/apptainers/{tool_id}/install")
-async def apptainer_install(
-    tool_id: str,
-    user: AuthenticatedUser = Depends(require_user),
-    settings: Settings = Depends(get_settings),
-) -> dict:
-    """Déclenche l'install d'un apptainer.
-    NB MVP : non encore branché à docker-ctrl (501) — l'install effective passe
-    actuellement par le démarrage du sidecar via SidecarBar côté frontend.
-    Cette route existe pour figer l'API : le frontend peut s'y connecter
-    dès qu'on ajoute le endpoint dédié côté docker-ctrl.
-    """
-    cat = _catalog_for_user(user)
-    entry = cat.by_id(tool_id)
-    if entry is None or entry.kind != "apptainer":
-        raise HTTPException(status_code=404, detail=f"Apptainer '{tool_id}' inconnu")
-    if not entry.sidecar_name:
-        raise HTTPException(status_code=500, detail=f"Apptainer '{tool_id}' sans sidecar_name")
-    executor = apptainers_mod.get_executor(settings.docker_ctrl_url)
-    try:
-        status_obj = await executor.install(entry.sidecar_name, user.user_id)
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=501, detail=str(exc))
-    audit.append_event(settings.audit_root, user.user_id, "apptainer.install", tool_id)
-    return {"tool_id": tool_id, **status_obj.to_dict()}
-
 
 @router.delete("/me/tools/{tool_id}/api-key/{env_name}")
 async def delete_tool_api_key(

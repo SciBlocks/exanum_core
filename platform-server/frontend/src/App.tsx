@@ -1,16 +1,14 @@
 import { useEffect, useState } from "react";
 import { Chat } from "./components/Chat";
-import { Terminal } from "./components/Terminal";
 import { Workspace } from "./components/Workspace";
 import { Packs } from "./components/Packs";
 import { Methods } from "./components/Methods";
 import { Execution } from "./components/Execution";
-import { DockedContainer } from "./components/DockedContainer";
 import { DaemonStatus } from "./components/DaemonStatus";
 import { apiFetch, authConfig, signOut } from "./auth";
 import { SessionProvider } from "./session";
 
-type TabId = "chat" | "packs" | "methods" | "execution" | "terminal" | "workspace";
+type TabId = "chat" | "packs" | "methods" | "execution" | "workspace";
 type Health = "unknown" | "online" | "offline";
 
 type Me = { user_id: string; name: string | null; email: string | null };
@@ -25,11 +23,6 @@ export function App() {
 
 function Shell() {
   const [tab, setTab] = useState<TabId>("chat");
-  // Le conteneur lancé depuis la page d'un pack s'amarre sous le chat. Un seul
-  // à la fois, délibérément : c'est l'outil de la conversation en cours, pas une
-  // collection à gérer. Pour plusieurs environnements côte à côte, l'onglet
-  // Terminal existe toujours.
-  const [docked, setDocked] = useState<string | null>(null);
   const [health, setHealth] = useState<Health>("unknown");
   // Only a thin server has a daemon to show (documentation/design/thin-server.md).
   const [thin, setThin] = useState(false);
@@ -142,10 +135,6 @@ function Shell() {
             <line x1="8" y1="20" x2="16" y2="20" />
             <line x1="12" y1="16" x2="12" y2="20" />
           </NavBtn>
-          <NavBtn id="terminal" tab={tab} setTab={setTab} label="Terminal">
-            <polyline points="4 17 10 11 4 5" />
-            <line x1="12" y1="19" x2="20" y2="19" />
-          </NavBtn>
           <NavBtn id="workspace" tab={tab} setTab={setTab} label="Workspace">
             <path d="M3 7h18M3 12h18M3 17h18" />
           </NavBtn>
@@ -189,31 +178,16 @@ function Shell() {
 
         <main className="content">
           <div style={{ display: tab === "chat" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
-            {/* Le chat prend ce qui reste : c'est le dock qui porte sa hauteur,
-                pour que la poignée de redimensionnement ait un seul maître. */}
-            <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minHeight: 0 }}>
-              <Chat />
-            </div>
-            {docked && (
-              <DockedContainer sidecarName={docked} onClose={() => setDocked(null)} />
-            )}
+            <Chat />
           </div>
           <div style={{ display: tab === "packs" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
-            <Packs
-              onLaunched={(name) => {
-                setDocked(name);
-                setTab("chat");
-              }}
-            />
+            <Packs />
           </div>
           <div style={{ display: tab === "methods" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
             <Methods />
           </div>
           <div style={{ display: tab === "execution" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
             <Execution />
-          </div>
-          <div style={{ display: tab === "terminal" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
-            <Terminal />
           </div>
           <div style={{ display: tab === "workspace" ? "flex" : "none", flex: 1, flexDirection: "column", overflow: "hidden" }}>
             <Workspace />

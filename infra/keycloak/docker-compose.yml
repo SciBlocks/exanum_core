@@ -1,3 +1,11 @@
+# The realm is imported when the container is CREATED: --import-realm skips a
+# realm that exists. After changing realm-export.json: `docker compose down`,
+# then `up -d` (this resets the dev users' sessions, nothing else is kept).
+#
+# Its token rules (documentation/security/architecture.md, R11): a refresh token
+# rotates and works once; an offline session — a daemon's sign-in — ends after
+# 14 days unused and 60 at most; a daemon's access token lives 5 minutes, and
+# the daemon renews it on the relay before it expires.
 services:
   keycloak:
     image: quay.io/keycloak/keycloak:25.0

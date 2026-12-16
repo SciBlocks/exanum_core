@@ -12,10 +12,10 @@ Everything below was read in the code (exanum_core and exanum_daemon, branch
 deployment exists. TLS, the reverse proxy and Keycloak's production setup are
 not part of the repositories.
 
-**The diagram shows the architecture once JupyterLab, the terminals and
-docker-ctrl are removed** — decided on 2026-12-16, not yet done in the code.
-Until then the code still holds them, with gateway-node and the containers they
-need; their risks are listed at the end (R3, R5–R8).
+**JupyterLab, the terminals and docker-ctrl are removed** on `thin-server`
+(2026-12-16), with gateway-node and the containers they needed; that closed
+R3 and R5–R8, which is why the numbering has gaps. `main` keeps them: it is
+single-user and is not what this note reviews.
 
 ## The model in one paragraph
 
@@ -85,12 +85,22 @@ What it does not cover is in R11 below.
   in-process (ASGI). Its panel servers listen on 127.0.0.1 only.
 - **The server routes a request only to the daemon its user's link belongs to**,
   each frame names that user, and **the daemon refuses a frame for anybody else**.
-- **The server strips** `Authorization`, `Cookie`, every `x-exanum-*` header and
-  `sec-websocket-*` before forwarding.
+- **The server strips** `Authorization`, `Cookie` and every `x-exanum-*` header
+  before forwarding. It opens no WebSocket to the daemon on a browser's behalf,
+  and accepts no token in a URL.
 - **Keys never cross the server**: the daemon answers 403 to a key sent over
   HTTP; keys are set with `exanum-daemon key set` on the user's terminal.
 - **The server holds no user data**: in `role=server` only identity and relay
-  routes exist.
+  routes exist. And it **refuses to start in mock mode** unless
+  `PLATFORM_ALLOW_MOCK=1` says this is a development machine.
+- **The daemon's sign-in** (Keycloak realm in `infra/keycloak`): refresh tokens
+  rotate and work once; an offline session ends after 14 days unused and 60 at
+  most; a daemon's access token lives 5 minutes. `exanum-daemon logout` revokes
+  the refresh token at Keycloak before forgetting it.
+- **The Workspace page** reads the user's own directory only: a path is resolved
+  (links and `..` included) before it is compared, hidden entries are not
+  served, and a link leading out of the workspace is neither listed nor
+  followed.
 - **Files**: data directory 0700; secrets, refresh token, installation id and
   model key file 0600.
 - **Browser**: page token in `sessionStorage` (per tab), PKCE. CORS allows one
@@ -105,8 +115,8 @@ What it does not cover is in R11 below.
 | R4 | the panel cookie IS the page token, path `/`, and the server accepts it on every relayed route, not only the panels'; no CSRF token (SameSite=Lax covers cross-site, not same-site origins); panels are served on the platform's own origin | open |
 | R9 | a pack is code running in the daemon's process, with the user's uid and the daemon's environment: it can read the model key and the secrets store. Archives are downloaded with no signature or checksum. Tool calls are chosen by a model reading untrusted text (prompt injection). The attach-time refusal of "privileged" tool groups covers built-in tools only | open |
 | R10 | secrets at rest in plaintext (JSON, 0600): HAPS and tool keys, the model key file | open |
-| R11 | the daemon's refresh token is the user's identity on the relay | **reduced** (section above). Residual: it is an *offline* token of a public client, with no rotation configured, 30 days idle by default and no maximum; `exanum-daemon logout` forgets it locally and does not revoke it; whoever steals the credentials file can steal the installation id beside it and is then taken for a restart; a thief connecting while the real daemon is offline gets the link (visible in the page; the real daemon then waits for the user) |
-| R12 | mock auth mode (the dev scripts' default) serves public dev tokens — for the daemon's client too — signed with a default HS256 secret; nothing prevents starting the server that way | open |
+| R11 | the daemon's refresh token is the user's identity on the relay | **reduced** (section above, and the Keycloak settings under Controls). Residual: it is still an *offline* token of a public client, not bound to the machine (DPoP), usable for up to 60 days; with rotation, a thief who uses it first holds the sign-in until the real daemon's next refresh fails and shows; whoever steals the credentials file can steal the installation id beside it and is then taken for a restart; a thief connecting while the real daemon is offline gets the link (visible in the page; the real daemon then waits for the user) |
+| R12 | mock auth mode (the dev scripts' default) serves public dev tokens — for the daemon's client too — signed with a default HS256 secret | **closed for a server**: `role=server` will not start in mock mode without `PLATFORM_ALLOW_MOCK=1`, which only `dev.sh` sets. A single-host platform (`role=single`) still can, by design: it is a development setup |
 | R13 | pack panel servers (always-on-memory's graph UI…) listen on 127.0.0.1 with no authentication and `Access-Control-Allow-Origin: *`: any local process, and **any web page open in the user's browser on that machine** that finds the port, can read them. Capabilities are gated at route registration, so a user-surface panel is read-only | open |
 | R14 | the HAPS administrator's machine executes the jobs of every user of the application, in Apptainer | open — not reviewed |
 
@@ -116,30 +126,14 @@ in memory, eight per user), server-side revocation of a daemon other than
 through Keycloak. The backend's entry point starts uvicorn with `reload=True`, a
 development setting.
 
-### Leaving with JupyterLab, the terminals and docker-ctrl
-
-Still in the code until that removal:
-
-- **R3**: tokens in URLs — `?token=` on a terminal's WebSocket, `?bigdft_token=` on
-  a JupyterLab iframe's first load (traded at once for the cookie).
-- **R5**: docker-ctrl's HTTP API (127.0.0.1:9001) has no authentication and drives
-  the Docker engine, which is root-equivalent.
-- **R6**: gateway-node outside thin mode accepts HS256 tokens signed with a public
-  default secret.
-- **R7**: JupyterLab runs with no token, no password, no XSRF check,
-  `allow_origin=*`, on 0.0.0.0:8888 of the default docker bridge, and is served
-  on the platform's origin.
-- **R8**: native GUI sidecars run with `network=host`, `ipc=host` and the X11
-  socket.
-
 ## Questions for the reviewer
 
 1. Is R1 acceptable with the operator being our own organisation, or should the
    page be served by the daemon on the user's machine (see remaining-work)?
 2. R4 and R13: should panels move to a separate origin, with a short-lived
    ticket in place of the page token?
-3. Refresh-token policy for the device-flow client (R11): offline token or not,
-   lifetime, rotation, DPoP binding?
+3. Refresh-token policy for the device-flow client (R11): rotation and a 60-day
+   maximum are set — offline token or not, and is DPoP binding worth its cost?
 4. On the user's machine, is "local processes of the same user are trusted"
    (R9, R10, R13) an acceptable boundary? What changes on a shared machine?
 5. Anything missing from the diagram that you would expect to see?

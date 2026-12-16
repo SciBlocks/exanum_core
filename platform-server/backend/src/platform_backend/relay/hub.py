@@ -5,8 +5,9 @@ can dial in to it. So the daemon opens ONE WebSocket to `/daemon/connect`,
 authenticated as its user, and the server tunnels HTTP down it: a request
 becomes a `Request` frame, the answer comes back as `Response`, `Chunk`s and
 `End` (exanum_relay). Streams are streamed — the chat's SSE goes through as it
-is produced, never buffered whole. A browser's WebSocket (a terminal, a
-JupyterLab kernel) is carried the same way, as `ws-*` frames (§9).
+is produced, never buffered whole. The browser's own WebSockets (terminals,
+JupyterLab kernels) were carried too, as `ws-*` frames; they went with docker-ctrl
+(documentation/security/remaining-work.md), and the server no longer opens any.
 
 What the server checks and what the daemon checks are deliberately the same
 thing twice: the server forwards a browser request only to the daemon its user
@@ -33,7 +34,6 @@ import re
 import time
 import uuid
 from collections import deque
-from urllib.parse import urlencode
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import AsyncIterator
@@ -51,16 +51,12 @@ from exanum_relay import (
     Request,
     Response,
     Waiting,
-    WsAccept,
-    WsClose,
-    WsData,
-    WsOpen,
     decode,
     encode,
 )
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from fastapi import Request as HttpRequest
-from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import ValidationError
 
 from platform_backend.core.auth import (
@@ -107,30 +103,15 @@ _HOP = {"connection", "keep-alive", "transfer-encoding", "upgrade", "host",
 #: The browser's credentials stay on the server. The daemon serves one user and
 #: learns who from the frame; a token it never needed is a token it cannot leak.
 _NOT_FORWARDED = _HOP | {"authorization", "cookie"}
-#: The daemon's own proof to its gateway travels under this prefix; a browser
-#: sending one is trying to name somebody, so it never crosses.
+#: The platform's own headers (a daemon's installation, and once a gateway's
+#: secret): a browser sending one is trying to name somebody, so it never crosses.
 _LOCAL_PREFIX = "x-exanum-"
-#: Where a browser puts its token when it cannot set a header: a terminal's
-#: WebSocket (`token`), a web sidecar's first iframe load (`bigdft_token`, the
-#: gateway's own name for it). Both are taken here and never forwarded.
-_QUERY_TOKENS = ("token", "bigdft_token")
-#: How long a daemon may take to accept or refuse a WebSocket.
-SOCKET_OPEN_TIMEOUT_S = 60.0
-#: Close codes an endpoint may not send (RFC 6455 §7.4.1): they describe what
-#: a closed connection looked like, and are replaced by a plain one.
-_UNSENDABLE = {1004, 1005, 1006, 1015}
 
 
 def _forwarded(headers) -> list[tuple[str, str]]:
     return [(k, v) for k, v in headers.items()
             if k.lower() not in _NOT_FORWARDED and not k.lower().startswith(_LOCAL_PREFIX)
             and not k.lower().startswith("sec-websocket-")]
-
-
-def _sendable(code: int | None, fallback: int = 1000) -> int:
-    if code is None or code in _UNSENDABLE or not 1000 <= code <= 4999:
-        return fallback
-    return code
 
 
 @dataclass
@@ -346,91 +327,6 @@ class DaemonHub:
                                 secure=request.url.scheme == "https")
         return response
 
-    async def carry_socket(self, user: str, browser: WebSocket, path: str) -> None:
-        """Carry *browser*'s WebSocket to *user*'s daemon, both ways, until one end closes."""
-        link = self._links.get(user)
-        if link is None:
-            await browser.close(code=1013, reason="your daemon is not connected")
-            return
-        rid = uuid.uuid4().hex
-        queue: asyncio.Queue = asyncio.Queue()
-        link.pending[rid] = queue
-        try:
-            await link.send(WsOpen(
-                id=rid, user=user, path=path,
-                query=urlencode([(k, v) for k, v in browser.query_params.multi_items()
-                                 if k not in _QUERY_TOKENS]),
-                headers=_forwarded(browser.headers),
-                subprotocols=list(browser.scope.get("subprotocols") or []),
-            ))
-            try:
-                first = await asyncio.wait_for(queue.get(), SOCKET_OPEN_TIMEOUT_S)
-            except asyncio.TimeoutError:
-                await _quiet_send(link, WsClose(id=rid, code=1001, reason="timed out"))
-                await browser.close(code=1011, reason="your daemon did not answer in time")
-                return
-            if not isinstance(first, WsAccept):
-                reason = getattr(first, "reason", "") or f"daemon answered {first.type}"
-                code = first.code if isinstance(first, WsClose) else 1011
-                await browser.close(code=_sendable(code, 1011), reason=reason[:120])
-                return
-            await browser.accept(subprotocol=first.subprotocol)
-            await _pump(link, rid, browser, queue)
-        finally:
-            link.pending.pop(rid, None)
-
-
-async def _pump(link: _Link, rid: str, browser: WebSocket, queue: asyncio.Queue) -> None:
-    """Both directions of an accepted socket; whichever side closes first closes both."""
-
-    async def up() -> None:                     # browser -> daemon
-        while True:
-            message = await browser.receive()
-            if message["type"] == "websocket.disconnect":
-                await _quiet_send(link, WsClose(id=rid, code=_sendable(message.get("code"))))
-                return
-            if message.get("text") is not None:
-                await link.send(WsData(id=rid, text=message["text"]))
-            elif message.get("bytes") is not None:
-                await link.send(WsData(id=rid, data=Body.of(message["bytes"])))
-
-    async def down() -> None:                   # daemon -> browser
-        while True:
-            frame = await queue.get()
-            if isinstance(frame, WsData):
-                if frame.text is not None:
-                    await browser.send_text(frame.text)
-                elif frame.data is not None:
-                    await browser.send_bytes(frame.data.raw())
-            elif isinstance(frame, WsClose):
-                await _quiet_close(browser, _sendable(frame.code), frame.reason)
-                return
-            elif isinstance(frame, Error):      # the daemon went away
-                await _quiet_close(browser, 1011, frame.reason[:120])
-                return
-
-    tasks = [asyncio.create_task(up()), asyncio.create_task(down())]
-    try:
-        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        for task in done:
-            if task.exception() is not None and not isinstance(task.exception(),
-                                                                WebSocketDisconnect):
-                log.warning("socket %s of %s ended on %r", rid, link.user, task.exception())
-    finally:
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
-        # Harmless when the daemon closed first: it no longer knows the id.
-        await _quiet_send(link, WsClose(id=rid, code=1001, reason="relay closed"))
-
-
-async def _quiet_close(socket: WebSocket, code: int, reason: str = "") -> None:
-    try:
-        await socket.close(code=code, reason=reason)
-    except Exception:
-        pass
-
-
 def _bearer(request: HttpRequest) -> str | None:
     header = request.headers.get("authorization", "")
     return header[7:] if header.lower().startswith("bearer ") else None
@@ -578,26 +474,6 @@ async def require_browser_user(
     return refuse_daemon_token(await backend.verify(token))
 
 
-async def _trade_query_token(request: HttpRequest, backend: AuthBackend) -> RedirectResponse:
-    """A web sidecar's first iframe load: its token, traded for the cookie.
-
-    An iframe cannot send a header, so `WebPane` puts the token in the query,
-    as the gateway expects. Here the SERVER checks it and sets the cookie the
-    iframe's later requests — its scripts, its kernels' WebSockets — carry,
-    then sends the browser back to the same address without the token. The
-    redirect is relative so it lands on whatever prefix the browser used.
-    """
-    token = request.query_params["bigdft_token"]
-    refuse_daemon_token(await backend.verify(token))
-    query = urlencode([(k, v) for k, v in request.query_params.multi_items()
-                       if k not in _QUERY_TOKENS])
-    last = request.url.path.rsplit("/", 1)[-1] or "./"
-    response = RedirectResponse(last + (f"?{query}" if query else ""), status_code=302)
-    response.set_cookie(PANEL_COOKIE, token, httponly=True, samesite="lax", path="/",
-                        secure=request.url.scheme == "https")
-    return response
-
-
 #: Mounted LAST by the server app: whatever the server does not answer itself
 #: belongs to the user's daemon (thin-server.md §5 — anything that reads or
 #: writes something of the user's).
@@ -609,31 +485,5 @@ forward_router = APIRouter(tags=["relay"])
 )
 async def forward_to_daemon(path: str, request: HttpRequest,
                             backend: AuthBackend = Depends(get_auth_backend)):
-    if path.startswith("web/") and "bigdft_token" in request.query_params:
-        return await _trade_query_token(request, backend)
     user = await require_browser_user(request, backend)
     return await hub.forward(user.user_id, request, "/" + path)
-
-
-@forward_router.websocket("/{path:path}")
-async def forward_socket(socket: WebSocket, path: str) -> None:
-    """A browser's WebSocket — a terminal, a web sidecar's — carried to its daemon.
-
-    A browser cannot put a header on a WebSocket, so the token comes in the
-    query (the terminal) or as the cookie (an iframe's own sockets).
-    """
-    token = (next((socket.query_params[k] for k in _QUERY_TOKENS if k in socket.query_params),
-                  None)
-             or socket.cookies.get(PANEL_COOKIE))
-    header = socket.headers.get("authorization", "")
-    if not token and header.lower().startswith("bearer "):
-        token = header[7:]
-    if not token:
-        await socket.close(code=status.WS_1008_POLICY_VIOLATION, reason="missing token")
-        return
-    try:
-        user = refuse_daemon_token(await get_auth_backend().verify(token))
-    except HTTPException:
-        await socket.close(code=status.WS_1008_POLICY_VIOLATION, reason="invalid token")
-        return
-    await hub.carry_socket(user.user_id, socket, "/" + path)

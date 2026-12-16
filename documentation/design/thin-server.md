@@ -11,7 +11,10 @@ browser going through. Step 3 done: `exanum-daemon key set|unset|list`.
 Step 4 done: Keycloak sign-in in the page, `exanum-daemon login` (device code),
 and two users with two daemons tested apart. Step 5 done: terminals and web
 sidecars (JupyterLab) through the relay. Step 6 built: `exanum-daemon setup`,
-`run` and `service install`.
+`run` and `service install`. Then, on 2026-12-16, the terminals, JupyterLab
+and docker-ctrl were **removed** from this branch for security
+(`documentation/security/remaining-work.md`): step 5 is history, §9 says what
+replaced it.
 Work happens on a branch named `thin-server` in every repository it touches
 (`exanum_core`, `exanum_daemon`); `main` keeps the single-host platform as it
 stands, which works and stays deployable.
@@ -228,16 +231,20 @@ a method's own provenance, methods as untrusted content, no invented publication
 format — are unchanged. A shared library will be a service of the server, and
 the daemon will read it the way it reads the pack catalogue.
 
-## 9. Containers and terminals
+## 9. Containers and terminals — removed
 
-docker-ctrl and gateway-node are the BYOC side already: they run where the
-containers run. They move into the daemon's process tree unchanged, and the
-Terminal page's WebSocket is tunnelled like any other (`ws-*` frames). The
-generic environments (Python, JupyterLab, Alpine) stay what they are: local,
-interactive, outside the method path.
+They were built (step 5 below): docker-ctrl and gateway-node ran beside the
+daemon, and the Terminal page's and JupyterLab's WebSockets were tunnelled as
+`ws-*` frames. They were removed on 2026-12-16, because each was a risk the
+platform did not need — an unauthenticated API driving the Docker engine,
+JupyterLab with no token, tokens in URLs, GUI sidecars on the host's network
+(`documentation/security/architecture.md`, R3, R5–R8) — and nothing in a
+calculation on HAPS needs a local container.
 
-This part can come late (§10, step 5): nothing in a calculation on HAPS needs a
-local container.
+What is left: the Workspace page reads the user's directory in the daemon
+itself (`stores/workspace.py`), the relay protocol keeps the `ws-*` frames and
+the daemon still answers them, but the server opens none and accepts no token
+in a URL. `main` keeps all of it, single-user.
 
 ## 10. Migration
 

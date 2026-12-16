@@ -10,7 +10,6 @@ from platform_backend.core.auth import AuthenticatedUser, get_auth_backend, requ
 from platform_backend.packs.catalog import router as catalog_router
 from platform_backend.conversation.chat import router as chat_router
 from platform_backend.relay.hub import forward_router, router as relay_router
-from platform_backend.runner import gateway_proxy
 from platform_backend.core.config import Settings, get_settings
 from platform_backend.capitalisation.capsules_api import router as capsules_router
 from platform_backend.capitalisation.instantiate_api import router as instantiate_router
@@ -18,9 +17,8 @@ from platform_backend.capitalisation.methods_api import router as methods_router
 from platform_backend.packs.pack_install import router as pack_install_router
 from platform_backend.packs import pack_catalogue
 from platform_backend.packs.panels import router as panels_router, shutdown_all as shutdown_panels
-from platform_backend.runner.sessions import router as sessions_router
 from platform_backend.packs.tools import load_toolset
-from platform_backend.runner.workspace import router as workspace_router, sidecars_router
+from platform_backend.stores.workspace import router as workspace_router
 from platform_backend.packs import system_packs
 from platform_backend.execution import jobs as execution_jobs
 from platform_backend.execution.targets import router as execution_router
@@ -97,6 +95,11 @@ def create_server_app(settings: Settings) -> FastAPI:
 def create_app() -> FastAPI:
     settings = get_settings()
     if settings.role == "server":
+        if settings.auth_mode == "mock" and not settings.allow_mock:
+            raise RuntimeError(
+                "refusing to start a server in mock auth mode: it gives a valid token to "
+                "anybody who asks. Use PLATFORM_AUTH_MODE=keycloak, or set "
+                "PLATFORM_ALLOW_MOCK=1 for a development server nobody else can reach.")
         return create_server_app(settings)
     app = FastAPI(title="exanum-platform backend", version="0.1.0", lifespan=_lifespan)
 
@@ -113,9 +116,7 @@ def create_app() -> FastAPI:
 
     app.include_router(chat_router)
     app.include_router(catalog_router)         # /tools/catalog + /me/tools (cf. catalog.py)
-    app.include_router(sessions_router)
-    app.include_router(workspace_router)
-    app.include_router(sidecars_router)
+    app.include_router(workspace_router)       # /workspace: the Workspace page's tree and files
     app.include_router(panels_router)          # /packs + les panneaux des kits
     app.include_router(pack_install_router)    # POST /packs/install (cf. pack_install.py)
     app.include_router(pack_catalogue.router)  # /packs/available: what can be downloaded
@@ -129,8 +130,6 @@ def create_app() -> FastAPI:
         @app.get("/daemon/ping")
         async def daemon_ping(user: AuthenticatedUser = Depends(require_user)) -> dict:
             return {"pong": True, "user": user.user_id, "role": "daemon"}
-        # Terminals and web sidecars, carried on to this machine's gateway.
-        app.include_router(gateway_proxy.router)
     else:
         # role=single keeps the relay routes: harmless, and what step 1 tested.
         app.include_router(relay_router)       # /daemon: the relay to each user's daemon

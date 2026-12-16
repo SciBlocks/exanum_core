@@ -39,21 +39,18 @@ export function FileTree({
 }: {
   onSelect: (path: string, name: string) => void;
 }) {
-  const { session, workspaceVersion, bumpWorkspace } = useSession();
+  const { workspaceVersion, bumpWorkspace } = useSession();
   const [root, setRoot] = useState<RawNode | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!session) return;
     let cancel = false;
     (async () => {
       setLoading(true);
       setErr(null);
       try {
-        const r = await apiFetch(
-          `/sessions/${session.session_id}/workspace/tree`,
-        );
+        const r = await apiFetch("/workspace/tree");
         if (!r.ok) throw new Error(await r.text());
         const data = (await r.json()) as RawNode;
         if (!cancel) setRoot(data);
@@ -66,14 +63,12 @@ export function FileTree({
     return () => {
       cancel = true;
     };
-  }, [session, workspaceVersion]);
+  }, [workspaceVersion]);
 
   const children = useMemo<TreeNode[]>(() => {
     if (!root) return [];
     return (root.children ?? []).map(adapt);
   }, [root]);
-
-  if (!session) return null;
 
   return (
     <div className="file-tree">

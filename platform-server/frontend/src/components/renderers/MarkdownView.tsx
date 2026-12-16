@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { apiFetch } from "../../auth";
-import { useSession } from "../../session";
 import { TextEditor } from "./TextEditor";
 
 /* Un markdown se lit rendu et se relit brut : un rapport produit par un pack
@@ -44,7 +43,6 @@ export function MarkdownView({
   path: string;
   onOpenPath?: (path: string, name: string) => void;
 }) {
-  const { session } = useSession();
   const [source, setSource] = useState(false);
   const hostRef = useRef<HTMLDivElement>(null);
 
@@ -59,7 +57,7 @@ export function MarkdownView({
      contre une URL d'objet. */
   useEffect(() => {
     const host = hostRef.current;
-    if (!host || !session) return;
+    if (!host) return;
     let cancel = false;
     const urls: string[] = [];
     const dir = dirOf(path);
@@ -78,7 +76,7 @@ export function MarkdownView({
       void (async () => {
         try {
           const r = await apiFetch(
-            `/sessions/${session.session_id}/workspace/file?path=${encodeURIComponent(target)}`,
+            `/workspace/file?path=${encodeURIComponent(target)}`,
           );
           if (!r.ok) throw new Error(await r.text());
           const url = URL.createObjectURL(await r.blob());
@@ -100,7 +98,7 @@ export function MarkdownView({
       cancel = true;
       urls.forEach(URL.revokeObjectURL);
     };
-  }, [html, source, session, path]);
+  }, [html, source, path]);
 
   /* Un lien relatif navigerait l'application entière hors de sa route et
      détruirait la vue de session : on l'intercepte toujours, qu'il y ait un

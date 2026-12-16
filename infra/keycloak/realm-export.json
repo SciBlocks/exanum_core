@@ -49,7 +49,8 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "attributes": {
-        "oauth2.device.authorization.grant.enabled": "true"
+        "oauth2.device.authorization.grant.enabled": "true",
+        "access.token.lifespan": "300"
       },
       "protocolMappers": [
         {
@@ -116,5 +117,10 @@
         "offline_access"
       ]
     }
-  ]
+  ],
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "offlineSessionIdleTimeout": 1209600,
+  "offlineSessionMaxLifespanEnabled": true,
+  "offlineSessionMaxLifespan": 5184000
 }

@@ -91,6 +91,9 @@ export async function completeSignIn(): Promise<void> {
   if (r.ok) storeTokens(await r.json());
 }
 
+/** The refresh in flight, shared by every caller (see keycloakToken). */
+let refreshing: Promise<string | null> | null = null;
+
 async function keycloakToken(
   cfg: { issuer: string; client_id: string },
   forceRefresh: boolean,
@@ -99,14 +102,26 @@ async function keycloakToken(
   const tokens: Tokens | null = raw ? JSON.parse(raw) : null;
   if (tokens && !forceRefresh && tokens.expiresAt - Date.now() > 30_000) return tokens.access;
   if (tokens?.refresh) {
-    const r = await fetch(endpoint(cfg.issuer, "token"), {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "refresh_token", client_id: cfg.client_id, refresh_token: tokens.refresh,
-      }),
-    });
-    if (r.ok) return storeTokens(await r.json()).access;
+    // One refresh at a time: Keycloak rotates refresh tokens and a used one is
+    // revoked (infra/keycloak, documentation/security R11), so two components
+    // refreshing together would sign the second one out.
+    if (!refreshing) {
+      const refresh = tokens.refresh;
+      refreshing = (async () => {
+        const r = await fetch(endpoint(cfg.issuer, "token"), {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            grant_type: "refresh_token", client_id: cfg.client_id, refresh_token: refresh,
+          }),
+        });
+        return r.ok ? storeTokens(await r.json()).access : null;
+      })().finally(() => {
+        refreshing = null;
+      });
+    }
+    const fresh = await refreshing;
+    if (fresh) return fresh;
   }
   sessionStorage.removeItem(OIDC_KEY);
   return signIn(cfg);

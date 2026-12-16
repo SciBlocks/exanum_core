@@ -81,8 +81,9 @@ agents:
         # `hpc_check_machine` is added by the HOST (agent_session.py), from the
         # remote_execution pack's own module: the target, its working directory,
         # whether it schedules. Not named here because this pack cannot reach
-        # that one from where it lives, and because it reads machines.yaml, which
-        # the host writes when a container is mounted.
+        # that one from where it lives. It reads machines.yaml, which the host
+        # wrote when a container was mounted; with docker-ctrl gone nothing
+        # writes it, and the honest answer is "no default set".
       options:
         show_tool_calls: true
         max_tool_iterations: 50
