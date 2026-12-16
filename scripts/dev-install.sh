@@ -87,8 +87,12 @@ if [ "${EXANUM_PUBLISHED_ONLY:-0}" != 1 ] && [ -f "$ROOT/exanum_daemon/pyproject
     echo "→ exanum-daemon from $ROOT/exanum_daemon (editable, --no-deps)"
     uv pip install -e "$ROOT/exanum_daemon" --no-deps --quiet
 else
-    echo "→ exanum-daemon from github.com/SciBlocks/exanum_daemon@thin-server (--no-deps)"
-    uv pip install --no-deps --quiet "exanum-daemon @ git+https://github.com/SciBlocks/exanum_daemon.git@thin-server"
+    # EXANUM_DAEMON_REF: another branch or a tag — `exanum-daemon setup
+    # --daemon-ref` passes its own, so the daemon installed is the one asked for.
+    DAEMON_REF="${EXANUM_DAEMON_REF:-thin-server}"
+    echo "→ exanum-daemon from github.com/SciBlocks/exanum_daemon@$DAEMON_REF (--no-deps)"
+    uv pip install --no-deps --quiet --reinstall-package exanum-daemon \
+        "exanum-daemon @ git+https://github.com/SciBlocks/exanum_daemon.git@$DAEMON_REF"
 fi
 
 # What actually answers each import. Module names, not distribution names:

@@ -71,6 +71,8 @@ trap cleanup EXIT INT TERM
 if [ "${EXANUM_THIN:-0}" = 1 ]; then
   GATEWAY_LOCAL_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
   export GATEWAY_LOCAL_SECRET PLATFORM_GATEWAY_LOCAL_SECRET="$GATEWAY_LOCAL_SECRET"
+  # And nothing else: no browser reaches the gateway behind the thin server.
+  export GATEWAY_LOCAL_ONLY=1
 fi
 
 echo "starting docker-ctrl on :9001"
