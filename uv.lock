@@ -858,7 +858,7 @@ dev = [
 
 [[package]]
 name = "exanum-relay"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "relay-protocol" }
 dependencies = [
     { name = "pydantic" },
@@ -2751,6 +2751,7 @@ dependencies = [
     { name = "slapsci" },
     { name = "tools-for-agent", extra = ["materials-tools"] },
     { name = "uvicorn", extra = ["standard"] },
+    { name = "websockets" },
 ]
 
 [package.metadata]
@@ -2773,6 +2774,7 @@ requires-dist = [
     { name = "slapsci", git = "https://gitlab.com/l_sim/slapsci.git?tag=v0.3.0" },
     { name = "tools-for-agent", extras = ["materials-tools"], git = "https://gitlab.com/l_sim/ia_tools/tools_for_agent.git?tag=v0.1.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
+    { name = "websockets", specifier = ">=14" },
 ]
 
 [[package]]

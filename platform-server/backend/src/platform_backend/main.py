@@ -10,6 +10,7 @@ from platform_backend.core.auth import AuthenticatedUser, get_auth_backend, requ
 from platform_backend.packs.catalog import router as catalog_router
 from platform_backend.conversation.chat import router as chat_router
 from platform_backend.relay.hub import forward_router, router as relay_router
+from platform_backend.runner import gateway_proxy
 from platform_backend.core.config import Settings, get_settings
 from platform_backend.capitalisation.capsules_api import router as capsules_router
 from platform_backend.capitalisation.instantiate_api import router as instantiate_router
@@ -125,6 +126,8 @@ def create_app() -> FastAPI:
         @app.get("/daemon/ping")
         async def daemon_ping(user: AuthenticatedUser = Depends(require_user)) -> dict:
             return {"pong": True, "user": user.user_id, "role": "daemon"}
+        # Terminals and web sidecars, carried on to this machine's gateway.
+        app.include_router(gateway_proxy.router)
     else:
         # role=single keeps the relay routes: harmless, and what step 1 tested.
         app.include_router(relay_router)       # /daemon: the relay to each user's daemon

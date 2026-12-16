@@ -13,6 +13,8 @@ dependencies = [
     "httpx>=0.27",
     # The frames of the relay to a user's daemon (thin-server.md §4).
     "exanum-relay",
+    # role=daemon: a terminal's socket, carried on to the local gateway.
+    "websockets>=14",
     "pyyaml>=6.0",
     "openai>=1.50",
     "pack-kit",

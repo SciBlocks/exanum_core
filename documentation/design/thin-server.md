@@ -9,7 +9,8 @@ verified with the real backend and the real daemon. Step 2 built — one setting
 `EXANUM_THIN=1 ./scripts/dev.sh` to run it; accepted, the HCl run from a
 browser going through. Step 3 done: `exanum-daemon key set|unset|list`.
 Step 4 done: Keycloak sign-in in the page, `exanum-daemon login` (device code),
-and two users with two daemons tested apart.
+and two users with two daemons tested apart. Step 5 built: terminals and web
+sidecars (JupyterLab) through the relay.
 Work happens on a branch named `thin-server` in every repository it touches
 (`exanum_core`, `exanum_daemon`); `main` keeps the single-host platform as it
 stands, which works and stays deployable.
@@ -305,6 +306,39 @@ Each step ends with something that runs, on the `thin-server` branch.
    daemon stopping answers Bob with 503, never with Alice's. Terminals and the
    gateway are unchanged (step 5); the gateway already verifies Keycloak tokens.
 5. **Terminals and sidecars** through the tunnel.
+
+   *As built.* Four frames (`ws-open`, `ws-accept`, `ws-data`, `ws-close`;
+   protocol 2), and the daemon serves a socket the way it serves a request: an
+   ASGI `websocket` call on the app it already runs, so no port opens on the
+   user's machine for this either. What the browser reaches is the server, on
+   the page's own origin — a terminal at `/api/pty/…` (the address a daemon's
+   app now hands out), a web sidecar at `/web/…` (Vite sends it to the server
+   when `EXANUM_THIN=1`). The server authenticates the socket from the query
+   (`token`, the only place a browser can put one on a WebSocket) or the panel
+   cookie, and forwards neither. An iframe's first load still carries
+   `?bigdft_token=`, as the gateway expected: the server checks it, sets the
+   cookie and redirects to the same address without it — relatively, so the
+   prefix the browser used survives.
+
+   In the daemon, the platform's app gained `/pty/*` and `/web/*` (HTTP and
+   WebSocket, `runner/gateway_proxy.py`), which open the real connection to
+   gateway-node on the same machine. The gateway used to check the BROWSER's
+   token, which no longer travels; the daemon vouches for its owner instead,
+   with a secret it shares with its gateway (`GATEWAY_LOCAL_SECRET` /
+   `PLATFORM_GATEWAY_LOCAL_SECRET`, drawn by `dev.sh` at each start). The
+   gateway strips both headers before anything reaches a sidecar, which runs
+   anybody's code, and its ownership checks — every container labelled with
+   the user it belongs to — are unchanged. The server drops any `x-exanum-*`
+   header a browser sends, and the daemon's app overwrites them regardless.
+
+   Measured end to end, browser on the server's port only: a shell in the
+   session container, JupyterLab's page and REST API, and a kernel's socket on
+   the binary `v1.kernel.websocket.jupyter.org` subprotocol running
+   `print(6*7)`. One gateway bug surfaced on the way, older than the relay:
+   messages arriving before the pty existed were dropped — whatever xterm sent
+   on open, its first resize included — so a terminal could stay 80×24. They
+   are held now. docker-ctrl and the gateway still run beside the daemon, not
+   under it: that is packaging (step 6).
 6. **Packaging:** `uv tool install git+https://github.com/SciBlocks/exanum_daemon@vX`,
    a systemd user unit, and a page of documentation written for a user, not for
    us.

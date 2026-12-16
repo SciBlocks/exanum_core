@@ -2,7 +2,7 @@
 
 The daemon dials OUT to the server and keeps one WebSocket open; the server
 tunnels the browser's HTTP requests down it, and the daemon answers them from
-the FastAPI app it runs. See documentation/design/thin-server.md, §4.
+the FastAPI app it runs; WebSockets travel the same way. See documentation/design/thin-server.md, §4.
 """
 
 from .frames import (
@@ -16,6 +16,10 @@ from .frames import (
     Hello,
     Request,
     Response,
+    WsAccept,
+    WsClose,
+    WsData,
+    WsOpen,
     decode,
     encode,
 )
@@ -31,6 +35,10 @@ __all__ = [
     "Hello",
     "Request",
     "Response",
+    "WsAccept",
+    "WsClose",
+    "WsData",
+    "WsOpen",
     "decode",
     "encode",
 ]

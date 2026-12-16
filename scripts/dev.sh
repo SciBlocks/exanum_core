@@ -64,6 +64,15 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+# EXANUM_THIN=1: the browser's token stays on the server, so the daemon proves
+# itself to its own gateway with a secret the two share, drawn afresh at each
+# start (platform_backend/runner/gateway_proxy.py). Exported BEFORE the gateway
+# starts, since it reads it once.
+if [ "${EXANUM_THIN:-0}" = 1 ]; then
+  GATEWAY_LOCAL_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+  export GATEWAY_LOCAL_SECRET PLATFORM_GATEWAY_LOCAL_SECRET="$GATEWAY_LOCAL_SECRET"
+fi
+
 echo "starting docker-ctrl on :9001"
 (cd agent-runner/docker-ctrl && uv run docker-ctrl) &
 pids+=($!)
@@ -105,7 +114,7 @@ echo "dev stack up:"
 echo "  frontend       : http://localhost:5173"
 echo "  backend        : http://localhost:8000/healthz$([ "${EXANUM_THIN:-0}" = 1 ] && echo "  (thin server; daemon: /api/daemon/status)")"
 echo "  runner         : http://localhost:9001/healthz"
-echo "  gateway        : ws://localhost:9000/pty/<session>"
+echo "  gateway        : ws://localhost:9000/pty/<session>$([ "${EXANUM_THIN:-0}" = 1 ] && echo "  (reached through the relay: /api/pty, /web)")"
 echo "  slapsci-server : http://localhost:$SLAPSCI_SERVER_PORT/v1 (models: $SLAPSCI_MODELS)"
 echo "  auth mode      : $AUTH_MODE$([ "$AUTH_MODE" = keycloak ] && echo "  (Keycloak on :8080: docker compose -f infra/keycloak/docker-compose.yml up -d; open the page on localhost, not 127.0.0.1)")"
 echo

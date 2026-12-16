@@ -1,6 +1,6 @@
 [project]
 name = "exanum-relay"
-version = "0.1.0"
+version = "0.2.0"
 description = "The frames a thin exanum server and a user's daemon exchange over one WebSocket"
 requires-python = ">=3.11"
 license = {text = "MIT"}
