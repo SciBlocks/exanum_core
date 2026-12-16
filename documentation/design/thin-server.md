@@ -8,10 +8,11 @@ verified with the real backend and the real daemon. Step 2 built — one setting
 `role` (`single`, the default and the platform as it was; `server`; `daemon`),
 `EXANUM_THIN=1 ./scripts/dev.sh` to run it; accepted, the HCl run from a
 browser going through. Step 3 done: `exanum-daemon key set|unset|list`.
-Step 4 built: Keycloak sign-in in the page, `exanum-daemon login` (device code),
+Step 4 done: Keycloak sign-in in the page, `exanum-daemon login` (device code),
 and two users with two daemons tested apart.
-Work happens on the `thin-server` branch of `exanum_core`; `main` keeps the
-single-host platform as it stands, which works and stays deployable.
+Work happens on a branch named `thin-server` in every repository it touches
+(`exanum_core`, `exanum_daemon`); `main` keeps the single-host platform as it
+stands, which works and stays deployable.
 
 ---
 
