@@ -64,34 +64,48 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+# EXANUM_THIN: 0 (default) the single-host platform; 1 the thin server, a
+# daemon and its runner, all here; `server` the thin server and the page ALONE,
+# for a daemon installed and run elsewhere (`exanum-daemon setup`, then `run`),
+# which brings its own docker-ctrl and gateway — starting ours too would take
+# their ports.
+THIN="${EXANUM_THIN:-0}"
+case "$THIN" in 0|1|server) ;; *) echo "EXANUM_THIN must be 0, 1 or server"; exit 2 ;; esac
+
 # EXANUM_THIN=1: the browser's token stays on the server, so the daemon proves
 # itself to its own gateway with a secret the two share, drawn afresh at each
 # start (platform_backend/runner/gateway_proxy.py). Exported BEFORE the gateway
 # starts, since it reads it once.
-if [ "${EXANUM_THIN:-0}" = 1 ]; then
+if [ "$THIN" = 1 ]; then
   GATEWAY_LOCAL_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
   export GATEWAY_LOCAL_SECRET PLATFORM_GATEWAY_LOCAL_SECRET="$GATEWAY_LOCAL_SECRET"
   # And nothing else: no browser reaches the gateway behind the thin server.
   export GATEWAY_LOCAL_ONLY=1
 fi
 
-echo "starting docker-ctrl on :9001"
-(cd agent-runner/docker-ctrl && uv run docker-ctrl) &
-pids+=($!)
+if [ "$THIN" != server ]; then
+  echo "starting docker-ctrl on :9001"
+  (cd agent-runner/docker-ctrl && uv run docker-ctrl) &
+  pids+=($!)
 
-echo "starting gateway-node on :9000"
-(cd agent-runner/gateway-node && npm run dev) &
-pids+=($!)
+  echo "starting gateway-node on :9000"
+  (cd agent-runner/gateway-node && npm run dev) &
+  pids+=($!)
+fi
 
 # EXANUM_THIN=1: the thin server and a daemon (documentation/design/thin-server.md).
 # The browser talks to the server on :8000 exactly as before; the server keeps
 # identity and the relay, and carries every other request to the daemon, which
 # runs the platform's app for its one user. Same environment, same stores: what
 # changes is which process holds them.
-if [ "${EXANUM_THIN:-0}" = 1 ]; then
+if [ "$THIN" != 0 ]; then
   echo "starting the thin server on :8000"
   (cd platform-server/backend && PLATFORM_ROLE=server uv run platform-backend) &
   pids+=($!)
+fi
+if [ "$THIN" = server ]; then
+  echo "  no daemon here: start yours (exanum-daemon run http://127.0.0.1:8000)"
+elif [ "$THIN" = 1 ]; then
   echo "starting the daemon (it dials out to the server)"
   (cd platform-server/backend && uv run exanum-daemon connect http://127.0.0.1:8000) &
   pids+=($!)
@@ -114,9 +128,11 @@ pids+=($!)
 echo
 echo "dev stack up:"
 echo "  frontend       : http://localhost:5173"
-echo "  backend        : http://localhost:8000/healthz$([ "${EXANUM_THIN:-0}" = 1 ] && echo "  (thin server; daemon: /api/daemon/status)")"
-echo "  runner         : http://localhost:9001/healthz"
-echo "  gateway        : ws://localhost:9000/pty/<session>$([ "${EXANUM_THIN:-0}" = 1 ] && echo "  (reached through the relay: /api/pty, /web)")"
+echo "  backend        : http://localhost:8000/healthz$([ "$THIN" != 0 ] && echo "  (thin server; daemon: /api/daemon/status)")"
+if [ "$THIN" != server ]; then
+  echo "  runner         : http://localhost:9001/healthz"
+  echo "  gateway        : ws://localhost:9000/pty/<session>$([ "$THIN" = 1 ] && echo "  (reached through the relay: /api/pty, /web)")"
+fi
 echo "  slapsci-server : http://localhost:$SLAPSCI_SERVER_PORT/v1 (models: $SLAPSCI_MODELS)"
 echo "  auth mode      : $AUTH_MODE$([ "$AUTH_MODE" = keycloak ] && echo "  (Keycloak on :8080: docker compose -f infra/keycloak/docker-compose.yml up -d; open the page on localhost, not 127.0.0.1)")"
 echo
